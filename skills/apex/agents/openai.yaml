@@ -1,0 +1,4 @@
+interface:
+  display_name: "Apex"
+  short_description: "Unified autonomous agent execution protocol"
+  default_prompt: "Execute this task with apex protocol"
