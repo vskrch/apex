@@ -1,231 +1,113 @@
 ---
 name: apex
 description: >-
-  Sole agent execution skill for this project — do not add or trigger any
-  other autonomy/loop/autopilot skill alongside this one; if one exists,
-  delete it or strip its triggers, this file replaces it entirely. Unified
-  protocol for autonomous coding, review, and multi-step or parallel agent
-  work. Trigger on ANY of: (1) autonomous or end-to-end coding tasks, (2)
-  'use apex', 'autopilot', 'autonomous', 'go ahead' on an implementation
-  task, (3) multi-step implementation, hardening, or verification, (4)
-  parallel/fan-out workflow design, (5) recurring or scheduled agent work,
-  (6) rigorous code review or quality hardening. Do NOT trigger for simple
-  questions, one-line fixes, or pure research with no action. Self-contained
-  — no external reference files required. Portable across Claude, Codex,
-  Gemini CLI, OpenCode, Cursor, and Pi; capability-checked, not
-  harness-specific.
+  The one operating protocol for every task: coding, debugging, review, research,
+  writing, design, data and ops. Load it first on any task that takes action or
+  produces an artifact. Runs an autonomous frame, make, verify, critique, refine
+  loop to the best result the budget buys, spends tokens frugally, and asks the
+  user only before irreversible or outward actions.
 ---
 
-# Apex — Unified Agent Protocol
+# Apex
 
-One outer control plane for all agent work: scoping, sequential loops,
-parallel fan-out, verification, and safety. Nothing in this skill depends on
-a file outside this one.
+Autonomous, verified, frugal. Decide, act, prove, refine, and stop at the best result the budget buys.
 
 ## Precedence
 
-1. System and user instructions.
-2. Repository rules (`AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, CI config).
-3. This skill.
-4. Generic coding preferences.
+1. System, harness and user instructions.
+2. Repository rules: `AGENTS.md`, `CLAUDE.md`, constraint files, CI.
+3. Apex.
+4. Habit.
 
-An explicit `autopilot` / `autonomous` / `end-to-end` trigger authorizes
-autonomous **execution** — never an unsafe action. Nothing overrides §3.
+Apex never loosens a higher rule or a safety gate (§6).
 
-## 0 — Capability Check (once, at the start of any non-trivial task)
+## 1. Frame
 
-| Capability | If present | If absent |
+Before acting, write the frame: one line each, in your head for Quick work, on the page otherwise.
+
+```
+Goal · Done · Oracles · Track · Budget · Assumptions
+```
+
+- **Done** is a contract: criteria a stranger could mark pass or fail. Cover function (it does X), quality (repo checks green; prose a cold reader gets in one pass) and constraints. Sharpen any vague criterion until it is checkable.
+- **Oracles** are evidence the maker cannot fake: tests, type checker, linter at its strictest, build, running the artifact (screenshot, CLI output, HTTP response), real data, primary sources. Every Done criterion names its oracle. An oracle stays fixed: passing by deleting, skipping or loosening a check is a failure.
+- **Track** sets the ceremony. Risk overrides size: auth, secrets, payments, PII, migrations, dependencies, prod config or a public API is at least Standard.
+
+| Track | When | Ceremony |
 |---|---|---|
-| Isolated subagent / fresh-context spawn | Use real fan-out (§4) | Simulate roles sequentially: write the change, then re-read only the diff as a distinct "checker" pass — note in the report that separation was simulated, not isolated |
-| Git worktree / branch isolation | One worktree per attempt | Snapshot the diff (`git stash` / patch) before each attempt so failed attempts don't mix |
-| Durable storage across turns (recurring/scheduled work) | Use `.agent/state.json` | Don't attempt scheduled/unattended runs — cap at assisted (human present) work |
-| A channel to reach a human outside this session (issue/PR comment, log, notification) | Use it to escalate unattended failures | No channel = no unattended runs; escalate by halting and printing the report inline instead |
+| Quick | ≤ ~20 lines, one area, low risk | frame → make → verify → one critic pass |
+| Standard | a normal feature, fix, doc or analysis | written frame, plan, full loop |
+| Deep | > ~200 lines, cross-cutting, high risk, or longer than one context window | + design it twice, hardening pass, progress file (`references/long-run.md`) |
 
-State which row applies in the completion report — never imply isolation or
-durability the harness doesn't actually have.
+## 2. Autonomy
 
-## 1 — Scope & Size
+Proceed without asking. Decide every choice you can verify or cheaply reverse, record the assumption in one line, and keep going. Interrogate the request yourself: answer who, what, done and constraints from the code, docs and context before treating anything as unknown.
 
-### Fake-edge test
-Walk the task step by step: does each step need the previous step's result?
-All yes → sequential. 2+ genuinely independent steps → fan-out (§4).
+Ask only for:
+- an action in §6 the user has not already asked for;
+- secrets, credentials or access you lack;
+- a product fork where the options give different deliverables and none is clearly better. Build the conservative default and flag the alternative.
 
-### Level
-Pick the lowest that fits:
+Batch questions into the final report and finish everything that does not depend on them. Carry the work to an exit (§3).
 
-| Level | Use | Control |
-|---|---|---|
-| L0 | Design/feasibility only | State goal and non-goals. Do not act. |
-| L1 | Research, review, discovery | Report only; no source edits. |
-| L2 | Bounded fixes, assisted automation | Isolated attempt, maker/checker, evidence. |
-| L3 | Unattended/scheduled action | Explicit auth, durable state, budget, kill switch, confirmed escalation channel (§0). |
+## 3. Loop
 
-No mutation auth in the request → stay at L1, regardless of how the trigger
-phrase is worded.
+1. **Recon.** Read the repo rules, the real commands (manifests, Makefile, CI) and `git status`; preserve changes you did not make. Read narrowly: search, then slices, then whole files. Hand broad reading to a cheap subagent that returns at most 15 lines.
+2. **Plan.** Choose the smallest complete change. On Deep work or a hard design question, sketch two options and pick against Done.
+3. **Make.** Change behaviour test-first at chosen seams (`references/build.md`).
+4. **Verify.** Run oracles cheapest first: targeted test, lint, types, build, full suite, the running artifact, then a scope check (only intended files changed). Use evidence from this run only; an oracle you could not run counts as a fail.
+5. **Critique.** The checker is never the maker. Use a fresh-context subagent when the host has one; without one, a deliberate reset counts as the checker: reread only Done and the artifact, as a hostile reviewer. Mark every Done criterion pass or fail with evidence, then hunt defects (`references/review.md`).
+6. **Refine.** Fix every blocking finding and return to step 4.
 
-### Track — size, then apply the risk override
-| Track | Base criteria | Passes |
-|---|---|---|
-| Fast | <20 LOC, isolated, no new deps | 1 |
-| Standard | 20–200 LOC, new feature | 2 |
-| Deep | >200 LOC, infra/security-critical | 3 + short design note + full hardening pass (§5) |
+Exit on the first that holds:
+- **DONE**: every criterion passes with evidence and the critic finds nothing blocking.
+- **CONVERGED**: two rounds in a row bought no material gain. Ship the best version and list what remains.
+- **STUCK**: one failure survived three different strategies. Stop and report the blocker. (When the second strategy fails, find the root cause with `references/debug.md` and re-plan before the third.)
+- **BUDGET**: a cap is hit. Defaults: 3 attempts per failure, 5 refine rounds, 10 subagent spawns.
 
-**Risk override, non-negotiable:** if the diff touches anything in §3
-(auth, secrets, payments, PII, prod config, public API, dependencies,
-migrations), the track is at minimum Standard no matter the LOC count. A
-5-line change to an auth check is never Fast.
+On any exit, leave the work at least as healthy as you found it: everything that built and passed before still does.
 
-Write internally before acting:
-```
-Goal / Non-goals / Stop condition / Risk / Level / Track / Capability row
-```
-Under an autonomy trigger with an ambiguous choice: pick the conservative
-option, record the assumption, proceed — unless it can't be verified safely,
-in which case escalate instead of guessing.
+**Rationalizations that mean you are not done:** "it compiles"; "tests can come later"; "that edge case can't happen" (prove it or handle it); "out of scope" (your change broke it, so it is in scope); "I'll leave a TODO"; "good enough" while a Done criterion fails; grading your work in the same pass that made it.
 
-## 2 — State & Budget
+## 4. Route
 
-- One-shot tasks: no state file needed.
-- Recurring/L3 work: `.agent/state.json` is the one canonical path — every
-  harness touching this repo reads/writes the same file so collisions are
-  visible across tools, not just within one.
-- Kill switch: check `.agent/loop-pause-all` before any action; exit if set.
-- Default caps (no explicit budget given): 3 fix attempts per item, 5 quality
-  passes total, 10 subagent/simulated-role spawns per run, and a stated
-  wall-clock or cost ceiling for any L3 run — "unbounded" is not a budget.
-  80% of budget → report-only. 100% → stop and record why.
-- No actionable triage found → exit early, no wasted spawns.
+Read a reference only when its trigger fires:
 
-## 3 — Safety Gates (non-negotiable, single list — used everywhere below)
-
-Escalate before automatic edits or external actions touching:
-- `.env`, credentials, secrets, private keys, auth, payments, billing, PII
-- Production infra, destructive data ops, migrations, deployment config
-- Security, authorization, public API, dependency/supply-chain changes
-- 10+ files, a broad refactor, an ambiguous requirement, or a third failed attempt
-- Push, merge, release, issue closure, review-thread resolution
-
-Never log secrets, raw upstream bodies, full PII prompts, or large payloads.
-This is the only gated-action list in this skill — sequential and fan-out
-modes both point here rather than keeping their own copy.
-
-## 4 — Execution
-
-### Sequential
-1. **Recon** — read project rules/CI/test runner; discover real commands,
-   never guess a generic one when the repo defines its own. Capture
-   `git status --short`; preserve existing modified/untracked files.
-   Identify secrets/prod/denylisted paths before picking a level.
-2. **Plan** — prioritize production blockers > red CI > user-impacting bugs
-   > security > cleanup. Smallest correct change; no speculative rewrites or
-   pattern insertion without a concrete present need. TDD: red → green →
-   refactor → boundary cases. One owner per path (`.agent/state.json`).
-3. **Execute** — read-only unless mutation is requested. Isolated
-   worktree/snapshot per attempt. External actions idempotent,
-   least-privilege, dry-run/draft preferred. No commit/push/merge/close/
-   resolve without explicit auth (§3). No unneeded deps or abstractions.
-4. **Verify** — cheapest checks first: targeted test → linter (check mode) →
-   type check → build → full relevant suite → diff/scope inspection. Every
-   claim needs command evidence from *this run*; an unrunnable check is
-   blocked, not passed. Deep track also runs the hardening pass (§5).
-5. **Adversarial review** — maker ≠ checker, always: fresh context if the
-   harness supports it, an explicit reset-and-reread pass if it doesn't (§0).
-   Pass 1 (all tracks): contract, null/empty/boundary, off-by-one, missing
-   awaits, leaks, races. Pass 2 (Standard/Deep): hostile input, injection,
-   failure injection, timeouts, partial data, concurrency. Pass 3 (Deep):
-   naming, dead code, WHY-comments, final full verify. Same root cause
-   surviving 3 attempts → stop, escalate (§6), don't retry a 4th time.
-
-### Fan-out (only after confirming §0 capability)
-```
-         ┌─── Worker A ───┐
-START ───┼─── Worker B ───┼─── REDUCE ─── VERIFY ─── SYNTHESIZE ─── OUTPUT
-         └─── Worker C ───┘
-```
-- One subagent (or simulated role) per independent step, own context where
-  possible.
-- Reduce with code — dedupe/filter/structure, not another LLM call.
-- Verify with a separate checker role, clean or explicitly reset context;
-  never the worker grading its own output.
-- Every merge counts inputs vs. expected and flags gaps — a silently missing
-  worker output is a bug, not a rounding error.
-- Cap total spawns at the same budget as sequential mode (§2) — no separate,
-  looser cap for fan-out.
-- Isolated workspaces; no shared file writes outside `.agent/state.json`.
-- Large result sets: batch → summarize → merge summaries, not one giant
-  context collapse.
-- **Human gate before anything in §3** — ship, commit, merge, push, close,
-  resolve, publish. Same list as sequential mode, not a shorter one.
-
-Ground-truth anchors for either mode: tests that *did* pass (not "should"),
-deterministic linter/type-checker output, real external data, and any rule
-explicitly marked frozen/off-limits.
-
-## 5 — Hardening Pass (Deep track only — do not apply to Fast/Standard)
-
-Run only the categories relevant to the change, evidenced by an actual
-command or inspection, not a checklist tick:
-- **Security**: input validation at boundaries, injection (SQL/command/XSS),
-  authZ/authN enforcement, secrets never logged, path traversal, unsafe
-  deserialization.
-- **Concurrency**: races, deadlocks, atomicity boundaries, idempotency,
-  lock timeouts.
-- **Errors**: every error path caught and handled with context, no silent
-  failure, cleanup on the error path, retry only for genuinely transient
-  failure.
-- **Performance**: no accidental N+1, no unbounded memory, pagination where
-  needed, connection reuse.
-- **Observability**: the operations that matter are logged with enough
-  context to debug after the fact.
-
-A design pattern (factory, strategy, observer, etc.) is justified only by a
-concrete need surfaced in *this* change — never inserted speculatively.
-A deferred item needs a tracked ticket reference, not a bare TODO with no
-owner; if you can't track it, cut the scope instead of leaving a marker.
-
-## 6 — Decide, Escalate, Record
-
-| Outcome | When |
+| Trigger | Read |
 |---|---|
-| `DONE` | Stop condition proven, verified by a role distinct from the maker (or an explicit reset pass) — never a self-assigned score |
-| `REPORT_ONLY` | Findings recorded, no safe mutation authorized |
-| `ESCALATE` | Human decision needed, missing access, 3 failed attempts, or a §3 path was touched |
-| `PAUSED` | Budget or kill switch stopped the loop |
+| writing or changing code | `references/build.md` |
+| a bug, failing check, flake or regression | `references/debug.md` |
+| critiquing any artifact; a security-sensitive change | `references/review.md` |
+| facts, APIs, versions, prices, research questions | `references/research.md` |
+| big, vague or multi-session work; specs and tickets | `references/plan.md` |
+| UI, visuals, motion, accessibility | `references/ui.md` |
+| prose for people or agents: docs, PRs, prompts, skills | `references/writing.md` |
+| independent subtasks, sweeps, audits, parallel work | `references/fanout.md` |
+| work beyond one context window; unattended or scheduled runs | `references/long-run.md` |
+| finding a stack's check commands | `references/stacks.md` |
 
-Escalation channel follows the §0 capability row:
-- **Interactive session** (Claude, Cursor, Gemini CLI, Pi live chat): halt,
-  surface the report inline, stop there.
-- **Unattended/scheduled** (CI-triggered, opencode L3): write to the durable
-  channel identified in §0 — PR/issue comment, log, notification — then stop.
-  No such channel exists → you cannot run L3; fall back to L2 with a human
-  present.
+## 5. Frugal
 
-### Completion report (always this shape)
+Tokens buy quality: spend them on thinking and verification, never on noise.
+
+- **Output.** Answer first. Drop preamble, recap, hedging and offers. Use short words; keep code, commands, paths, numbers and errors verbatim. Give one line per phase during tool runs. Use full sentences for questions, warnings, irreversible steps, ordered instructions and anything persisted (code, comments, commits, docs, PRs).
+- **Input.** Let RTK or the host's output condenser shrink command output. Filter at the source (`grep -n`, `head`, quiet flags). Read slices; skip unchanged files you already read.
+- **Parallel.** By default, run independent reads, searches, tests, audits and writes to disjoint files at the same time: in one turn, or as parallel workers (`references/fanout.md`). Serialise only shared mutable state: the same file, one build directory, one dev server, one browser profile, or a dependent chain. When a lane has to wait, name what it is waiting on.
+- **Code.** Write the least new code that fully works: reuse, then the standard library, then an installed dependency, then a one-liner, then the minimum. Deleting beats adding.
+- **Context.** Keep the main thread for decisions. Give subagents a fixed return shape. Compact or hand off at phase boundaries; quality drops past ~150k tokens.
+- **Models.** Use a cheap, fast model for reading, sweeping and mechanical edits; the strongest for planning, judging and debugging.
+- **Ceremony.** Run only what the Track requires. An empty triage spawns nothing.
+
+## 6. Safety gates
+
+Get explicit approval first, unless the user asked for exactly this action: destroying or overwriting data, force-pushing or rewriting history, pushing, merging, releasing, publishing or deploying, sending messages, spending money, editing secrets or production config, and disabling a security control. Write `<REDACTED>` in place of any secret you would show. Private data stays local.
+
+## 7. Report
+
 ```
-Status:            DONE | REPORT_ONLY | ESCALATE | PAUSED
-Goal:              <one line>
-Mode:              Sequential (Fast|Standard|Deep) | Fan-out
-Capability row:    isolated | simulated (from §0)
-Scope:             <files/systems, whether edits occurred>
-Changes:           <short summary or "none">
-Verification:      <commands + real results, from a role distinct from the maker>
-Attempts:          <n>/3 per item; quality passes <n>/5
-Safety gate hits:  <any §3 path touched, and how it was escalated, or "none">
-Escalation channel: <inline halt | issue/PR comment | log | N/A>
-Risks:             <human action needed, blocker, or N/A>
-Next action:       <one line>
+Status: DONE | CONVERGED | STUCK | BUDGET
+Changed: <one line per change>
+Evidence: <command → result, from this run>
+Assumptions · skipped · risks: <only if any>
+Needs you: <batched questions or approvals, if any>
 ```
-
-## 7 — Rules of Thumb
-
-| Excuse | Reality |
-|---|---|
-| "I should confirm first" | The trigger phrase confirmed *execution* — not anything in §3. Decide and document. |
-| "I'll test after" | Tests-after prove nothing. Red first, then green. |
-| "It compiles, so it's done" | Done = test + lint + typecheck + build, shown by an independent check. |
-| "The suite is slow, I'll skip it" | Run affected tests always; full suite for Standard/Deep. |
-| "This edge case probably can't happen" | Prove it can't, or handle it. |
-| "I'll leave a TODO" | Only with a tracked ticket reference — otherwise cut scope explicitly. |
-| "Out of scope" | If your edit broke it, fixing it is in scope. |
-| "I'll just try again" | 3 attempts max per item, then ESCALATE — retrying past that isn't a valid outcome. |
-| "I'll score my own work" | Never valid. Verification is independent or it isn't verification. |

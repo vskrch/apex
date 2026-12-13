@@ -1,0 +1,42 @@
+# Review
+
+Assume the artifact is wrong until evidence says otherwise. Review what exists (the diff, the running app, the document), never the maker's summary of it.
+
+## Setup
+
+Inputs: the Done contract, the artifact (diff range, files, URL, document) and its oracles. Read every touched file in full and the callers of anything whose behaviour changed. Run the oracles yourself; an oracle you could not run blocks approval.
+
+## Axis 1: Spec (does it do the job?)
+
+- **Missing or partial:** a Done criterion not met. Quote the criterion.
+- **Wrong:** looks done but fails. Hunt: logic and off-by-one; null, empty, zero, negative, huge, unicode and malformed input; error paths (caught, handled with context, cleanup runs, nothing silent); async (missing awaits, ordering, races, double submits); resources (leaks, unclosed handles, listeners); state (stale caches, partial writes, idempotency); tests (missing, hollow, tautological, mocking internals).
+- **Scope creep:** behaviour nobody asked for; files outside the scope.
+
+## Axis 2: Standards (does it fit the codebase?)
+
+Documented repo rules come first (AGENTS.md, CLAUDE.md, CONTRIBUTING, lint config) and override the baseline. Baseline smells, always judgement calls: mysterious name, duplicated code, feature envy, data clumps, primitive obsession, repeated switches, shotgun surgery, divergent change, speculative generality, message chains, middle man, refused bequest. Skip what tooling already enforces.
+
+## Security pass
+
+Run it when the change touches auth, user input, secrets, storage, files, network calls or third-party integrations.
+
+- Validate every input at the trust boundary; parameterised queries; input kept out of shell strings; canonical paths; output encoded for its context (HTML, SQL, shell, URL).
+- Authentication on every entry point; authorisation on every mutation and every read of private data; deny by default.
+- Secrets come from the environment or a secret store and appear in no code, log, error or response.
+- Safe deserialisation; a new dependency only with a reason, from a trusted source, pinned.
+- Size and rate limits on public inputs; CSRF and CORS set deliberately; timeouts on outbound calls.
+
+## Hardening pass (Deep)
+
+Concurrency (atomicity, idempotency, locks with timeouts); errors (retry only transient failures, with backoff and a cap); performance (no N+1 queries, bounded memory, pagination, a free main thread); observability (key operations logged with enough context to debug later, without secrets).
+
+## Other artifacts
+
+- **Prose:** cold-read it as the target reader. Every claim true, every step runnable, nothing left to guess.
+- **Research:** open each source; confirm it exists, says what is claimed, and is current.
+- **UI:** look at screenshots at real sizes and states (`ui.md`).
+- **Data and numbers:** recompute a sample independently; check units and totals.
+
+## Verdict
+
+Verdict first: APPROVE or REJECT. Then findings under Spec and Standards, each axis ranked by severity, at most 10 in all, each as `file:line — defect — failure scenario — fix`, marked blocking or nit. APPROVE only when nothing blocking remains and every oracle is green. Smells, and style preferences no repo rule backs, are nits.

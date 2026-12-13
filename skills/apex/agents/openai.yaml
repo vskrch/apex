@@ -1,4 +1,4 @@
 interface:
   display_name: "Apex"
-  short_description: "Unified autonomous agent execution protocol"
-  default_prompt: "Execute this task with apex protocol"
+  short_description: "One protocol for every task: autonomous, verified, frugal"
+  default_prompt: "Use Apex for this task"
