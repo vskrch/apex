@@ -43,16 +43,19 @@ run() {
     FAILS=$((FAILS + 1))
   fi
 }
+run_rc() { # like run, but the exit status is the point: left in RC
+  if bash "${R}/install.sh" "$@" >"${T}/out" 2>&1; then RC=0; else RC=$?; fi
+}
 # shellcheck disable=SC2312 # readlink status is irrelevant to the comparison
 link_to() { [[ -L "${1}" && "$(readlink "${1}")" == "${2}" ]]; }
 # shellcheck disable=SC2312 # grep -c exits 1 on a zero count, which the comparison handles
 one_block() { [[ "$(grep -c '^<!-- apex:begin -->$' "${1}")" == 1 && "$(grep -c '^<!-- apex:end -->$' "${1}")" == 1 ]]; }
 any() { compgen -G "${1}" >/dev/null; }
-# shellcheck disable=SC2312 # a snapshot line is just text; failures show up as a diff
 snap() {
   (
     cd "${HOME}"
-    find . | sort
+    find . -ls | sort
+    # shellcheck disable=SC2312 # a snapshot line is just text; failures show up as a diff
     find . -type l | sort | while IFS= read -r l; do echo "${l} -> $(readlink "${l}")"; done
     find . -type f -exec cksum {} + | sort
   )
@@ -68,16 +71,25 @@ absent() {
   return 0
 }
 same() { cmp -s "${1}" "${2}"; } # byte-exact, so trailing newlines count
+backed_up_link() { # backup-root target: a backed-up apex symlink to target exists
+  local l found
+  found=$(find "${1}" -type l -name apex)
+  while IFS= read -r l; do
+    # shellcheck disable=SC2312 # readlink status is irrelevant to the comparison
+    if [[ "$(readlink "${l}")" == "${2}" ]]; then return 0; fi
+  done <<<"${found}"
+  return 1
+}
 out_has() { grep -q -- "${1}" "${T}/out"; }
 # shellcheck disable=SC2310 # pure test predicate negated on purpose
 out_lacks() { ! out_has "${1}"; }
 lacks() { ! grep -q -- "${1}" "${2}"; }
-# shellcheck disable=SC2312 # compgen exits 1 on no match, which means not found
 backup_equals() { # glob of backups must contain a file byte-equal to $2
-  local f
+  local f found
+  found=$(compgen -G "${1}" || true)
   while IFS= read -r f; do
     if cmp -s "${f}" "${2}"; then return 0; fi
-  done < <(compgen -G "${1}")
+  done <<<"${found}"
   return 1
 }
 
@@ -241,5 +253,143 @@ check "second install changes nothing, no new backup dir" same "${T}/s1" "${T}/s
 run --uninstall
 check "CLAUDE.md back to original" same "${HOME}/.claude/CLAUDE.md" "${T}/CLAUDE.orig"
 check "codex link kept" test -L "${HOME}/.codex/AGENTS.md"
+
+echo "== 17. dangling pointer link is skipped, other hosts still done"
+seed
+mkdir "${HOME}/.gemini"
+ln -s "${HOME}/gone/AGENTS.md" "${HOME}/.codex/AGENTS.md"
+run --solo
+check "dangling link reported" out_has 'AGENTS.md: dangling link'
+check "counted as skipped" out_has ', 1 skipped'
+check "dangling link unchanged" link_to "${HOME}/.codex/AGENTS.md" "${HOME}/gone/AGENTS.md"
+check "nothing created behind it after --solo" absent "${HOME}/gone"
+check "gemini still gets its block" one_block "${HOME}/.gemini/GEMINI.md"
+check "kiro still gets its block" one_block "${HOME}/.kiro/steering/apex.md"
+run --restore
+run --uninstall
+check "dangling link still unchanged after restore and uninstall" link_to "${HOME}/.codex/AGENTS.md" "${HOME}/gone/AGENTS.md"
+check "nothing created behind it" absent "${HOME}/gone"
+check "uninstall also reports it" out_has 'AGENTS.md: dangling link'
+
+echo "== 18. dangling skills dirs are skipped"
+seed
+mkdir "${HOME}/.cursor"
+ln -s "${HOME}/gone-skills" "${HOME}/.cursor/skills"
+rm -rf "${HOME}/.claude/agents"
+ln -s "${HOME}/gone-agents" "${HOME}/.claude/agents"
+run
+check "install reports the dangling dir" out_has 'cursor/skills: dangling link'
+check "install reports the dangling agents dir" out_has '.claude/agents: dangling link'
+check "cursor skills link untouched" link_to "${HOME}/.cursor/skills" "${HOME}/gone-skills"
+check "claude agents link untouched" link_to "${HOME}/.claude/agents" "${HOME}/gone-agents"
+check "nothing created behind the links" absent "${HOME}/gone-skills" "${HOME}/gone-agents"
+check "other tools still installed" link_to "${HOME}/.codex/skills/apex" "${R}/skills/apex"
+mkdir "${HOME}/.cursor/skills.disabled"
+run --solo
+run --restore
+check "nothing created behind any dangling link after restore" absent "${HOME}/gone-skills" "${HOME}/gone-agents"
+run --uninstall
+check "still untouched after solo, restore, uninstall" link_to "${HOME}/.cursor/skills" "${HOME}/gone-skills"
+
+echo "== 19. a dangling apex link is backed up and replaced"
+seed
+rm -rf "${HOME}/.claude/skills/apex"
+ln -s "${HOME}/old-checkout/skills/apex" "${HOME}/.claude/skills/apex"
+run
+check "apex link replaced" link_to "${HOME}/.claude/skills/apex" "${R}/skills/apex"
+check "old dangling link backed up" backed_up_link "${HOME}/.apex-backup" "${HOME}/old-checkout/skills/apex"
+
+echo "== 20. dangling ~/.agents"
+seed
+rm -rf "${HOME}/.agents"
+ln -s "${HOME}/gone-agents-home" "${HOME}/.agents"
+run --solo
+check "reports the dangling component" out_has '.agents (dangling link): .*/.agents/skills left alone'
+check "warns that the pointer fallback will not resolve" out_has "warn: ~/.agents/skills/apex missing; the pointer's fallback path will not resolve"
+check "link untouched, nothing created behind it" link_to "${HOME}/.agents" "${HOME}/gone-agents-home"
+check "other hosts still installed" link_to "${HOME}/.codex/skills/apex" "${R}/skills/apex"
+check "other hosts still parked" test -d "${HOME}/.codex/skills.disabled/bar"
+run --restore
+run --uninstall
+check "nothing created behind it after restore and uninstall" absent "${HOME}/gone-agents-home"
+
+echo "== 21. dangling ~/.kiro/steering does not stop --solo"
+seed
+ln -s "${HOME}/gone-steering" "${HOME}/.kiro/steering"
+run --solo
+check "reports the dangling component" out_has 'steering (dangling link): .*steering/apex.md left alone'
+check "link untouched" link_to "${HOME}/.kiro/steering" "${HOME}/gone-steering"
+check "nothing created behind it" absent "${HOME}/gone-steering"
+check "parking still happened" test -d "${HOME}/.agents/skills.disabled/foo"
+check "sync keys still set" settings '.syncClaudeAiSkills==false and .syncClaudeAiPlugins==false'
+run --restore
+check "nothing created behind it after restore" absent "${HOME}/gone-steering"
+
+echo "== 22. dangling skills.disabled link"
+seed
+ln -s "${HOME}/gone-disabled" "${HOME}/.codex/skills.disabled"
+run --solo
+check "reports it" out_has 'codex/skills.disabled: dangling link'
+check "that dir is not parked" test -d "${HOME}/.codex/skills/bar"
+check "link untouched" link_to "${HOME}/.codex/skills.disabled" "${HOME}/gone-disabled"
+check "nothing created behind it" absent "${HOME}/gone-disabled"
+check "other dirs still parked" test -d "${HOME}/.agents/skills.disabled/foo"
+run --restore
+check "link untouched after restore" link_to "${HOME}/.codex/skills.disabled" "${HOME}/gone-disabled"
+check "nothing created behind it after restore" absent "${HOME}/gone-disabled"
+check "other dirs restored" test -d "${HOME}/.agents/skills/foo"
+
+echo "== 23. dangling settings.json"
+seed
+rm "${HOME}/.claude/settings.json"
+ln -s "${HOME}/gone-dir/settings.json" "${HOME}/.claude/settings.json"
+run --solo
+check "reports it" out_has 'settings.json: dangling link'
+check "says sync was left unchanged" out_has 'sync keys left unchanged'
+check "parking still happened" test -d "${HOME}/.agents/skills.disabled/foo"
+check "link untouched" link_to "${HOME}/.claude/settings.json" "${HOME}/gone-dir/settings.json"
+run --restore
+check "restore says sync keys were left unchanged" out_has 'sync keys left unchanged'
+check "restore still restores skills" test -d "${HOME}/.agents/skills/foo"
+check "nothing created behind the link" absent "${HOME}/gone-dir"
+
+echo "== 24. dangling ~/.apex-backup stops the run before any change"
+seed
+rm -rf "${HOME}/.agents/skills/apex"
+ln -s "${HOME}/gone-backups" "${HOME}/.apex-backup"
+snap >"${T}/s1"
+run_rc
+check "install exits non-zero" test "${RC}" != 0
+check "install explains why" out_has 'backup root is a dangling link'
+run_rc --solo
+check "--solo exits non-zero" test "${RC}" != 0
+check "--solo explains why" out_has 'backup root is a dangling link'
+snap >"${T}/s2"
+check "HOME is byte-for-byte identical" same "${T}/s1" "${T}/s2"
+check "nothing created behind the link" absent "${HOME}/gone-backups"
+
+echo "== 25. a dangling tool home is treated as absent, quietly"
+seed
+rm -rf "${HOME}/.claude"
+ln -s "${HOME}/gone-claude" "${HOME}/.claude"
+run
+check "install prints no skip for it" out_lacks 'dangling link'
+run --uninstall
+check "uninstall prints no skip for it" out_lacks 'dangling link'
+check "link untouched, nothing created behind it" absent "${HOME}/gone-claude"
+run --solo
+check "--solo prints no skip for it" out_lacks 'dangling link'
+check "--solo creates nothing behind it" absent "${HOME}/gone-claude"
+run --restore
+check "--restore prints no skip for it" out_lacks 'dangling link'
+check "--restore creates nothing behind it" absent "${HOME}/gone-claude"
+echo "-- and ~/.claude is a plain file"
+rm -f "${HOME}/.claude"
+echo notadir >"${HOME}/.claude"
+run --solo
+check "--solo ignores a non-directory ~/.claude" out_lacks 'dangling link'
+run --restore
+check "--restore ignores a non-directory ~/.claude" out_lacks 'dangling link'
+check "the file is untouched" grep -qx notadir "${HOME}/.claude"
 
 if [[ "${FAILS}" == 0 ]]; then echo "ALL PASS"; else echo "${FAILS} FAILED"; exit 1; fi

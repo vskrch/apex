@@ -15,10 +15,23 @@ hosts/claude/pointer.md        Claude Code version: the pointer plus builder/rev
 hosts/claude/agents/           builder (Sonnet, maker) and reviewer (Opus, checker) subagents
 install.sh                     install, solo mode, restore, uninstall
 bench/measure.sh               token-footprint report
+bootstrap.sh                   one-line installer: clone or update, then run install.sh
 tests/install.test.sh          install.sh tests against a throwaway HOME
+tests/bootstrap.test.sh        bootstrap.sh tests against a local git remote
 ```
 
 ## Install
+
+One command clones Apex to `~/.apex` and runs the installer. Run it again later to update:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/vskrch/apex/main/bootstrap.sh | bash              # install or update
+curl -fsSL https://raw.githubusercontent.com/vskrch/apex/main/bootstrap.sh | bash -s -- --solo  # and make Apex the only skill
+```
+
+It needs `git`, plus `jq` for `--solo` and `--restore`. Any installer flag below passes through after `bash -s --`. Set `APEX_HOME` to keep the checkout elsewhere, `APEX_REF` to install another branch or tag, and `APEX_REPO` to use a fork or an SSH URL; an existing checkout's origin must match `APEX_REPO` exactly. Install and `--solo` update the checkout first, and stop without changing anything when it holds local changes or a different repo. `--restore` and `--uninstall` skip the update and use the checkout as it is; with no checkout they stop and tell you to run `install.sh` from the one you installed from. `--dry-run` skips the update and previews with the checkout as it is; with no checkout it only prints the clone it would run.
+
+From a clone, run the installer directly:
 
 ```sh
 ./install.sh            # link Apex into every agent tool found, add the pointer blocks
@@ -36,7 +49,7 @@ tests/install.test.sh          install.sh tests against a throwaway HOME
 - `~/.gemini/GEMINI.md`
 - `~/.kiro/steering/apex.md`
 
-Text outside the block is kept, and a symlinked file is written through its link. A file with missing, extra or out-of-order markers is skipped with a message. When two hosts' files resolve to the same file, the first host in the list above owns it, so Claude's variant wins. Every file the installer changes or replaces is copied to `~/.apex-backup/<timestamp>-<pid>/` first.
+Text outside the block is kept, and a symlinked file is written through its link. A file with missing, extra or out-of-order markers is skipped with a message. So is any target whose path runs through a dangling link: a pointer file, a skills or agents folder, a `.disabled` folder or `settings.json`. When `settings.json` is skipped, skills still park or restore and the sync keys stay as they were. If `~/.apex-backup` is a dangling link, the installer stops before changing anything. When two hosts' files resolve to the same file, the first host in the list above owns it, so Claude's variant wins. Every file the installer changes or replaces is copied to `~/.apex-backup/<timestamp>-<pid>/` first.
 
 `--solo` moves every other skill into a sibling `skills.disabled/` folder. It leaves hidden entries (such as Codex's built-in `.system`) and `synced` in place. It then turns off claude.ai skill and plugin sync in `~/.claude/settings.json`, recording the previous values in `~/.apex-backup/solo-settings.json`. `--restore` moves the parked skills back, never over an entry that now exists, and puts the recorded sync values back. `--uninstall` removes Apex's links and blocks, plus any skills folder left empty (`--restore` recreates them), and says so if parked skills remain. A pointer file with no final newline gains one. Runtime plugins (RTK, model providers, proxies) are left alone: Apex expects RTK to condense command output.
 
@@ -47,7 +60,8 @@ Because the links point at this checkout, `git pull` updates Apex everywhere at 
 ```sh
 bench/measure.sh          # ≈token cost of Apex vs the skills it replaces, and the per-turn listing saving
 tests/install.test.sh     # every mode against a throwaway HOME; never touches the real one
-shellcheck -o all install.sh bench/measure.sh tests/install.test.sh
+tests/bootstrap.test.sh   # the one-line installer against a local git remote; no network
+shellcheck -o all *.sh bench/*.sh tests/*.sh
 ```
 
 ## Design

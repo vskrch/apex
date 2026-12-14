@@ -68,6 +68,26 @@ act() {
 }
 ok() { printf 'ok     %s\n' "$*"; SAME=$((SAME + 1)); }
 skip() { printf 'skip   %s\n' "$*"; SKIPPED=$((SKIPPED + 1)); }
+# blocked <path>: true when the path or a parent below $HOME is a link to nothing (that
+# component is left in BAD); writing there would fail.
+BAD=""
+blocked() {
+  local p=${1}
+  while [[ "${p}" != "${HOME}" && "${p}" != / && "${p}" != . ]]; do
+    if [[ -L "${p}" && ! -e "${p}" ]]; then BAD=${p}; return 0; fi
+    p=$(dirname "${p}")
+  done
+  return 1
+}
+# dangling <path>: sets GONE=1 and reports a skip when blocked, else GONE=0. Run it before any write there.
+GONE=0
+dangling() {
+  GONE=0
+  # shellcheck disable=SC2310 # pure predicate; set -e is not needed inside it
+  if blocked "${1}"; then GONE=1; fi
+  if [[ "${GONE}" == 0 ]]; then return 0; fi
+  if [[ "${BAD}" == "${1}" ]]; then skip "${1}: dangling link"; else skip "${BAD} (dangling link): ${1} left alone"; fi
+}
 
 mkdir_mv() { mkdir -p "${2}" && mv "${1}" "${2}/"; } # mv never follows a symlink source
 cp_into() { mkdir -p "${2}" && cp -p "${1}" "${2}/"; }
@@ -85,9 +105,8 @@ rm_empty_dir() {
 }
 
 # Portable realpath for a file that may not exist yet (BSD has no realpath -e).
-# shellcheck disable=SC2312 # basename in $(...) cannot fail on a non-empty path
 real_path() {
-  local p=${1} l d n=0
+  local p=${1} l d b n=0
   while [[ -L "${p}" && "${n}" -lt 40 ]]; do
     l=$(readlink "${p}")
     case ${l} in /*) p=${l} ;; *) p=$(dirname "${p}")/${l} ;; esac
@@ -95,7 +114,8 @@ real_path() {
   done
   d=$(dirname "${p}")
   if [[ -d "${d}" ]]; then d=$(cd "${d}" && pwd -P); fi
-  printf '%s/%s\n' "${d}" "$(basename "${p}")"
+  b=$(basename "${p}")
+  printf '%s/%s\n' "${d}" "${b}"
 }
 # Two hosts may share one file through a symlink: the first host in list order owns it.
 SEEN=$'\n'
@@ -158,11 +178,10 @@ append_block() {
 upsert() { # host file home
   local host=${1} f=${2} hdr='' t st pm="${REPO}/hosts/${1}/pointer.md"
   [[ -d "${3}" ]] || return 0
-  # shellcheck disable=SC2310 # predicate in a condition; set -e is not needed inside it
-  if seen_before "${f}"; then
-    skip "${f}: same file as an earlier host"
-    return 0
-  fi
+  dangling "${f}"
+  if [[ "${GONE}" == 1 ]]; then return 0; fi
+  # shellcheck disable=SC2310 # pure predicate; set -e is not needed inside it
+  if seen_before "${f}"; then skip "${f}: same file as an earlier host"; return 0; fi
   [[ -f "${pm}" ]] || pm="${REPO}/hosts/pointer.md"
   if [[ -n "${BLOCK}" ]]; then rm -f "${BLOCK}"; fi
   BLOCK=$(mktemp "${TMPDIR:-/tmp}/apex-block.XXXXXX")
@@ -193,7 +212,7 @@ upsert() { # host file home
 }
 
 do_install() {
-  local s label dir f p
+  local s label dir f p agents_ok=0
   [[ -f "${SKILL_SRC}/SKILL.md" ]] || die "missing ${SKILL_SRC}/SKILL.md"
   [[ -f "${REPO}/hosts/pointer.md" ]] || die "missing ${REPO}/hosts/pointer.md"
   for s in "${SKILLS[@]}"; do
@@ -201,10 +220,15 @@ do_install() {
     label=${R1} dir=${R2}
     # ~/.agents is the canonical home the pointers name, so it is always created
     if [[ "${label}" != agents && ! -d "$(dirname "${dir}")" ]]; then continue; fi
+    dangling "${dir}"
+    if [[ "${GONE}" == 1 ]]; then continue; fi
     if [[ ! -d "${dir}" ]]; then act "mkdir ${dir}" mkdir -p "${dir}"; fi
     link "${label}" "${SKILL_SRC}" "${dir}/apex"
+    if [[ "${label}" == agents ]]; then agents_ok=1; fi
   done
-  if [[ -d "${HOME}/.claude" ]]; then
+  GONE=1
+  if [[ -d "${HOME}/.claude" ]]; then dangling "${HOME}/.claude/agents"; fi
+  if [[ "${GONE}" == 0 ]]; then
     for f in "${REPO}"/hosts/claude/agents/*.md; do
       # shellcheck disable=SC2310 # pure test predicate in a condition
       exists "${f}" || continue
@@ -212,6 +236,7 @@ do_install() {
       link claude-agents "${f}" "${HOME}/.claude/agents/$(basename "${f}")"
     done
   fi
+  if [[ "${agents_ok}" == 0 ]]; then echo "warn: ~/.agents/skills/apex missing; the pointer's fallback path will not resolve"; fi
   for p in "${POINTERS[@]}"; do
     rec "${p}"
     upsert "${R1}" "${R2}" "${R3}"
@@ -264,25 +289,30 @@ do_solo() {
     rec "${s}"
     dir=${R2} dis="${R2}.disabled"
     [[ -d "${dir}" ]] || continue
+    dangling "${dis}"
+    if [[ "${GONE}" == 1 ]]; then continue; fi
     for e in "${dir}"/*; do
       # shellcheck disable=SC2310 # pure test predicate in a condition
       exists "${e}" || continue
       n=${e##*/}
       case ${n} in apex | synced) continue ;; *) ;; esac
       # shellcheck disable=SC2310 # pure test predicate in a condition
-      if exists "${dis}/${n}"; then
-        skip "${e} (already in ${dis}, left in place)"
-        continue
-      fi
+      if exists "${dis}/${n}"; then skip "${e} (already in ${dis}, left in place)"; continue; fi
       act "park ${e} -> ${dis}/" mkdir_mv "${e}" "${dis}"
     done
   done
-  solo_settings
+  # no usable ~/.claude: settings are absent, quietly, as for install and uninstall
+  if [[ -d "${HOME}/.claude" ]]; then dangling "${SETTINGS}"; else GONE=0; fi
+  if [[ "${GONE}" == 1 ]]; then echo "note   sync keys left unchanged"; else solo_settings; fi
 }
 
 rmdir_quiet() { rmdir "${1}" 2>/dev/null || echo "keep   ${1} (not empty)"; }
 restore_settings() {
-  if [[ ! -f "${SOLO_REC}" ]]; then
+  [[ -d "${HOME}/.claude" ]] || return 0 # settings absent, quietly, as for install and uninstall
+  dangling "${SETTINGS}"
+  if [[ "${GONE}" == 1 ]]; then
+    echo "note   sync keys left unchanged"
+  elif [[ ! -f "${SOLO_REC}" ]]; then
     echo "note   no solo record (${SOLO_REC}): sync keys left untouched"
   elif [[ ! -f "${SETTINGS}" ]] || ! jq -e 'type=="object"' "${SOLO_REC}" >/dev/null 2>&1; then
     skip "${SETTINGS} missing or ${SOLO_REC} unreadable: sync keys left untouched"
@@ -296,6 +326,8 @@ do_restore() {
     rec "${s}"
     dir=${R2} dis="${R2}.disabled"
     [[ -d "${dis}" ]] || continue
+    dangling "${dir}"
+    if [[ "${GONE}" == 1 ]]; then continue; fi
     if [[ ! -d "${dir}" ]]; then act "mkdir ${dir}" mkdir -p "${dir}"; fi
     left=0
     for e in "${dis}"/*; do
@@ -303,11 +335,7 @@ do_restore() {
       exists "${e}" || continue
       n=${e##*/}
       # shellcheck disable=SC2310 # pure test predicate in a condition
-      if exists "${dir}/${n}"; then
-        skip "${e} (collides with ${dir}/${n})"
-        left=1
-        continue
-      fi
+      if exists "${dir}/${n}"; then skip "${e} (collides with ${dir}/${n})"; left=1; continue; fi
       act "restore ${e} -> ${dir}/" mv "${e}" "${dir}/"
     done
     if [[ "${left}" == 0 ]]; then act "remove ${dis}" rmdir_quiet "${dis}"; fi
@@ -315,8 +343,11 @@ do_restore() {
   restore_settings
 }
 
-unpoint() { # host file: remove the block, and the file when only Apex scaffolding was in it
-  local kiro=0 t st
+unpoint() { # host file home: remove the block, and the file when only Apex scaffolding was in it
+  local kiro=0 t st scaffold=0
+  [[ -d "${3}" ]] || return 0
+  dangling "${2}"
+  if [[ "${GONE}" == 1 ]]; then return 0; fi
   [[ -f "${2}" ]] || return 0
   # shellcheck disable=SC2311 # helper is a pure printer; a failure shows as bad output, not silence
   st=$(marker_state "${2}")
@@ -325,18 +356,16 @@ unpoint() { # host file: remove the block, and the file when only Apex scaffoldi
     ok) ;;
     *) skip "${2}: malformed apex markers"; return 0 ;;
   esac
-  # shellcheck disable=SC2310 # predicate in a condition; set -e is not needed inside it
-  if seen_before "${2}"; then
-    skip "${2}: same file as an earlier host"
-    return 0
-  fi
+  # shellcheck disable=SC2310 # pure predicate; set -e is not needed inside it
+  if seen_before "${2}"; then skip "${2}: same file as an earlier host"; return 0; fi
   if [[ "${1}" == kiro ]]; then kiro=1; fi
   t=$(mktemp "${TMPDIR:-/tmp}/apex-ptr.XXXXXX")
   strip_block "${2}" >"${t}"
   backup_file "${1}" "${2}"
   # a symlinked pointer file is the user's link: write through it, never delete it
-  # shellcheck disable=SC2310 # predicate in a condition; set -e is not needed inside it
-  if [[ ! -L "${2}" ]] && only_scaffold "${t}" "${kiro}"; then
+  # shellcheck disable=SC2310 # pure predicate; set -e is not needed inside it
+  if [[ ! -L "${2}" ]] && only_scaffold "${t}" "${kiro}"; then scaffold=1; fi
+  if [[ "${scaffold}" == 1 ]]; then
     act "remove ${2} (only apex content was left)" rm -f "${2}"
   else
     act "remove pointer block from ${2}" overwrite "${t}" "${2}"
@@ -349,16 +378,23 @@ do_uninstall() {
   for s in "${SKILLS[@]}"; do
     rec "${s}"
     dir=${R2}
+    if [[ "${R1}" != agents && ! -d "$(dirname "${dir}")" ]]; then continue; fi
+    dangling "${dir}"
+    if [[ "${GONE}" == 1 ]]; then continue; fi
     # shellcheck disable=SC2310 # pure test predicate in a condition
     if [[ -L "${dir}/apex" ]] && points_in_repo "${dir}/apex"; then act "unlink ${dir}/apex" rm "${dir}/apex"; fi
   done
-  for l in "${HOME}"/.claude/agents/*; do
-    # shellcheck disable=SC2310 # pure test predicate in a condition
-    if [[ -L "${l}" ]] && points_in_repo "${l}"; then act "unlink ${l}" rm "${l}"; fi
-  done
+  GONE=1
+  if [[ -d "${HOME}/.claude" ]]; then dangling "${HOME}/.claude/agents"; fi
+  if [[ "${GONE}" == 0 ]]; then
+    for l in "${HOME}"/.claude/agents/*; do
+      # shellcheck disable=SC2310 # pure test predicate in a condition
+      if [[ -L "${l}" ]] && points_in_repo "${l}"; then act "unlink ${l}" rm "${l}"; fi
+    done
+  fi
   for p in "${POINTERS[@]}"; do
     rec "${p}"
-    unpoint "${R1}" "${R2}"
+    unpoint "${R1}" "${R2}" "${R3}"
   done
   for s in "${SKILLS[@]}"; do
     rec "${s}"
@@ -370,6 +406,8 @@ do_uninstall() {
   echo "backups (not restored automatically): ${BACKUP_ROOT}"
 }
 
+# shellcheck disable=SC2310 # pure predicate; set -e is not needed inside it
+if blocked "${BACKUP_ROOT}"; then die "backup root is a dangling link (${BAD}); nothing was changed"; fi
 case ${MODE} in
   install) do_install ;;
   solo) do_install; do_solo ;;
