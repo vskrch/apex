@@ -392,4 +392,108 @@ run --restore
 check "--restore ignores a non-directory ~/.claude" out_lacks 'dangling link'
 check "the file is untouched" grep -qx notadir "${HOME}/.claude"
 
+echo "== 26. more hosts: pointers and skills links only where the tool home exists"
+NEW_PTRS=(
+  "${HOME}/.qwen/QWEN.md" "${HOME}/.copilot/copilot-instructions.md" "${HOME}/.config/crush/CRUSH.md"
+  "${HOME}/.config/amp/AGENTS.md" "${HOME}/.config/zed/AGENTS.md" "${HOME}/.junie/AGENTS.md"
+  "${HOME}/.config/goose/.goosehints" "${HOME}/.devin/global_rules.md" "${HOME}/.config/kilo/AGENTS.md"
+  "${HOME}/.factory/AGENTS.md" "${HOME}/.augment/rules/apex.md"
+)
+NEW_LINKS=("${HOME}/.continue/skills/apex" "${HOME}/.gemini/config/skills/apex")
+all_blocks() { # every file named has exactly one apex block
+  local f
+  for f in "$@"; do
+    # shellcheck disable=SC2310 # pure test predicate in a condition
+    one_block "${f}" || return 1
+  done
+}
+first_lines_are_marker() { # line 1 of every file is the begin marker
+  local f l
+  for f in "$@"; do
+    IFS= read -r l <"${f}"
+    [[ "${l}" == '<!-- apex:begin -->' ]] || return 1
+  done
+}
+kiro_header_exact() { # lines 1-5: Kiro's header, a blank line, then the begin marker
+  awk 'NR==1 && $0!="---" { e=1 } NR==2 && $0!="inclusion: always" { e=1 } NR==3 && $0!="---" { e=1 }
+       NR==4 && $0!="" { e=1 } NR==5 && $0!="<!-- apex:begin -->" { e=1 } END { exit (e || NR<5) }' "${1}"
+}
+all_links() {
+  local f
+  for f in "$@"; do
+    # shellcheck disable=SC2310 # pure test predicate in a condition
+    link_to "${f}" "${R}/skills/apex" || return 1
+  done
+}
+seed
+for x in .qwen .copilot .config/crush .config/amp .config/zed .junie .config/goose .devin .config/kilo .factory .augment .continue .gemini/config; do
+  mkdir -p "${HOME}/${x}"
+done
+printf 'qwen notes\nsecond line\n' >"${HOME}/.qwen/QWEN.md"
+cp "${HOME}/.qwen/QWEN.md" "${T}/QWEN.orig"
+printf 'devin rules\n' >"${HOME}/.devin/global_rules.md"
+cp "${HOME}/.devin/global_rules.md" "${T}/devin.orig"
+run
+check "every new pointer has exactly one block" all_blocks "${NEW_PTRS[@]}"
+check "continue and antigravity-config skills links" all_links "${NEW_LINKS[@]}"
+check "pointer files created new start with the marker (no front matter)" first_lines_are_marker \
+  "${HOME}/.copilot/copilot-instructions.md" "${HOME}/.config/crush/CRUSH.md" "${HOME}/.config/amp/AGENTS.md" \
+  "${HOME}/.config/zed/AGENTS.md" "${HOME}/.junie/AGENTS.md" "${HOME}/.config/goose/.goosehints" \
+  "${HOME}/.config/kilo/AGENTS.md" "${HOME}/.factory/AGENTS.md" "${HOME}/.augment/rules/apex.md"
+check "only kiro gets the kiro header" lacks 'inclusion: always' "${HOME}/.junie/AGENTS.md"
+check "existing qwen text kept" grep -q '^qwen notes$' "${HOME}/.qwen/QWEN.md"
+check "no pointer for hosts whose home is absent" absent "${HOME}/.cursor" "${HOME}/.config/opencode" "${HOME}/.roo" "${HOME}/.cline"
+snap >"${T}/s1"
+run
+snap >"${T}/s2"
+check "reinstall changes nothing" same "${T}/s1" "${T}/s2"
+check "reinstall reports no changes" out_has ', 0 changed'
+run --uninstall
+check "new blocks removed, apex-only files deleted" absent "${HOME}/.augment/rules/apex.md" "${HOME}/.junie/AGENTS.md" "${HOME}/.config/crush/CRUSH.md" "${HOME}/.copilot/copilot-instructions.md"
+check "new links removed" absent "${NEW_LINKS[@]}"
+check "empty skills dirs apex made are removed" absent "${HOME}/.continue/skills" "${HOME}/.gemini/config/skills"
+check "qwen file byte-identical after install x2 + uninstall" same "${HOME}/.qwen/QWEN.md" "${T}/QWEN.orig"
+check "devin file byte-identical after install x2 + uninstall" same "${HOME}/.devin/global_rules.md" "${T}/devin.orig"
+echo "-- homes absent: none of the new files appear"
+seed
+run
+check "no new pointers" absent "${NEW_PTRS[@]}"
+check "no new links" absent "${NEW_LINKS[@]}"
+echo "-- two new hosts sharing one file through a symlink"
+seed
+mkdir -p "${HOME}/.junie" "${HOME}/.factory"
+ln -s ../.junie/AGENTS.md "${HOME}/.factory/AGENTS.md"
+run
+check "shared file has one block" one_block "${HOME}/.junie/AGENTS.md"
+check "second host reports same file" out_has 'same file as an earlier host'
+run --uninstall
+check "shared file removed with its link kept" test -L "${HOME}/.factory/AGENTS.md"
+check "nothing left behind the link" absent "${HOME}/.junie/AGENTS.md"
+
+echo "-- whitespace-only and empty pointer files, installer-created files, Kiro, non-regular files"
+seed
+mkdir -p "${HOME}/.junie" "${HOME}/.qwen" "${HOME}/.copilot" "${HOME}/.config/goose" "${HOME}/.config/crush"
+printf '  \n\n' >"${HOME}/.junie/AGENTS.md"
+printf '\n' >"${HOME}/.qwen/QWEN.md"
+printf ' \t \n' >"${HOME}/.copilot/copilot-instructions.md"
+: >"${HOME}/.config/crush/CRUSH.md"
+cp "${HOME}/.junie/AGENTS.md" "${T}/junie.orig"
+cp "${HOME}/.qwen/QWEN.md" "${T}/qwen.orig"
+cp "${HOME}/.copilot/copilot-instructions.md" "${T}/copilot.orig"
+mkdir "${HOME}/.config/goose/.goosehints"
+run
+check "block added to a whitespace-only file" one_block "${HOME}/.junie/AGENTS.md"
+check "a directory where the pointer file belongs is skipped with a message" out_has '.goosehints: not a regular file'
+check "install still finished the other hosts" one_block "${HOME}/.kiro/steering/apex.md"
+check "the directory is untouched" absent "${HOME}/.config/goose/.goosehints/"*
+check "kiro file has its exact header" kiro_header_exact "${HOME}/.kiro/steering/apex.md"
+run --uninstall
+check "whitespace-only file survives byte-identical" same "${HOME}/.junie/AGENTS.md" "${T}/junie.orig"
+check "newline-only file survives byte-identical" same "${HOME}/.qwen/QWEN.md" "${T}/qwen.orig"
+check "space-and-tab file survives byte-identical" same "${HOME}/.copilot/copilot-instructions.md" "${T}/copilot.orig"
+check "an empty file may be removed (block was all that remained)" absent "${HOME}/.config/crush/CRUSH.md"
+check "installer-created kiro file removed" absent "${HOME}/.kiro/steering/apex.md"
+check "installer-created codex file removed" absent "${HOME}/.codex/AGENTS.md"
+check "directory still there after uninstall" test -d "${HOME}/.config/goose/.goosehints"
+
 if [[ "${FAILS}" == 0 ]]; then echo "ALL PASS"; else echo "${FAILS} FAILED"; exit 1; fi

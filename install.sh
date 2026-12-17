@@ -46,6 +46,8 @@ SKILLS=(
   "kiro|${HOME}/.kiro/skills"
   "opencode|${HOME}/.config/opencode/skills"
   "antigravity|${HOME}/.gemini/antigravity/skills"
+  "antigravity-config|${HOME}/.gemini/config/skills"
+  "continue|${HOME}/.continue/skills"
 )
 # pointers: host|file|tool-home (hosts/<host>/pointer.md overrides hosts/pointer.md)
 POINTERS=(
@@ -54,7 +56,26 @@ POINTERS=(
   "opencode|${HOME}/.config/opencode/AGENTS.md|${HOME}/.config/opencode"
   "gemini|${HOME}/.gemini/GEMINI.md|${HOME}/.gemini"
   "kiro|${HOME}/.kiro/steering/apex.md|${HOME}/.kiro"
+  "qwen|${HOME}/.qwen/QWEN.md|${HOME}/.qwen"
+  "copilot|${HOME}/.copilot/copilot-instructions.md|${HOME}/.copilot"
+  "crush|${HOME}/.config/crush/CRUSH.md|${HOME}/.config/crush"
+  "amp|${HOME}/.config/amp/AGENTS.md|${HOME}/.config/amp"
+  "zed|${HOME}/.config/zed/AGENTS.md|${HOME}/.config/zed"
+  "junie|${HOME}/.junie/AGENTS.md|${HOME}/.junie"
+  "goose|${HOME}/.config/goose/.goosehints|${HOME}/.config/goose"
+  "devin|${HOME}/.devin/global_rules.md|${HOME}/.devin"
+  "kilo|${HOME}/.config/kilo/AGENTS.md|${HOME}/.config/kilo"
+  "factory|${HOME}/.factory/AGENTS.md|${HOME}/.factory"
+  "augment|${HOME}/.augment/rules/apex.md|${HOME}/.augment"
 )
+# host_header <host>: sets HDR to the front matter a new pointer file needs to be always-on ("" for most hosts)
+HDR=""
+host_header() {
+  case ${1} in
+    kiro) HDR=$'---\ninclusion: always\n---\n\n' ;;
+    *) HDR="" ;;
+  esac
+}
 R1="" R2="" R3=""
 rec() { IFS='|' read -r R1 R2 R3 <<<"${1}"; }
 
@@ -162,8 +183,11 @@ strip_block() { # print the file without the block and one adjacent blank line
       for (i=1; i<=NR; i++) if (i<s || i>t) print a[i]
     }' "${1}"
 }
-only_scaffold() { # file kiro-flag: true when only blanks (and Kiro front matter) remain
-  awk -v fm="${2}" 'NF { if (fm==1 && ($0=="---" || $0=="inclusion: always")) next; n++ } END { exit (n>0) }' "${1}"
+only_scaffold() { # file: true when what is left is empty or exactly the host's header (HDR) minus its trailing blank
+  local r
+  r=$(cat "${1}"; printf x)
+  r=${r%x}
+  [[ -z "${r}" || "${r}" == "${HDR%$'\n'}" ]]
 }
 write_new() { mkdir -p "$(dirname "${1}")" && { printf '%s' "${2}"; cat "${BLOCK}"; } >"${1}"; }
 append_block() {
@@ -182,11 +206,13 @@ upsert() { # host file home
   if [[ "${GONE}" == 1 ]]; then return 0; fi
   # shellcheck disable=SC2310 # pure predicate; set -e is not needed inside it
   if seen_before "${f}"; then skip "${f}: same file as an earlier host"; return 0; fi
+  if [[ -e "${f}" && ! -f "${f}" ]]; then skip "${f}: not a regular file"; return 0; fi
   [[ -f "${pm}" ]] || pm="${REPO}/hosts/pointer.md"
   if [[ -n "${BLOCK}" ]]; then rm -f "${BLOCK}"; fi
   BLOCK=$(mktemp "${TMPDIR:-/tmp}/apex-block.XXXXXX")
   { echo "${MARK_B}"; awk '{print}' "${pm}"; echo "${MARK_E}"; } >"${BLOCK}"
-  if [[ "${host}" == kiro ]]; then hdr=$'---\ninclusion: always\n---\n\n'; fi
+  host_header "${host}"
+  hdr=${HDR}
   if [[ ! -e "${f}" ]]; then
     act "create ${f} (pointer block)" write_new "${f}" "${hdr}"
     return 0
@@ -344,7 +370,7 @@ do_restore() {
 }
 
 unpoint() { # host file home: remove the block, and the file when only Apex scaffolding was in it
-  local kiro=0 t st scaffold=0
+  local t st scaffold=0
   [[ -d "${3}" ]] || return 0
   dangling "${2}"
   if [[ "${GONE}" == 1 ]]; then return 0; fi
@@ -358,13 +384,13 @@ unpoint() { # host file home: remove the block, and the file when only Apex scaf
   esac
   # shellcheck disable=SC2310 # pure predicate; set -e is not needed inside it
   if seen_before "${2}"; then skip "${2}: same file as an earlier host"; return 0; fi
-  if [[ "${1}" == kiro ]]; then kiro=1; fi
+  host_header "${1}"
   t=$(mktemp "${TMPDIR:-/tmp}/apex-ptr.XXXXXX")
   strip_block "${2}" >"${t}"
   backup_file "${1}" "${2}"
   # a symlinked pointer file is the user's link: write through it, never delete it
   # shellcheck disable=SC2310 # pure predicate; set -e is not needed inside it
-  if [[ ! -L "${2}" ]] && only_scaffold "${t}" "${kiro}"; then scaffold=1; fi
+  if [[ ! -L "${2}" ]] && only_scaffold "${t}"; then scaffold=1; fi
   if [[ "${scaffold}" == 1 ]]; then
     act "remove ${2} (only apex content was left)" rm -f "${2}"
   else

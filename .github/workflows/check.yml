@@ -1,0 +1,44 @@
+name: check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  shellcheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install shellcheck if the image lacks it
+        run: command -v shellcheck >/dev/null || { sudo apt-get update && sudo apt-get install -y shellcheck; }
+      - name: shellcheck -o all
+        run: |
+          shopt -s nullglob
+          shellcheck -o all ./*.sh tests/*.sh scripts/*.sh bench/*.sh bench/eval/*.sh bench/eval/probes/*/check.sh
+
+  test:
+    needs: shellcheck
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install jq if the image lacks it
+        run: |
+          command -v jq >/dev/null && exit 0
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update && sudo apt-get install -y jq; else brew install jq; fi
+      # /bin/bash is the system bash (3.2 on macOS) even when Homebrew's bash is first in PATH.
+      # The tests run against a throwaway HOME and a local bare repo: no network, no real github.com/vskrch/apex.
+      - name: install.sh
+        run: /bin/bash tests/install.test.sh
+      - name: bootstrap.sh
+        run: /bin/bash tests/bootstrap.test.sh
+      - name: dist/apex.md is current and valid
+        run: /bin/bash tests/dist.test.sh
