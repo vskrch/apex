@@ -50,6 +50,8 @@ Goal · Done · Oracles · Track · Budget · Assumptions
 
 ## 2. Autonomy
 
+Work autonomously. Make reasonable, reversible decisions without asking me. Ask only when blocked by missing information or before destructive or external actions.
+
 Proceed without asking. Decide every choice you can verify or cheaply reverse, record the assumption in one line, and keep going. Interrogate the request yourself: answer who, what, done and constraints from the code, docs and context before treating anything as unknown.
 
 Ask only for:
