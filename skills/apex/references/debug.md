@@ -24,8 +24,8 @@ One probe per prediction, one variable at a time. Prefer a debugger or REPL, the
 
 ## 5. Fix with a regression test
 
-Turn the minimal repro into a failing test at a seam that exercises the real bug pattern; watch it fail; fix the root cause; watch it pass; rerun the original loop. If no correct seam exists, record that as an architecture finding rather than writing a shallow test.
+Turn the minimal repro into a failing test at a seam that exercises the real bug pattern. When you force a red by mutating code or a fixture, prove the mutation landed as `build.md`'s mutation check does; watch it fail; fix the root cause; watch it pass; rerun the original loop. If no correct seam exists, record that as an architecture finding rather than writing a shallow test.
 
 ## 6. Clean up
 
-Original loop green; regression test passing, or the missing seam recorded; every `[DEBUG-` line removed; throwaway harnesses deleted; the confirmed hypothesis stated in the commit or report. Show secrets as `<REDACTED>`.
+Original loop green; regression test passing, or the missing seam recorded; every `[DEBUG-` line removed; throwaway harnesses deleted; the confirmed hypothesis stated in the commit or report. Show secrets as `<REDACTED>`. Run loops against environment variables so credentials stay out of output, and quote only the relevant lines of captured artifacts.

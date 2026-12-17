@@ -6,6 +6,20 @@ Parallelise only what is truly independent; merge and verify with discipline.
 
 Fake-edge test: for each pair of steps, does B need A's output? If every pair does, run a chain (a loop if iterative). If two or more steps have no real edge, fan them out. If the size is unknown, run a discovery loop. Shared resources are edges too: the same file, build directory, dev server, database, rate-limited API or browser profile serialises the work.
 
+## Briefs
+
+A worker starts cold. Each brief must stand alone:
+- the goal and the Done criteria, each with its oracle;
+- absolute paths;
+- the files the worker owns, and the ones it must not touch;
+- the starting state, such as files already modified, so that criteria like "only these files changed" are measured against that snapshot;
+- shared resources it must not contend for;
+- what is out of scope, so the worker does not gold-plate;
+- pointers to the spec, ticket, notes file and commit range, not pasted copies;
+- the return shape.
+
+Give the checker the criteria and the artifact, never the maker's own assessment.
+
 ## Diamond
 
 `START → workers in parallel → REDUCE → VERIFY → SYNTHESISE → OUTPUT`
@@ -26,7 +40,7 @@ Batch, summarise, then merge the summaries: 5–15 items per summariser, a fixed
 
 ## Writes
 
-One owner per file. Workers that edit code get disjoint files or their own worktree, and the full suite runs after the merge. Every Apex §6 action waits for approval, however many workers produced it.
+One owner per file. Workers that edit code get disjoint files or their own worktree. A worker in its own worktree merges the integration tip and reruns its oracles before reporting done, and the full suite runs again after the merge. Every Apex §6 action waits for approval, however many workers produced it.
 
 ## Budget
 

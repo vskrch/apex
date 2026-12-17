@@ -10,6 +10,7 @@ Before writing any CSS, fix a direction in one line: audience, mood, palette and
 - **Be specific, not generic.** Avoid the default AI look: an Inter-everything font, purple gradients, timid evenly spread colour, decorative gradient washes and identical cards. Choose a distinctive display face for headings and a quiet face for body text.
 - **Colour.** Use one dominant base, one sharp accent and a neutral ramp. Define them as CSS variables, and give light and dark themes the same roles.
 - **Atmosphere.** Create depth with one deliberate background treatment that serves the direction, rather than borders and shadows everywhere.
+- **Variants.** For a new screen or a redesign, build 2–3 variants that differ in structure (layout, hierarchy, primary action), never in colour only. Build them inside the real host page with real data, screenshot each one, pick or merge, and delete the rest.
 - **Restraint.** Keep one clear hierarchy per screen and a consistent spacing and type scale (e.g. 4/8 px steps; a modular type ratio).
 
 ## Layout and composition
