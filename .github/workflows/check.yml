@@ -13,8 +13,17 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - name: Install shellcheck if the image lacks it
-        run: command -v shellcheck >/dev/null || { sudo apt-get update && sudo apt-get install -y shellcheck; }
+      # Pinned: the runner image's own shellcheck is older and reports findings v0.12.0 does not.
+      - name: Install shellcheck 0.12.0
+        run: |
+          mkdir -p "$RUNNER_TEMP/shellcheck"
+          curl -fsSL https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.x86_64.tar.xz \
+            | tar -xJ -C "$RUNNER_TEMP/shellcheck" --strip-components=1
+          echo "$RUNNER_TEMP/shellcheck" >> "$GITHUB_PATH"
+      - name: shellcheck version
+        run: |
+          shellcheck --version
+          shellcheck --version | grep -q '^version: 0.12.0$'
       - name: shellcheck -o all
         run: |
           shopt -s nullglob

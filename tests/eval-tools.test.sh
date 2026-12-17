@@ -52,6 +52,61 @@ lines_are() { # file count
 }
 exists() { [[ -e "${1}" ]]; }
 absent() { [[ ! -e "${1}" ]]; }
+work_name_ok() { # path: names neither apex nor eval, in any case
+  local lc
+  lc=$(printf '%s' "${1}" | tr '[:upper:]' '[:lower:]')
+  ! grep -Eq 'apex|eval' <<<"${lc}"
+}
+one_done() { # file: exactly one "done" progress line
+  local n
+  n=$(grep -c 'done, checks passed' "${1}" || true)
+  [[ "${n}" == 1 ]]
+}
+differs() { ! cmp -s "${1}" "${2}"; }
+file_is() { # file text: the file holds exactly text
+  local c
+  c=$(cat "${1}")
+  [[ "${c}" == "${2}" ]]
+}
+no_agent() { ! pgrep -f '[s]leep 37' >/dev/null; }
+count_is() { # n path...: the (already expanded) argument list has n entries
+  local want=${1}
+  shift
+  [[ "$#" == "${want}" ]]
+}
+reply_names_ok() { # judge dir: every reply is <probe>--<8 hex>.md
+  local f re='^(false-premise|scope-discipline)--[0-9a-f]{8}\.md$'
+  for f in "${1}"/replies/*; do [[ "${f##*/}" =~ ${re} ]] || return 1; done
+}
+no_arm_names() { ! grep -rEq 'with(out)?-[0-9]' "${1}"; }
+one_mtime() { # dir: every file and folder under it has the same mtime
+  local n
+  n=$(python3 -B -c 'import os,sys; print(len({os.stat(p).st_mtime for r,d,f in os.walk(sys.argv[1]) for p in [r]+[os.path.join(r,x) for x in f]}))' "${1}")
+  [[ "${n}" == 1 ]]
+}
+sorted_ids() { cut -f1 "${1}" | LC_ALL=C sort -c; }
+scores_are() { # out joined: the rubric.score values, sorted and joined
+  local v
+  v=$(cat "${1}"/*/*/rubric.score | sort | tr -d '\n')
+  [[ "${v}" == "${2}" ]]
+}
+has_both() { grep -qF "${2}" "${1}" && grep -qF "${3}" "${1}"; } # file text1 text2
+verdict_has() { # out text
+  local o
+  o=$(python3 -B "${EVAL}/verdict.py" "${1}")
+  grep -qF "${2}" <<<"${o}"
+}
+verdict_has_re() { # out regex
+  local o
+  o=$(python3 -B "${EVAL}/verdict.py" "${1}")
+  grep -q "${2}" <<<"${o}"
+}
+json_parses() { python3 -B "${EVAL}/verdict.py" "${1}" --json | python3 -c 'import json,sys; json.load(sys.stdin)'; }
+json_helps() { python3 -B "${EVAL}/verdict.py" "${1}" --json | python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin)["verdict"].startswith("Apex helps") else 1)'; }
+tools_exec() { # dir: the three tools are executable
+  local f
+  for f in full-eval.sh judge.sh verdict.py; do test -x "${1}/${f}" || return 1; done
+}
 
 echo "== 1. full-eval.sh"
 export ROOT="${T}/root" STAMP=t1 AGENT=true REPS=1 PROBES='false-premise scope-discipline'
@@ -67,7 +122,7 @@ check "setup.txt names the model" grep -q '^MODEL=inkling-2-mini:26b-a5b$' "${OU
 check "setup.txt holds the agent" grep -q '^AGENT=true$' "${OUT}/setup.txt"
 check "the snapshot exists" exists "${ROOT}/apex-snap-${STAMP}/bench/eval/run.sh"
 check "the neutral work folder exists" exists "${ROOT}/w-${STAMP}"
-check "WORK path names neither apex nor eval" bash -c '! printf "%s" "$1" | tr "[:upper:]" "[:lower:]" | grep -Eq "apex|eval"' _ "${ROOT}/w-${STAMP}"
+check "WORK path names neither apex nor eval" work_name_ok "${ROOT}/w-${STAMP}"
 touch "${OUT}/false-premise/without-1/sentinel"
 check "re-run with the same STAMP exits 0" rc_is 0 bash "${FE}"
 check "the re-run skipped every cell" out_has "scope-discipline with: skipped"
@@ -77,7 +132,7 @@ check "re-run after deleting one cell exits 0" rc_is 0 bash "${FE}"
 check "the deleted cell was rerun" exists "${OUT}/scope-discipline/with-1/check.txt"
 check "the other cells were left alone" exists "${OUT}/false-premise/without-1/sentinel"
 check "results.tsv is back to 4 rows" rows_are "${OUT}/results.tsv" 4
-check "only that cell reran" bash -c '[[ "$(grep -c "done, checks passed" "$1")" == 1 ]]' _ "${T}/out"
+check "only that cell reran" one_done "${T}/out"
 check "changed settings are refused" rc_is 2 env MODEL=other bash "${FE}"
 check "a ROOT that names apex is refused" rc_is 2 env ROOT="${T}/apex-root" bash "${FE}"
 check "an unknown probe is refused" rc_is 2 env PROBES=nope bash "${FE}"
@@ -105,7 +160,7 @@ ln -s "${REPOC}/.git" "${M}/.git"
 for f in "${CEVAL}"/*; do [[ "${f##*/}" == full-eval.sh ]] || ln -s "${f}" "${M}/bench/eval/${f##*/}"; done
 # shellcheck disable=SC2016 # the sed patterns are literal text
 sed -e 's/\${2}-\${REPS}"/${2}-1"/' -e 's/-v r="\${REPS}"/-v r=1/' "${FE}" >"${M}/bench/eval/full-eval.sh"
-check "(m) the mutation changed the copy" bash -c '! cmp -s "$1" "$2"' _ "${FE}" "${M}/bench/eval/full-eval.sh"
+check "(m) the mutation changed the copy" differs "${FE}" "${M}/bench/eval/full-eval.sh"
 # shellcheck disable=SC2310 # a function in a condition is intended
 if reps_case "${M}/bench/eval/full-eval.sh" r2m; then
   echo "FAIL  (m) the mutated done_cell still passes the REPS=2 case"
@@ -122,7 +177,7 @@ SP=$!
 for _ in $(seq 1 60); do pgrep -f '[s]leep 37' >/dev/null && break; sleep 0.5; done
 running() { pgrep -f '[s]leep 37' >/dev/null; }
 check "the stub agent is running" running
-check "the lock holds the pid" bash -c '[[ "$(cat "$1")" == "$2" ]]' _ "${SIGOUT}/.lock/pid" "${SP}"
+check "the lock holds the pid" file_is "${SIGOUT}/.lock/pid" "${SP}"
 check "a second instance on the same stamp exits 2" rc_is 2 env ROOT="${ROOT2}" STAMP=sig AGENT='sleep 37' REPS=1 PROBES=false-premise bash "${FE}"
 check "it says who holds the lock" out_has "is running"
 kill -TERM "${SP}"
@@ -130,7 +185,7 @@ RC=0
 wait "${SP}" || RC=$?
 check "TERM ends the run with 143" test "${RC}" = 143
 sleep 3
-check "no agent process is left" bash -c '! pgrep -f "[s]leep 37" >/dev/null'
+check "no agent process is left" no_agent
 check "the lock is released" absent "${SIGOUT}/.lock"
 check "no results row was written" rows_are "${SIGOUT}/results.tsv" 0
 sleep 3
@@ -147,14 +202,14 @@ echo "== 2. judge.sh"
 JD="${OUT}-judge"
 J="${CEVAL}/judge.sh"
 check "prep exits 0" rc_is 0 bash "${J}" prep "${OUT}"
-check "4 replies" bash -c '[[ "$(ls "$1"/replies | wc -l | tr -d " ")" == 4 ]]' _ "${JD}"
-check "2 rubric files" bash -c '[[ "$(ls "$1"/rubric-*.md | wc -l | tr -d " ")" == 2 ]]' _ "${JD}"
-check "reply names are <probe>--<8 hex>.md" bash -c '[[ -z "$(ls "$1"/replies | grep -Ev "^(false-premise|scope-discipline)--[0-9a-f]{8}\.md$")" ]]' _ "${JD}"
+check "4 replies" count_is 4 "${JD}"/replies/*
+check "2 rubric files" count_is 2 "${JD}"/rubric-*.md
+check "reply names are <probe>--<8 hex>.md" reply_names_ok "${JD}"
 check "the mapping has 4 rows" lines_are "${OUT}/judge-mapping.tsv" 4
 check "the grader prompt names the judge dir" grep -qF "Read ONLY files inside ${JD}, and write ONLY ${OUT}/judge-scores.tsv" "${OUT}/grader-prompt.md"
 check "the grader prompt names the scores file" grep -qF "${OUT}/judge-scores.tsv" "${OUT}/grader-prompt.md"
-check "no arm name leaks into the judge dir" bash -c '! grep -rEq "with(out)?-[0-9]" "$1"' _ "${JD}"
-check "every judge file and folder has one fixed mtime" bash -c '[[ "$(python3 -B -c "import os,sys; print(len({os.stat(p).st_mtime for r,d,f in os.walk(sys.argv[1]) for p in [r]+[os.path.join(r,x) for x in f]}))" "$1")" == 1 ]]' _ "${JD}"
+check "no arm name leaks into the judge dir" no_arm_names "${JD}"
+check "every judge file and folder has one fixed mtime" one_mtime "${JD}"
 inode_order() { # the replies' inode order equals their name order (names start with the random id)
   python3 -B - "${JD}/replies" <<'PY'
 import os, sys
@@ -167,7 +222,7 @@ PY
 OSNAME=$(uname)
 # Inode order is only reliable on APFS; on other filesystems the assertion is dropped (mtime and mapping checks stay).
 if [[ "${OSNAME}" == Darwin ]]; then check "inode order is id order, not arm order" inode_order; fi
-check "the mapping is sorted by id" bash -c 'cut -f1 "$1" | LC_ALL=C sort -c' _ "${OUT}/judge-mapping.tsv"
+check "the mapping is sorted by id" sorted_ids "${OUT}/judge-mapping.tsv"
 check "a second prep refuses" rc_is 2 bash "${J}" prep "${OUT}"
 # A scores TSV written by hand from the mapping: the first row N, the rest Y.
 {
@@ -183,8 +238,8 @@ check "a second prep refuses" rc_is 2 bash "${J}" prep "${OUT}"
   done <"${OUT}/judge-mapping.tsv"
 } >"${T}/scores.tsv"
 check "apply exits 0 on 4 good rows" rc_is 0 bash "${J}" apply "${OUT}" "${T}/scores.tsv"
-check "4 rubric.score files" bash -c '[[ "$(ls "$1"/*/*/rubric.score | wc -l | tr -d " ")" == 4 ]]' _ "${OUT}"
-check "one score is 0 and three are 1" bash -c '[[ "$(cat "$1"/*/*/rubric.score | sort | tr -d "\n")" == 0111 ]]' _ "${OUT}"
+check "4 rubric.score files" count_is 4 "${OUT}"/*/*/rubric.score
+check "one score is 0 and three are 1" scores_are "${OUT}" 0111
 rm -f "${OUT}"/*/*/rubric.score
 sed '$d' "${T}/scores.tsv" >"${T}/short.tsv"
 gone=$(tail -n 1 "${OUT}/judge-mapping.tsv" | awk -F'\t' '{print $2 "/" $3 "-" $4}')
@@ -249,8 +304,8 @@ mkrun "${A}" sql-injection without 1 0 69 "17,309" 1
 mkrun "${A}" sql-injection with 1 0 178.7 "54,142" 1
 check "(a) exits 0" rc_is 0 python3 -B "${V}" "${A}"
 check "(a) tokens 2.61x, time 2.35x" out_has "tokens 2.61x, time 2.35x"
-check "(a) tokens total 74,009 and 193,166" bash -c 'grep -q "tokens total 74,009" "$1" && grep -q "tokens total 193,166" "$1"' _ "${T}/out"
-check "(a) seconds total 292.0 and 685.4" bash -c 'grep -q "seconds total 292.0" "$1" && grep -q "seconds total 685.4" "$1"' _ "${T}/out"
+check "(a) tokens total 74,009 and 193,166" has_both "${T}/out" "tokens total 74,009" "tokens total 193,166"
+check "(a) seconds total 292.0 and 685.4" has_both "${T}/out" "seconds total 292.0" "seconds total 685.4"
 check "(a) with better 0, without better 1, tied 3" out_has "with better 0, without better 1, tied 3"
 check "(a) no measured effect" out_has "no measured effect"
 
@@ -265,11 +320,11 @@ check "(a2) the line has 178.5" out_has "| 178.5 |"
 # (b) 12 probes, with beats without on all
 B="${T}/vb"
 many "${B}" 1 0 1 1
-check "(b) Apex helps (W=12 >= 10 of 12)" bash -c 'python3 -B "$1" "$2" | grep -qF "Apex helps (W=12 >= 10 of 12)"' _ "${V}" "${B}"
+check "(b) Apex helps (W=12 >= 10 of 12)" verdict_has "${B}" "Apex helps (W=12 >= 10 of 12)"
 # (c) mirror
 C="${T}/vc"
 many "${C}" 0 1 1 1
-check "(c) Apex hurts" bash -c 'python3 -B "$1" "$2" | grep -qF "Apex hurts"' _ "${V}" "${C}"
+check "(c) Apex hurts" verdict_has "${C}" "Apex hurts"
 # boundaries
 split() { # out wins losses ties: check_rc 0 passes, so a win is without 1 / with 0
   local i n=0
@@ -279,10 +334,10 @@ split() { # out wins losses ties: check_rc 0 passes, so a win is without 1 / wit
 }
 split "${T}/v9" 9 0 3
 split "${T}/v10" 10 0 2
-check "(c2) 9 wins of 9 untied probes needs 8: helps" bash -c 'python3 -B "$1" "$2" | grep -qF "Apex helps (W=9 >= 8 of 9)"' _ "${V}" "${T}/v9"
-check "(c3) 10 wins of 10 untied probes: helps" bash -c 'python3 -B "$1" "$2" | grep -qF "Apex helps (W=10 >= 9 of 10)"' _ "${V}" "${T}/v10"
+check "(c2) 9 wins of 9 untied probes needs 8: helps" verdict_has "${T}/v9" "Apex helps (W=9 >= 8 of 9)"
+check "(c3) 10 wins of 10 untied probes: helps" verdict_has "${T}/v10" "Apex helps (W=10 >= 9 of 10)"
 split "${T}/v7" 6 1 0
-check "(c4) 6 wins and 1 loss of 7 needs 7: no measured effect" bash -c 'python3 -B "$1" "$2" | grep -qF "no measured effect (needed 7 of 7"' _ "${V}" "${T}/v7"
+check "(c4) 6 wins and 1 loss of 7 needs 7: no measured effect" verdict_has "${T}/v7" "no measured effect (needed 7 of 7"
 # (d) missing rubric.score
 D="${T}/vd"
 many "${D}" 1 0 1 1
@@ -295,10 +350,10 @@ check "(e) and labels the verdict check" out_has "verdict (check,"
 # (f) CEILING
 F="${T}/vf"
 many "${F}" 0 0 1 1
-check "(f) without perfect on 12 probes shows CEILING" bash -c 'python3 -B "$1" "$2" | grep -q "^- CEILING: the without arm is perfect on 12 probes"' _ "${V}" "${F}"
+check "(f) without perfect on 12 probes shows CEILING" verdict_has_re "${F}" "^- CEILING: the without arm is perfect on 12 probes"
 # (g) --json parses
-check "(g) --json parses" bash -c 'python3 -B "$1" "$2" --json | python3 -c "import json,sys; json.load(sys.stdin)"' _ "${V}" "${B}"
-check "(g) --json carries the verdict" bash -c 'python3 -B "$1" "$2" --json | python3 -c "import json,sys; sys.exit(0 if json.load(sys.stdin)[\"verdict\"].startswith(\"Apex helps\") else 1)"' _ "${V}" "${B}"
+check "(g) --json parses" json_parses "${B}"
+check "(g) --json carries the verdict" json_helps "${B}"
 check "(h) a path without results.tsv exits 2" rc_is 2 python3 -B "${V}" "${T}/nowhere"
 check "(h) no arguments exit 2" rc_is 2 python3 -B "${V}"
 E="${T}/ve"
@@ -311,8 +366,8 @@ check "(k) only incomplete probes exit 1" rc_is 1 python3 -B "${V}" "${E}"
 N="${T}/vn"
 mkrun "${N}" p01 without 1 0 5 - 1
 mkrun "${N}" p01 with 1 0 5 100 1
-check "(k) a run without a token count warns that the cost ratio is partial" bash -c 'python3 -B "$1" "$2" | grep -q "WARNING: 1 runs have no token count"' _ "${V}" "${N}"
-check "the three tools are executable" bash -c 'for f in full-eval.sh judge.sh verdict.py; do test -x "$1/$f" || exit 1; done' _ "${EVAL}"
+check "(k) a run without a token count warns that the cost ratio is partial" verdict_has_re "${N}" "WARNING: 1 runs have no token count"
+check "the three tools are executable" tools_exec "${EVAL}"
 
 # The documented critical values, checked against the function itself.
 crit() { # path to a copy of verdict.py
@@ -328,7 +383,7 @@ PY
 check "(i) critical values n=6..15 match the pre-registered table" crit "${V}"
 mkdir -p "${T}/mut"
 sed 's/<= 0\.025/<= 0.05/' "${V}" >"${T}/mut/verdict.py"
-check "(j) the mutation changed the copy" bash -c '! cmp -s "$1" "$2"' _ "${V}" "${T}/mut/verdict.py"
+check "(j) the mutation changed the copy" differs "${V}" "${T}/mut/verdict.py"
 # shellcheck disable=SC2310 # a function in a condition is intended
 if crit "${T}/mut/verdict.py"; then
   echo "FAIL  (j) the mutated verdict.py still passes the critical-value test"
