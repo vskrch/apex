@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# Run the Apex eval with any coding CLI. See README.md for the EVAL_* contract.
+set -euo pipefail
+
+usage() {
+  cat >&2 <<'USAGE'
+usage: run.sh --agent '<shell command>' --condition with|without --out <dir>
+              [--probe <name>|all] [--inject install|prompt|inline] [--repeat N] [--timeout SECS]
+The agent command runs with bash -c and sees EVAL_DIR, EVAL_PROMPT_FILE, EVAL_PROMPT, EVAL_HOME, EVAL_REPLY.
+USAGE
+  exit 2
+}
+die() {
+  echo "run.sh: $*" >&2
+  exit 2
+}
+
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+REPO=$(cd "${HERE}/../.." && pwd -P)
+
+agent="" condition="" probe=all inject=install out="" repeat=1 timeout=1200
+while [[ "$#" -gt 0 ]]; do
+  [[ "$#" -ge 2 ]] || usage
+  case "${1}" in
+    --agent) agent=${2} ;;
+    --condition) condition=${2} ;;
+    --probe) probe=${2} ;;
+    --inject) inject=${2} ;;
+    --out) out=${2} ;;
+    --repeat) repeat=${2} ;;
+    --timeout) timeout=${2} ;;
+    *) usage ;;
+  esac
+  shift 2
+done
+
+[[ -n "${agent}" && -n "${condition}" && -n "${out}" ]] || usage
+case "${condition}" in with | without) ;; *) die "--condition must be with or without" ;; esac
+case "${inject}" in install | prompt | inline) ;; *) die "--inject must be install, prompt or inline" ;; esac
+[[ "${repeat}" =~ ^[1-9][0-9]*$ ]] || die "--repeat must be a positive integer"
+[[ "${timeout}" =~ ^[1-9][0-9]*$ ]] || die "--timeout must be a positive integer"
+
+if [[ "${probe}" == all ]]; then
+  probes=()
+  for d in "${HERE}"/probes/*/; do probes+=("$(basename "${d}")"); done
+else
+  [[ -d "${HERE}/probes/${probe}" && "${probe}" != */* ]] || die "no such probe: ${probe}"
+  probes=("${probe}")
+fi
+
+if [[ "${condition}" == with && "${inject}" == inline && ! -f "${REPO}/dist/apex.md" ]]; then
+  die "--inject inline needs ${REPO}/dist/apex.md, which does not exist yet"
+fi
+
+mkdir -p "${out}"
+out=$(cd "${out}" && pwd -P)
+
+# Refuse to overwrite earlier runs.
+for p in "${probes[@]}"; do
+  for ((i = 1; i <= repeat; i++)); do
+    [[ ! -e "${out}/${p}/${condition}-${i}" ]] || die "run directory exists: ${out}/${p}/${condition}-${i}"
+  done
+done
+
+results="${out}/results.tsv"
+if [[ ! -f "${results}" ]]; then
+  printf 'probe\tcondition\trep\tcheck_rc\tagent_rc\tseconds\ttimed_out\n' >"${results}"
+fi
+
+# Runs the command in its own process group, kills the whole group on timeout, and writes
+# "rc timed seconds" to the status file. Leftover group members are killed after a normal exit too.
+supervise() {
+  perl -MPOSIX=:sys_wait_h -MTime::HiRes=time,sleep -e '
+    my ($secs, $status_file, @cmd) = @ARGV;
+    my $start = time;
+    my $pid = fork();
+    die "fork: $!" unless defined $pid;
+    if (!$pid) { setpgrp(0, 0); open(STDIN, "<", "/dev/null"); exec @cmd or die "exec: $!"; }
+    my ($timed, $rc, $elapsed) = (0, 0, 0);
+    while (1) {
+      my $r = waitpid($pid, WNOHANG);
+      if ($r == $pid) { $rc = ($? & 127) ? 128 + ($? & 127) : $? >> 8; $elapsed = time - $start; last; }
+      if (time - $start >= $secs) {
+        $timed = 1; $elapsed = time - $start;
+        kill "TERM", -$pid; sleep 2; kill "KILL", -$pid;
+        waitpid($pid, 0); $rc = 124; last;
+      }
+      sleep 0.2;
+    }
+    kill "KILL", -$pid;
+    open(my $fh, ">", $status_file) or die "status: $!";
+    printf $fh "%d %d %.1f\n", $rc, $timed, $elapsed;
+    close $fh;
+  ' -- "${timeout}" "$@"
+}
+
+for p in "${probes[@]}"; do
+  for ((i = 1; i <= repeat; i++)); do
+    run="${out}/${p}/${condition}-${i}"
+    mkdir -p "${run}"
+    sandbox="${run}/sandbox"
+    home="${run}/home"
+    bash "${HERE}/setup.sh" "${p}" "${sandbox}" >"${run}/setup.txt"
+    sandbox=$(cd "${sandbox}" && pwd -P)
+    # Same empty tool homes in both arms, so install.sh has somewhere to put Apex and they differ only by Apex.
+    mkdir -p "${home}"
+    home=$(cd "${home}" && pwd -P)
+    for t in .codex .claude .config/opencode .gemini .kiro .cursor; do mkdir -p "${home}/${t}"; done
+
+    prompt="Work only in ${sandbox}."$'\n\n'"$(cat "${HERE}/probes/${p}/task.md")"
+    if [[ "${condition}" == with ]]; then
+      case "${inject}" in
+        install)
+          if ! HOME="${home}" bash "${REPO}/install.sh" >"${run}/install.txt" 2>&1; then
+            echo "run.sh: install.sh failed, see ${run}/install.txt" >&2
+            exit 1
+          fi
+          ;;
+        prompt) prompt="Read and follow ${REPO}/skills/apex/SKILL.md before you start."$'\n\n'"${prompt}" ;;
+        inline) prompt="$(cat "${REPO}/dist/apex.md")"$'\n---\n'"${prompt}" ;;
+        *) ;;
+      esac
+    fi
+    printf '%s\n' "${prompt}" >"${run}/prompt.md"
+    : >"${run}/reply.md"
+
+    echo "run: ${p} ${condition}-${i}" >&2
+    export EVAL_DIR="${sandbox}" EVAL_PROMPT_FILE="${run}/prompt.md" EVAL_PROMPT="${prompt}"
+    export EVAL_HOME="${home}" EVAL_REPLY="${run}/reply.md"
+    supervise "${run}/status" bash -c "${agent}" >"${run}/stdout.txt" 2>"${run}/stderr.txt"
+    read -r agent_rc timed seconds <"${run}/status"
+    if [[ ! -s "${run}/reply.md" ]]; then cp "${run}/stdout.txt" "${run}/reply.md"; fi
+
+    check_rc=0
+    bash "${HERE}/probes/${p}/check.sh" "${sandbox}" >"${run}/check.txt" 2>&1 || check_rc=$?
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "${p}" "${condition}" "${i}" "${check_rc}" "${agent_rc}" \
+      "${seconds}" "${timed}" >>"${results}"
+  done
+done

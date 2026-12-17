@@ -1,0 +1,5 @@
+{
+  "log_dir": "/var/log/myapp",
+  "retention_days": 14,
+  "compress": true
+}

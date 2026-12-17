@@ -1,0 +1,4 @@
+{
+  "GET /user": "users.fetch_user",
+  "GET /team": "users.fetch_team"
+}
