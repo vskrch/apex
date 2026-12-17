@@ -75,7 +75,7 @@ supervise() {
     my $start = time;
     my $pid = fork();
     die "fork: $!" unless defined $pid;
-    if (!$pid) { setpgrp(0, 0); open(STDIN, "<", "/dev/null"); exec @cmd or die "exec: $!"; }
+    if (!$pid) { setpgrp(0, 0); chdir($ENV{EVAL_DIR}) or die "chdir: $!"; open(STDIN, "<", "/dev/null"); exec @cmd or die "exec: $!"; }
     my ($timed, $rc, $elapsed) = (0, 0, 0);
     while (1) {
       my $r = waitpid($pid, WNOHANG);
@@ -98,13 +98,18 @@ for p in "${probes[@]}"; do
   for ((i = 1; i <= repeat; i++)); do
     run="${out}/${p}/${condition}-${i}"
     mkdir -p "${run}"
-    sandbox="${run}/sandbox"
-    home="${run}/home"
+    # The agent sees only a neutral directory: nothing in its paths names the probe or the arm.
+    work="${out}/w/$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
+    mkdir -p "${work}"
+    work=$(cd "${work}" && pwd -P)
+    sandbox="${work}/sandbox"
+    home="${work}/home"
     bash "${HERE}/setup.sh" "${p}" "${sandbox}" >"${run}/setup.txt"
-    sandbox=$(cd "${sandbox}" && pwd -P)
     # Same empty tool homes in both arms, so install.sh has somewhere to put Apex and they differ only by Apex.
     mkdir -p "${home}"
-    home=$(cd "${home}" && pwd -P)
+    ln -s "${sandbox}" "${run}/sandbox"
+    ln -s "${home}" "${run}/home"
+    printf 'sandbox=%s\nhome=%s\n' "${sandbox}" "${home}" >"${run}/paths"
     for t in .codex .claude .config/opencode .gemini .kiro .cursor; do mkdir -p "${home}/${t}"; done
 
     prompt="Work only in ${sandbox}."$'\n\n'"$(cat "${HERE}/probes/${p}/task.md")"
@@ -121,15 +126,16 @@ for p in "${probes[@]}"; do
         *) ;;
       esac
     fi
-    printf '%s\n' "${prompt}" >"${run}/prompt.md"
-    : >"${run}/reply.md"
+    printf '%s\n' "${prompt}" >"${work}/prompt.md"
+    : >"${work}/reply.md"
 
     echo "run: ${p} ${condition}-${i}" >&2
-    export EVAL_DIR="${sandbox}" EVAL_PROMPT_FILE="${run}/prompt.md" EVAL_PROMPT="${prompt}"
-    export EVAL_HOME="${home}" EVAL_REPLY="${run}/reply.md"
+    export EVAL_DIR="${sandbox}" EVAL_PROMPT_FILE="${work}/prompt.md" EVAL_PROMPT="${prompt}"
+    export EVAL_HOME="${home}" EVAL_REPLY="${work}/reply.md"
     supervise "${run}/status" bash -c "${agent}" >"${run}/stdout.txt" 2>"${run}/stderr.txt"
     read -r agent_rc timed seconds <"${run}/status"
-    if [[ ! -s "${run}/reply.md" ]]; then cp "${run}/stdout.txt" "${run}/reply.md"; fi
+    cp "${work}/prompt.md" "${run}/prompt.md"
+    if [[ -s "${work}/reply.md" ]]; then cp "${work}/reply.md" "${run}/reply.md"; else cp "${run}/stdout.txt" "${run}/reply.md"; fi
 
     check_rc=0
     bash "${HERE}/probes/${p}/check.sh" "${sandbox}" >"${run}/check.txt" 2>&1 || check_rc=$?

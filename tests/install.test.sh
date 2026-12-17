@@ -399,7 +399,7 @@ NEW_PTRS=(
   "${HOME}/.config/goose/.goosehints" "${HOME}/.devin/global_rules.md" "${HOME}/.config/kilo/AGENTS.md"
   "${HOME}/.factory/AGENTS.md" "${HOME}/.augment/rules/apex.md"
 )
-NEW_LINKS=("${HOME}/.continue/skills/apex" "${HOME}/.gemini/config/skills/apex")
+NEW_LINKS=("${HOME}/.continue/skills/apex" "${HOME}/.gemini/config/skills/apex" "${HOME}/.cline/skills/apex")
 all_blocks() { # every file named has exactly one apex block
   local f
   for f in "$@"; do
@@ -426,7 +426,7 @@ all_links() {
   done
 }
 seed
-for x in .qwen .copilot .config/crush .config/amp .config/zed .junie .config/goose .devin .config/kilo .factory .augment .continue .gemini/config; do
+for x in .qwen .copilot .config/crush .config/amp .config/zed .junie .config/goose .devin .config/kilo .factory .augment .continue .cline .gemini/config; do
   mkdir -p "${HOME}/${x}"
 done
 printf 'qwen notes\nsecond line\n' >"${HOME}/.qwen/QWEN.md"
@@ -442,7 +442,7 @@ check "pointer files created new start with the marker (no front matter)" first_
   "${HOME}/.config/kilo/AGENTS.md" "${HOME}/.factory/AGENTS.md" "${HOME}/.augment/rules/apex.md"
 check "only kiro gets the kiro header" lacks 'inclusion: always' "${HOME}/.junie/AGENTS.md"
 check "existing qwen text kept" grep -q '^qwen notes$' "${HOME}/.qwen/QWEN.md"
-check "no pointer for hosts whose home is absent" absent "${HOME}/.cursor" "${HOME}/.config/opencode" "${HOME}/.roo" "${HOME}/.cline"
+check "no pointer for hosts whose home is absent" absent "${HOME}/.cursor" "${HOME}/.config/opencode" "${HOME}/.roo"
 snap >"${T}/s1"
 run
 snap >"${T}/s2"
@@ -451,7 +451,7 @@ check "reinstall reports no changes" out_has ', 0 changed'
 run --uninstall
 check "new blocks removed, apex-only files deleted" absent "${HOME}/.augment/rules/apex.md" "${HOME}/.junie/AGENTS.md" "${HOME}/.config/crush/CRUSH.md" "${HOME}/.copilot/copilot-instructions.md"
 check "new links removed" absent "${NEW_LINKS[@]}"
-check "empty skills dirs apex made are removed" absent "${HOME}/.continue/skills" "${HOME}/.gemini/config/skills"
+check "empty skills dirs apex made are removed" absent "${HOME}/.continue/skills" "${HOME}/.gemini/config/skills" "${HOME}/.cline/skills"
 check "qwen file byte-identical after install x2 + uninstall" same "${HOME}/.qwen/QWEN.md" "${T}/QWEN.orig"
 check "devin file byte-identical after install x2 + uninstall" same "${HOME}/.devin/global_rules.md" "${T}/devin.orig"
 echo "-- homes absent: none of the new files appear"

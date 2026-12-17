@@ -48,6 +48,7 @@ SKILLS=(
   "antigravity|${HOME}/.gemini/antigravity/skills"
   "antigravity-config|${HOME}/.gemini/config/skills"
   "continue|${HOME}/.continue/skills"
+  "cline|${HOME}/.cline/skills"
 )
 # pointers: host|file|tool-home (hosts/<host>/pointer.md overrides hosts/pointer.md)
 POINTERS=(
