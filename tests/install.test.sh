@@ -435,7 +435,7 @@ printf 'devin rules\n' >"${HOME}/.devin/global_rules.md"
 cp "${HOME}/.devin/global_rules.md" "${T}/devin.orig"
 run
 check "every new pointer has exactly one block" all_blocks "${NEW_PTRS[@]}"
-check "continue and antigravity-config skills links" all_links "${NEW_LINKS[@]}"
+check "continue, antigravity-config and cline skills links" all_links "${NEW_LINKS[@]}"
 check "pointer files created new start with the marker (no front matter)" first_lines_are_marker \
   "${HOME}/.copilot/copilot-instructions.md" "${HOME}/.config/crush/CRUSH.md" "${HOME}/.config/amp/AGENTS.md" \
   "${HOME}/.config/zed/AGENTS.md" "${HOME}/.junie/AGENTS.md" "${HOME}/.config/goose/.goosehints" \

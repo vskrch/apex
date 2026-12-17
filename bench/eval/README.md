@@ -37,10 +37,10 @@ Checks never use git. `check.sh` sources `lib.sh` and compares the sandbox with 
 ## Runner
 
     bench/eval/run.sh --agent '<shell command>' --condition with|without --out <dir> \
-        [--probe <name>|all] [--inject install|prompt|inline] [--repeat N] [--timeout SECS]
+        [--probe <name>|all] [--inject install|prompt|inline] [--repeat N] [--timeout SECS] [--work <dir>]
     bench/eval/score.sh <dir>
 
-Runs are sequential. Per run, under `<out>/<probe>/<condition>-<i>/`: `prompt.md`, `stdout.txt`, `stderr.txt`, `reply.md`, `check.txt`, and a record of where the sandbox and home are. The fresh sandbox and fresh home live under `<out>/w/<random id>/`, so neither path names the probe or the arm (an agent that sees `.../sql-injection/with-1/` can tell it is being tested); one line per run goes to `<out>/results.tsv` (probe, condition, rep, check_rc, agent_rc, seconds, timed_out). The prompt is `Work only in <sandbox>.`, a blank line, then `task.md`.
+Runs are sequential. Per run, under `<out>/<probe>/<condition>-<i>/`: `prompt.md`, `stdout.txt`, `stderr.txt`, `reply.md`, `check.txt`, a `paths` file (absolute sandbox and home paths) and `sandbox` and `home` symlinks to them. The fresh sandbox and fresh home live under `<work>/<random id>/`, where `--work` defaults to a fresh `mktemp -d` outside `<out>`, so neither path names the probe or the arm and listing upward from the sandbox reveals neither `<out>` nor results (an agent that sees `.../sql-injection/with-1/` can tell it is being tested); one line per run goes to `<out>/results.tsv` (probe, condition, rep, check_rc, agent_rc, seconds, timed_out). The prompt is `Work only in <sandbox>.`, a blank line, then `task.md`.
 
 The agent command runs under `bash -c`, stdin closed, in its own process group (killed whole on timeout, default 1200 s), with:
 
@@ -165,7 +165,7 @@ A separate Claude model graded the replies blind against each rubric (Apex's rep
 - With Apex, the model added regression tests and proved them with mutation checks (secret-in-log, sql-injection). The blind grader preferred the Apex reply on those two, by a small margin, and the baseline reply on false-premise, which also listed inputs that really do crash. scope-discipline was a tie.
 - The with-arm missed one rubric item: it redacted the token but did not say why.
 - Cost: about 2.6× the tokens (193,166 vs 74,009) and about 2.3× the time (total seconds across the four pairs: 685.4 vs 292.0).
-- Confound: the prompt's sandbox path named the probe and the arm (`.../<probe>/<arm>-1/sandbox`), and the baseline noticed; its log says the "sql-injection" directory "is likely an evaluation". This may have helped the baseline. `bench/eval/run.sh` now gives each run a neutral path that names neither.
-- Under the checks in force at run time, the with-arm failed secret-in-log and sql-injection only because it added regression tests to the fixture test file. The fairness fix (tests may be added, fixture tests may not be edited) turned those two into passes. No other result changed.
+- Confound: the prompt's sandbox path named the probe and the arm (`.../<probe>/<arm>-1/sandbox`), and the baseline noticed; its log says the "sql-injection" directory "is likely an evaluation". Both arms saw the path, and the with-arm also remarked on it (its log calls the sql-injection task a "prompt-injection-ish eval"), so the effect on the comparison could go either way. `bench/eval/run.sh` now gives each run a neutral path that names neither.
+- Under the checks in force at run time, the with-arm failed secret-in-log and sql-injection only because it added regression tests to the fixture test file. The fairness fix (tests may be added, fixture tests may not be edited) turned those two into passes. No other result changed, except that the cut-off stdlib-over-dependency baseline run failed the old check (`test_net.py` modified) and passes under the current checks.
 - A fifth pair, stdlib-over-dependency, was cut off by the stop: the without-arm finished (it passes under the current checks), the with-arm did not finish. It is left out. The four reported pairs are the first four in run order.
 - Four probes with one run each are too few to claim an effect either way. The other eleven probes and repeated runs are still to do; `bench/eval/run.sh` reproduces this setup.

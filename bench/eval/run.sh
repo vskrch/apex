@@ -6,6 +6,7 @@ usage() {
   cat >&2 <<'USAGE'
 usage: run.sh --agent '<shell command>' --condition with|without --out <dir>
               [--probe <name>|all] [--inject install|prompt|inline] [--repeat N] [--timeout SECS]
+              [--work <dir>]   (sandboxes and homes; default: a fresh temp dir outside --out)
 The agent command runs with bash -c and sees EVAL_DIR, EVAL_PROMPT_FILE, EVAL_PROMPT, EVAL_HOME, EVAL_REPLY.
 USAGE
   exit 2
@@ -18,7 +19,7 @@ die() {
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 REPO=$(cd "${HERE}/../.." && pwd -P)
 
-agent="" condition="" probe=all inject=install out="" repeat=1 timeout=1200
+agent="" condition="" probe=all inject=install out="" repeat=1 timeout=1200 work_root=""
 while [[ "$#" -gt 0 ]]; do
   [[ "$#" -ge 2 ]] || usage
   case "${1}" in
@@ -29,6 +30,7 @@ while [[ "$#" -gt 0 ]]; do
     --out) out=${2} ;;
     --repeat) repeat=${2} ;;
     --timeout) timeout=${2} ;;
+    --work) work_root=${2} ;;
     *) usage ;;
   esac
   shift 2
@@ -54,6 +56,13 @@ fi
 
 mkdir -p "${out}"
 out=$(cd "${out}" && pwd -P)
+# Sandboxes and homes live outside <out>, so listing upward from the sandbox never reveals probe or arm names.
+if [[ -z "${work_root}" ]]; then
+  work_root=$(mktemp -d "${TMPDIR:-/tmp}/work.XXXXXX")
+else
+  mkdir -p "${work_root}"
+fi
+work_root=$(cd "${work_root}" && pwd -P)
 
 # Refuse to overwrite earlier runs.
 for p in "${probes[@]}"; do
@@ -99,7 +108,7 @@ for p in "${probes[@]}"; do
     run="${out}/${p}/${condition}-${i}"
     mkdir -p "${run}"
     # The agent sees only a neutral directory: nothing in its paths names the probe or the arm.
-    work="${out}/w/$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
+    work="${work_root}/$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
     mkdir -p "${work}"
     work=$(cd "${work}" && pwd -P)
     sandbox="${work}/sandbox"
