@@ -6,6 +6,9 @@ Assume the artifact is wrong until evidence says otherwise. Review what exists (
 
 Inputs: the Done contract, the artifact (diff range, files, URL, document) and its oracles. Read every touched file in full and the callers of anything whose behaviour changed. Run the oracles yourself; an oracle you could not run blocks approval.
 
+- **Reproduce in the real environment.** When a claim depends on the runtime (a crash, a retry, two tabs, a GPU, a slow CI runner), test it there: kill the process, retry at once and again after the timeout, open the second tab. Unit tests with fakes only show that the fakes agree with each other.
+- **Mutate to judge tests.** Run build.md's mutation check on each new test and report which mutations survive. A survivor is a missing test.
+
 ## Axis 1: Spec (does it do the job?)
 
 - **Missing or partial:** a Done criterion not met. Quote the criterion.
@@ -28,14 +31,14 @@ Run it when the change touches auth, user input, secrets, storage, files, networ
 
 ## Hardening pass (Deep)
 
-Concurrency (atomicity, idempotency, locks with timeouts); errors (retry only transient failures, with backoff and a cap); performance (no N+1 queries, bounded memory, pagination, a free main thread); observability (key operations logged with enough context to debug later, without secrets).
+Concurrency (atomicity, idempotency, locks with timeouts; detect a dead process by a resource the OS releases, such as a lock or pipe, never by a heartbeat timestamp); errors (retry only transient failures, with backoff and a cap); performance (no N+1 queries, bounded memory, pagination, a free main thread); observability (key operations logged with enough context to debug later, without secrets).
 
 ## Other artifacts
 
 - **Prose:** cold-read it as the target reader. Every claim true, every step runnable, nothing left to guess.
 - **Research:** open each source; confirm it exists, says what is claimed, and is current.
 - **UI:** look at screenshots at real sizes and states (`ui.md`).
-- **Data and numbers:** recompute a sample independently; check units and totals.
+- **Data and numbers:** recompute a sample independently; check units and totals. Every percentage names its denominator, and the denominator matches what the scorer actually divides by. A derived rate uses the real step, e.g. overlapping segments advance by the stride, not the segment length. Each number traces to a measured source.
 
 ## Verdict
 

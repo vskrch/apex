@@ -8,7 +8,7 @@ It replaces a stack of overlapping skills with one small core (`SKILL.md`, ~110 
 
 ```
 skills/apex/SKILL.md           core protocol: frame, autonomy, loop, routing, frugality, safety, report
-skills/apex/references/        build · debug · review · research · plan · ui · writing · fanout · long-run · stacks
+skills/apex/references/        build · debug · review · research · think · plan · ui · writing · fanout · long-run · stacks
 skills/apex/agents/openai.yaml Codex display metadata
 hosts/pointer.md               block added to each tool's global instructions
 hosts/claude/pointer.md        Claude Code version: the pointer plus builder/reviewer roles
@@ -84,3 +84,4 @@ Apex distils ideas from these projects and write-ups. Credit and thanks to their
 - Anthropic engineering: [Effective harnesses for long-running agents](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents), [Harness design for long-running application development](https://www.anthropic.com/engineering/harness-design-long-running-apps), [Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents), and Managed Agents [outcomes](https://platform.claude.com/docs/managed-agents/define-outcomes) (rubric grader in a separate context).
 - Geoffrey Huntley's Ralph loop and the Claude Code `ralph-wiggum` plugin: a fixed prompt re-run until a completion signal.
 - Martin Fowler, *Refactoring*, ch. 3: the code-smell baseline.
+- Anthropic, [skills](https://github.com/anthropics/skills) `frontend-design`: a bold, specific aesthetic direction instead of generic AI defaults.

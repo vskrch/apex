@@ -36,6 +36,8 @@ A **seam** is the public interface where behaviour is observed. Tests live at se
 - Mock only system boundaries: network, clock, filesystem, third-party APIs.
 - Take expected values from an independent source: a literal, a worked example, the spec. Take a mock's behaviour from recorded responses, docs or types.
 - Anti-patterns: implementation-coupled tests (mocking internals, testing private methods, verifying through a side channel); tautological tests (recomputing the expected value the way the code does); mock drift (a mock doing what the real dependency never would); horizontal slicing (all tests first, then all code).
+- **Prove a test can fail.** When a test arrives after the code it covers, break that code on purpose: reorder two steps, drop a cleanup, invert a check. The test must go red; restore the file byte for byte (`cmp` against a copy). A test that stays green under the mutation guards nothing. Rewrite it, or add the test that catches the mutation.
+- **Slow tests.** A test that runs a model, a browser or real media gets an explicit timeout, with a one-line note on why it is slow.
 - Refactor after green, in review, outside the red-green loop.
 - Changes without new behaviour (docs, config values, renames) are proven by the build and the existing suite.
 
