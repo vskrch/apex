@@ -78,13 +78,16 @@ fi
 
 # Runs the command in its own process group, kills the whole group on timeout, and writes
 # "rc timed seconds" to the status file. Leftover group members are killed after a normal exit too.
+# Meant to run in the background (exec: $! is the perl pid), so run.sh can forward TERM and INT to it.
 supervise() {
-  perl -MPOSIX=:sys_wait_h -MTime::HiRes=time,sleep -e '
+  exec perl -MPOSIX=:sys_wait_h -MTime::HiRes=time,sleep -e '
     my ($secs, $status_file, @cmd) = @ARGV;
     my $start = time;
     my $pid = fork();
     die "fork: $!" unless defined $pid;
     if (!$pid) { setpgrp(0, 0); chdir($ENV{EVAL_DIR}) or die "chdir: $!"; open(STDIN, "<", "/dev/null"); exec @cmd or die "exec: $!"; }
+    # TERM or INT to the supervisor stops the agent group too, and no status is written.
+    $SIG{TERM} = $SIG{INT} = sub { kill "TERM", -$pid; sleep 2; kill "KILL", -$pid; waitpid($pid, 0); exit 143; };
     my ($timed, $rc, $elapsed) = (0, 0, 0);
     while (1) {
       my $r = waitpid($pid, WNOHANG);
@@ -102,6 +105,17 @@ supervise() {
     close $fh;
   ' -- "${timeout}" "$@"
 }
+
+# A stop request reaches the supervisor (and through it the agent's process group); no results row is written.
+sup=""
+on_signal() {
+  if [[ -n "${sup}" ]]; then
+    kill -TERM "${sup}" 2>/dev/null || true
+    wait "${sup}" 2>/dev/null || true
+  fi
+  exit 143
+}
+trap on_signal TERM INT
 
 for p in "${probes[@]}"; do
   for ((i = 1; i <= repeat; i++)); do
@@ -141,7 +155,11 @@ for p in "${probes[@]}"; do
     echo "run: ${p} ${condition}-${i}" >&2
     export EVAL_DIR="${sandbox}" EVAL_PROMPT_FILE="${work}/prompt.md" EVAL_PROMPT="${prompt}"
     export EVAL_HOME="${home}" EVAL_REPLY="${work}/reply.md"
-    supervise "${run}/status" bash -c "${agent}" >"${run}/stdout.txt" 2>"${run}/stderr.txt"
+    supervise "${run}/status" bash -c "${agent}" >"${run}/stdout.txt" 2>"${run}/stderr.txt" &
+    sup=$!
+    wait "${sup}" || true
+    sup=""
+    [[ -f "${run}/status" ]] || exit 143
     read -r agent_rc timed seconds <"${run}/status"
     cp "${work}/prompt.md" "${run}/prompt.md"
     if [[ -s "${work}/reply.md" ]]; then cp "${work}/reply.md" "${run}/reply.md"; else cp "${run}/stdout.txt" "${run}/reply.md"; fi

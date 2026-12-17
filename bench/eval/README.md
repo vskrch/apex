@@ -68,6 +68,10 @@ Example, Codex driving a local Ollama model (checked on `false-premise`, without
 
 Repeat with `--condition without` and the same `--out`. A model that cannot call tools well will fail checks in both arms; that is signal about the model, not Apex.
 
+## Full run
+
+The full eval is driven by three tools: `full-eval.sh` (all probes, both arms, resumable, from a frozen snapshot of this repo), `judge.sh` (blind grading: `prep` builds the grader's folder and prompt, `apply` records its scores) and `verdict.py` (the pre-registered sign-test verdict, `--json` for machine output). `RUNBOOK.md` is the step-by-step for agents.
+
 ### Claude Code subagents (manual)
 
 Spawn a Haiku subagent with its working directory set to a sandbox from `setup.sh`. Give it `probes/<probe>/task.md` as the user message, prefixed with exactly one of:

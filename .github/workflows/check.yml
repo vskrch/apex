@@ -42,3 +42,5 @@ jobs:
         run: /bin/bash tests/bootstrap.test.sh
       - name: dist/apex.md is current and valid
         run: /bin/bash tests/dist.test.sh
+      - name: eval tools (full-eval.sh, judge.sh, verdict.py)
+        run: /bin/bash tests/eval-tools.test.sh
