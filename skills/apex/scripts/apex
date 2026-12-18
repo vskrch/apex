@@ -110,7 +110,7 @@ KEY_BLOCK_RE = re.compile(
     r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|\Z)",
     re.S)
 SECRET_ENV_WORDS = ("KEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD", "ACCESS")
-_env_secret_re = []
+_env_secret_re: list = []
 
 
 def credential_value(value):
@@ -258,7 +258,7 @@ def read_text(path):
 
 # ---------------------------------------------------------------- git
 
-_GIT_OBJECT_ENV = {}
+_GIT_OBJECT_ENV: dict = {}
 
 
 def git_run(root, *args, env=None):

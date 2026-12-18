@@ -39,7 +39,7 @@ Risk triggers: auth/permissions, secrets, payments, personal data, migrations/de
 - **Lightweight:** smallest focused change. **Standard:** short approach, independent slices (`## Slices`: outcome, AC IDs, files, verification).
 - **Rigorous, ambiguous or cross-cutting:** read-only scan first; record outcome/non-goals, affected interfaces/callers, one alternative, risks/rollback, thin end-to-end slice, oracles. Verify the first slice before building on it.
 - Update an existing spec, API contract, runbook or ADR when behaviour or a lasting decision changes. Follow the repo's spec system (OpenSpec, Spec Kit, Kiro, ADRs); do not add a second. For Standard/Rigorous the Done Contract is the only required artifact; `## Slices` is optional for small work.
-- Under `## Ambiguities` separate lookupable facts (resolve yourself), assumptions (state and proceed), and user decisions (ask with recommendation; block only dependent work). Never silently rewrite/drop a required criterion; unresolved required criteria block `DONE` unless the user rescopes.
+- Under `## Ambiguities` separate lookupable facts (resolve yourself), assumptions (state and proceed), and user decisions (ask with recommendation; block only dependent work). Name contradictions/assumptions and chosen reading in the reply; never silently merge/drop a required criterion. Unresolved criteria block `DONE` unless rescoped.
 - Criteria a stranger can check: one observable behaviour per ID, including likely boundary/negative case; for bugs current, expected and unchanged behaviour. Given/When/Then or EARS optional; a real oracle is not.
 - Simplicity: would a senior engineer call it overcomplicated? If 200 lines could be 50, rewrite; every changed line traces to the request; remove orphans your change created. Add `Interfaces: Consumes/Produces` to slices with non-obvious boundaries.
 
@@ -82,7 +82,7 @@ Rulings / deferred: <decisions with cost if wrong; optional follow-ups, or "none
 Risks and open questions: <only if any>
 ```
 
-Lead with the result; exact commands, paths, counts, exit codes and uncertainty; label hypotheses as hypotheses; no closing ceremony. Add `Next:` only when the user must act. For long tasks write `.apex/work/notes.md` (task, tree, current slice, next step, open questions) before compaction/handoff; on resume run `apex status`, check dirty state/freshness, smoke-test.
+Lead with the result; exact commands, paths, counts, exit codes and uncertainty; label hypotheses as hypotheses; state conflicts/assumptions; no closing ceremony. Add `Next:` only when the user must act. For long tasks write `.apex/work/notes.md` (state/next steps) before compaction; on resume: `apex status`, check freshness, smoke-test.
 
 ## 7. Stop in exactly one state
 

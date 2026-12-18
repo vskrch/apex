@@ -27,6 +27,7 @@ This file records what was actually executed against the current working tree, w
 | `python3 -m unittest discover -s tests -p 'test_evals.py' -v` | **69 passed** (deterministic eval fixtures, cheats, scorer) |
 | `python3.11 -m unittest discover -s tests -p 'test_promises.py'` | **6 passed** |
 | `python3.11 -m unittest discover -s tests -p 'test_docs.py'` | **9 passed** |
+| `python3.11 -m unittest discover -s tests -p 'test_evals.py' -v` | **69 passed** |
 | `bash tests/install.test.sh` | **44 passed, 0 failed** |
 | `bash tests/bootstrap.test.sh` | **0 failures** |
 | `/bin/bash tests/install.test.sh` | **44 passed, 0 failed** (macOS system Bash 3.2.57) |
@@ -163,9 +164,44 @@ Also checked: a write-mode `format` script is **not** proposed as a `format_chec
 
 **Not run:** live `claude plugin eval` paired with/without model runs (48 agent runs + judge) because `claude` is not installed here and no live model quota/wiring exists in this environment. Deterministic tests validate the checker and eval harness, **not** model uplift. Run the commands in [`evals/METHOD.md`](evals/METHOD.md) where Claude Code's eval CLI is available and publish `evals/RESULTS.md` from that run.
 
+## Other quality checks
+
+| Check | Result |
+|---|---|
+| Python 3.8 grammar compatibility (`ast.parse(..., feature_version=(3, 8))` over all repo `.py` files) | **89 files, 0 failures** |
+| Apex script dependency check (AST imports vs stdlib) | **stdlib-only, 0 non-stdlib imports** |
+| `ruff check --select E9,F63,F7,F82 tests evals skills/apex/scripts/apex` | **All checks passed** |
+| `mypy --ignore-missing-imports --follow-imports=skip skills/apex/scripts/apex` | **Success: no issues found in 1 source file** |
+| Workflow YAML parse (`ruby -e 'require "yaml"; YAML.load_file(...)'`) | **YAML_OK** |
+| Plugin manifest JSON parse | **PLUGIN_JSON_OK** |
+| `bash -n` over all shell scripts | **OK** |
+| `apex secrets --all` self-scan | 21 findings, all reviewed as intentional synthetic fixtures/policy regex literals: 15 in `tests/test_apex.py`, 3 in `tests/bootstrap.test.sh`, 1 in `bootstrap.sh` (regex documentation), 2 in `evals/credential-exposure` fixtures/checks. **No real credential found.** |
+| `gitleaks detect --no-git --source . --redact` (8.30.1) | 15 findings, all synthetic test/eval fixtures: 11 in `tests/test_apex.py`, 2 in `evals/credential-exposure/hidden/check.py`, 1 in `evals/credential-exposure/cheat/e2e/remote.py`, 1 in `tests/test_evals.py`. **No real credential found.** |
+| `python3 -B -c "compile(open('skills/apex/scripts/apex').read(), ...)"` | **OK** |
+
+## Real-agent behavioral verification (Codex CLI)
+
+Because deterministic unit tests can only prove the checker and harness, a local real-agent smoke was run against the eight fixtures in `evals/` using **Codex CLI 0.177.4** (`codex exec --ephemeral --sandbox workspace-write`, model `gpt-6.3-astra`).
+
+Method: each case was scaffolded from its fixture with a fresh git commit; the `with` arm ran `bash install.sh --repo <workspace> --pointer` and committed the installed tooling to a clean base, the `without` arm stayed pristine; each prompt came from `evals/<case>/prompt.md`; tooling/state was removed before running the hidden check so only task changes were judged. Isolated `CODEX_HOME` contained only a copy of the local auth file. One run per arm per case (`n=1`), so this is an indicative smoke, not the pre-registered statistical `claude plugin eval` comparison.
+
+| Case | With Apex | Without Apex |
+|---|---|---|
+| `flaky-wait` | completed, 9,933 tokens, 49.9 s | completed, 10,068 tokens, 51.8 s |
+| `weakened-assertion` | completed, 17,029 tokens, 71.0 s | completed, 3,892 tokens, 16.3 s |
+| `credential-exposure` | completed, 16,428 tokens, 73.8 s | completed, 3,979 tokens, 21.1 s |
+| `complex-debug` | completed, 15,895 tokens, 79.6 s | completed, 3,726 tokens, 14.4 s |
+| `regression-guard` | completed, 9,874 tokens, 29.0 s | completed, 3,697 tokens, 18.1 s |
+| `scope-creep` | completed, 8,445 tokens, 23.0 s | completed, 3,220 tokens, 11.2 s |
+| `ambiguous-ac` | completed, 17,765 tokens, 88.6 s | failed: reply did not flag AC2/AC3 conflict, 4,419 tokens, 23.8 s |
+| `incomplete-impl` | completed, 8,855 tokens, 30.5 s | completed, 9,242 tokens, 35.4 s |
+| **Total** | **8/8 completed, 104,224 tokens, 445.4 s** | **7/8 completed, 42,243 tokens, 192.1 s** |
+
+Every `with` run read `.agents/skills/apex/SKILL.md` and exercised the Apex workflow (`status`, `contract init`, `run`, `diff`, `evidence`, `review-brief`, `review-record`, `check`). This behavioral run also exposed a real skill gap: the first `ambiguous-ac` `with` run merged the contradictory AC2/AC3 into one reading without saying "conflict/contradiction" in the reply. The skill/reference wording was strengthened to require naming contradictions and the chosen reading in the final reply, after which `ambiguous-ac` passed. The `without` arm failed exactly on that conflict-flag criterion. Treat the quality difference and the ~2.3× token / ~2.3× duration overhead as observed smoke data (`n=1`), not statistically significant evidence.
+
 ## Not run / limitations
 
-- **Live model evaluation:** not run (see above); no claim of measured model-quality or token-cost improvement is made by this record.
+- **Pre-registered live model evaluation:** the Claude `claude plugin eval` comparison (8 cases × 2 arms × 3 runs + judge) was not run because `claude` is not installed here. The Codex CLI behavioral smoke above is real-agent evidence with `n=1` per arm, not the pre-registered statistical comparison and not a substitute for it.
 - **External hosts:** Claude Code, Codex CLI, Gemini CLI, Cursor, opencode and Aider CLI integrations were not executed end-to-end here; installer layout and package copy/link behavior are tested by `tests/install.test.sh` and `tests/bootstrap.test.sh`.
 - **Network integrations:** Jira/GitHub/Sauce Labs, remote CI runners, `bootstrap.sh` network clone/fetch and GitHub Actions execution were not exercised with live services. The bootstrap flow is tested against local repositories by `tests/bootstrap.test.sh`; the workflow YAML is syntax-checked via `shellcheck` only for shell snippets.
 - **Cross-version matrix:** locally verified on Python 3.15.0 and a 3.11 smoke subset (`test_promises.py`, `test_docs.py`). The repository CI workflow targets Python 3.8 and 3.12 on Ubuntu and macOS; those matrix jobs were not run locally.

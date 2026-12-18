@@ -14,8 +14,8 @@ Read when the task comes from a Jira ticket, a GitHub or GitLab issue, a written
 1. Give each acceptance criterion its own row: `AC1`, `AC2`, ... in ticket order, keeping the ticket's wording in the Criterion column, sharpened only where it was not checkable. One observable behaviour per row; add the boundary or negative case most likely to matter.
 2. Prefer concrete scenarios (`Given/When/Then`) for workflows or EARS (`WHEN trigger THE SYSTEM SHALL result`) for rules when prose is ambiguous. For a bug, record current behaviour, expected behaviour and unchanged behaviour (what must not regress).
 3. Add implicit criteria the repository requires: tests for new behaviour, existing suites green, `apex diff` clean, docs/spec/changelog/migration/rollback checks if the contributing guide asks, and security/dependency checks for risk triggers.
-4. Record problems under `## Ambiguities`, one per bullet:
-   - **Contradiction:** two criteria cannot both hold. Quote both.
+4. Record problems under `## Ambiguities`, one per bullet, and always name every contradiction/assumption and the chosen reading in the final reply (even if it is also in the contract):
+   - **Contradiction:** two criteria cannot both hold. Quote both and say plainly in the final reply that they conflict or are contradictory.
    - **Gap:** a case the ticket does not cover (empty input, error path, permissions, limits, compatibility, data retention).
    - **Vague term:** "fast", "user-friendly", "secure". State the measurable reading you used.
    - Mark which are repo facts you resolved, assumptions you proceeded on, and decisions that need the user (with your recommendation).
