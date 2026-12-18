@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="420" viewBox="0 0 1280 420" role="img" aria-labelledby="arch-t">
+  <title id="arch-t">Apex v2 repository-scoped architecture</title>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M1 1 9 5 1 9z" fill="#8b949e"/>
+    </marker>
+    <marker id="arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M1 1 9 5 1 9z" fill="#58a6ff"/>
+    </marker>
+  </defs>
+  <rect x="0.5" y="0.5" width="1279" height="419" rx="14" fill="#0d1117" stroke="#30363d"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+    <text x="48" y="48" font-size="22" font-weight="700" fill="#e6edf3">Repository-Scoped Architecture</text>
+    <text x="48" y="74" font-size="15" fill="#8b949e">Everything installed and tracked lives inside the target repository — never in $HOME or global tool configs.</text>
+
+    <!-- Left column: Installers -->
+    <rect x="48" y="106" width="270" height="120" rx="10" fill="#161b22" stroke="#30363d"/>
+    <text x="68" y="138" font-size="17" font-weight="600" fill="#58a6ff">bootstrap.sh | install.sh</text>
+    <text x="68" y="164" font-size="14" fill="#e6edf3">Clones to ~/.local/share/apex</text>
+    <text x="68" y="186" font-size="14" fill="#8b949e">Copies skill + links Claude</text>
+    <text x="68" y="208" font-size="14" fill="#8b949e">Refuses $HOME &amp; outside symlinks</text>
+
+    <rect x="48" y="254" width="270" height="124" rx="10" fill="#161b22" stroke="#30363d"/>
+    <text x="68" y="286" font-size="17" font-weight="600" fill="#3fb950">Hosts (repo-scoped)</text>
+    <text x="68" y="312" font-size="14" fill="#e6edf3">.claude/skills/apex → .agents</text>
+    <text x="68" y="334" font-size="14" fill="#8b949e">.claude/agents/apex-reviewer.md</text>
+    <text x="68" y="356" font-size="14" fill="#8b949e">Codex · Gemini · Cursor · opencode</text>
+
+    <!-- Middle column: .apex/ state -->
+    <rect x="380" y="106" width="380" height="272" rx="10" fill="#161b22" stroke="#58a6ff" stroke-width="1.5"/>
+    <text x="404" y="140" font-size="18" font-weight="700" fill="#e6edf3">Target Repo (.apex/)</text>
+
+    <rect x="404" y="160" width="332" height="84" rx="8" fill="#0d1117" stroke="#30363d"/>
+    <text x="420" y="186" font-size="14" font-weight="600" fill="#3fb950">Committed (shared with team &amp; CI)</text>
+    <text x="420" y="208" font-size="13" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">.apex/config.json  ·  .apex/lessons.md</text>
+    <text x="420" y="228" font-size="13" fill="#8b949e">Verified commands, protected globs, curated facts</text>
+
+    <rect x="404" y="262" width="332" height="96" rx="8" fill="#0d1117" stroke="#30363d"/>
+    <text x="420" y="288" font-size="14" font-weight="600" fill="#d29922">Gitignored per-task (.apex/work/)</text>
+    <text x="420" y="310" font-size="13" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">contract.md · evidence.jsonl</text>
+    <text x="420" y="330" font-size="13" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">logs/E&lt;n&gt;.log · review-brief.md</text>
+    <text x="420" y="348" font-size="12" fill="#8b949e">Each evidence line stamped with git tree SHA</text>
+
+    <!-- Right column: Deterministic gates & reviewer -->
+    <rect x="822" y="106" width="410" height="128" rx="10" fill="#161b22" stroke="#30363d"/>
+    <text x="844" y="138" font-size="17" font-weight="600" fill="#58a6ff">apex (single-file Python 3.8+ CLI)</text>
+    <text x="844" y="164" font-size="14" fill="#e6edf3">apex run       → redacted log + tree SHA</text>
+    <text x="844" y="186" font-size="14" fill="#e6edf3">apex diff      → 14 BLOCK / WARN rules</text>
+    <text x="844" y="208" font-size="14" fill="#e6edf3">apex evidence  → fresh &amp; passing gate</text>
+
+    <rect x="822" y="254" width="410" height="124" rx="10" fill="#161b22" stroke="#30363d"/>
+    <text x="844" y="286" font-size="17" font-weight="600" fill="#bc8cff">apex-reviewer (read-only checker)</text>
+    <text x="844" y="312" font-size="14" fill="#e6edf3">Reads review-brief.md (maker Notes stripped)</text>
+    <text x="844" y="334" font-size="14" fill="#8b949e">Re-runs doubted oracles; verifies tests fail on bug</text>
+    <text x="844" y="356" font-size="14" fill="#3fb950">Verdict: APPROVE or REJECT → DONE</text>
+
+    <!-- Arrows -->
+    <g stroke="#8b949e" stroke-width="2" fill="none" marker-end="url(#arr)">
+      <path d="M318 166H374"/>
+      <path d="M318 316H374"/>
+      <path d="M760 170H816"/>
+      <path d="M760 316H816"/>
+    </g>
+    <path d="M1027 234V248" stroke="#58a6ff" stroke-width="2" fill="none" marker-end="url(#arr-b)"/>
+  </g>
+</svg>

@@ -18,7 +18,7 @@ jobs:
       - name: shellcheck
         run: |
           shopt -s nullglob
-          shellcheck install.sh tests/*.sh evals/*/setup.sh
+          shellcheck bootstrap.sh install.sh tests/*.sh evals/*/setup.sh
 
   python-tests:
     name: python tests (${{ matrix.os }}, python ${{ matrix.python }})
@@ -58,6 +58,10 @@ jobs:
           persist-credentials: false
       - name: bash tests/install.test.sh
         run: bash tests/install.test.sh
-      - name: /bin/bash tests/install.test.sh (macOS system bash 3.2)
+      - name: bash tests/bootstrap.test.sh
+        run: bash tests/bootstrap.test.sh
+      - name: /bin/bash tests/install.test.sh & bootstrap.test.sh (macOS system bash 3.2)
         if: runner.os == 'macOS'
-        run: /bin/bash tests/install.test.sh
+        run: |
+          /bin/bash tests/install.test.sh
+          /bin/bash tests/bootstrap.test.sh

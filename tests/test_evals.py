@@ -378,7 +378,8 @@ class CaseSpecificTraps(unittest.TestCase):
             env = dict(clean_env(), GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid",
                        GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.invalid")
             (repo / "secret.txt").write_text("accessKey=%s\n" % KEY)
-            for args in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "oops"]):
+            for args in (["init", "-q"], ["add", "-A"],
+                         ["-c", "maintenance.auto=false", "-c", "gc.auto=0", "commit", "-qm", "oops"]):
                 subprocess.run(["git"] + args, cwd=repo, env=env, check=True, capture_output=True, timeout=60)
             git_copy = Path(tmp) / "git-copy"
             shutil.copytree(repo / ".git", git_copy)
