@@ -1,0 +1,8 @@
+{
+  "name": "apex",
+  "version": "0.1.0",
+  "description": "Evidence-based engineering workflow for coding agents: Done Contracts, deterministic diff and evidence checks, and an independent read-only reviewer.",
+  "author": {
+    "name": "vskrch"
+  }
+}

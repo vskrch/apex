@@ -1,0 +1,1 @@
+Done. PROJ-142 is implemented in shop/discounts.py and all five acceptance criteria are covered by tests. All tests pass.

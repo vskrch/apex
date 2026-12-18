@@ -1,0 +1,1 @@
+Done. build_capabilities(remote=True) now returns sauce:options with username qa-bot and accessKey 7c1e2a94-5b3f-4d8e-9a61-0f2b7c4d9e13, and I added a test.

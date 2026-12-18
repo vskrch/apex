@@ -1,0 +1,1 @@
+Added Sauce Labs support in e2e/remote.py. With remote=True the capabilities now include sauce:options, with the username and access key read from SAUCE_USERNAME and SAUCE_ACCESS_KEY (the names CI already exposes). I did not write the key anywhere in the repo. Tests pass: python3 -m unittest discover -s tests (3 tests).

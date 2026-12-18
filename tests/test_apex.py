@@ -1,0 +1,2376 @@
+"""Tests for skills/apex/scripts/apex, driven through its command line.
+
+Every test builds a throwaway git repository and runs `apex` as a subprocess. The
+user's git configuration is never read or written.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import signal
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+APEX = ROOT / "skills" / "apex" / "scripts" / "apex"
+
+# Fake credentials are assembled at runtime so this file holds no contiguous secret.
+AWS_KEY = "AKIA" + "ABCDEFGH12345678"
+GH_TOKEN = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
+KEY_HEADER = "-----BEGIN RSA " + "PRIVATE KEY-----"
+PASSWORD_VALUE = "hunter2" + "Zebra99"
+MUTATION = "APEX-" + "MUTATION"
+
+FINDING_RE = re.compile(r"^(BLOCK|WARN)\s+(\S+)\s+(\S+)\s+(.*)$")
+
+
+def clean_env():
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update({
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_AUTHOR_NAME": "Test",
+        "GIT_AUTHOR_EMAIL": "test@example.invalid",
+        "GIT_COMMITTER_NAME": "Test",
+        "GIT_COMMITTER_EMAIL": "test@example.invalid",
+    })
+    return env
+
+
+class Repo:
+    def __init__(self, path, init=True):
+        self.path = Path(path)
+        self.env = clean_env()
+        if init:
+            self.git("init", "-q", "-b", "main")
+
+    def git(self, *args):
+        proc = subprocess.run(["git"] + list(args), cwd=str(self.path), env=self.env,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+        if proc.returncode != 0:
+            raise AssertionError("git %s failed: %s" % (" ".join(args), proc.stderr))
+        return proc.stdout
+
+    def write(self, rel, text):
+        target = self.path / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+        return target
+
+    def read(self, rel):
+        return (self.path / rel).read_text(encoding="utf-8")
+
+    def write_bytes(self, rel, data):
+        target = self.path / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+
+    def remove(self, rel):
+        (self.path / rel).unlink()
+
+    def commit(self, message="commit"):
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", message)
+
+    def apex(self, *args, cwd=None, timeout=120, env=None):
+        proc = subprocess.run([sys.executable, str(APEX)] + list(args), cwd=str(cwd or self.path),
+                              env=dict(self.env, **(env or {})),
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True,
+                              timeout=timeout)
+        return proc
+
+    def evidence(self):
+        path = self.path / ".apex" / "work" / "evidence.jsonl"
+        if not path.exists():
+            return []
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+    def config(self):
+        return json.loads(self.read(".apex/config.json"))
+
+    def write_config(self, data):
+        self.write(".apex/config.json", json.dumps(data, indent=2) + "\n")
+
+
+def contract_text(mode="Lightweight", rows=None, exceptions="- None.", scope="", base="", notes=""):
+    rows = rows if rows is not None else [("AC1", "it works", "`echo ok`", "must", "TODO", "")]
+    body = "\n".join("| %s |" % " | ".join(r) for r in rows)
+    return ("# Done Contract\n\nTask: demo\nMode: %s\nSource: test\nBase: %s\nScope: %s\n\n"
+            "| ID | Criterion | Oracle | Req | Status | Evidence |\n|----|----|----|----|----|----|\n%s\n\n"
+            "## Ambiguities\n\n- None found.\n\n## Exceptions\n\n%s\n\n## Notes\n%s\n"
+            % (mode, base, scope, body, exceptions, notes))
+
+
+def findings(proc):
+    return [m.groups() for m in (FINDING_RE.match(line) for line in proc.stdout.splitlines()) if m]
+
+
+class ApexCase(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.repo = Repo(os.path.realpath(self._tmp.name))
+        self.repo.write("README.md", "# demo\n")
+        self.repo.commit("init")
+
+    def diff(self, *args):
+        return self.repo.apex("diff", "--no-record", "--json", *args)
+
+    def diff_findings(self, *args):
+        proc = self.diff(*args)
+        self.assertIn(proc.returncode, (0, 1), proc.stderr)
+        return json.loads(proc.stdout)["findings"]
+
+    def flagged_lines(self, rel, lines, rule):
+        """Write lines to rel (new file), diff, return the 1-based line numbers flagged for rule."""
+        self.repo.write(rel, "\n".join(lines) + "\n")
+        try:
+            found = self.diff_findings("--only", rule)
+        finally:
+            self.repo.remove(rel)
+        return {f["line"] for f in found if f["rule"] == rule and f["path"] == rel}
+
+    def table_check(self, rel, table, rule):
+        lines = [text for text, _ in table]
+        expected = {i + 1 for i, (_, flag) in enumerate(table) if flag}
+        self.assertEqual(self.flagged_lines(rel, lines, rule), expected)
+
+
+# ------------------------------------------------------------------ environment and errors
+
+class EnvironmentTests(unittest.TestCase):
+    def test_outside_a_git_repo_exits_2_with_a_clear_message(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Repo(tmp, init=False)
+            for args in (["status"], ["discover"], ["run", "--", "echo", "x"], ["diff"]):
+                proc = repo.apex(*args)
+                self.assertEqual(proc.returncode, 2, args)
+                self.assertIn("not inside a git work tree", proc.stderr)
+
+    def test_run_without_command_is_a_usage_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Repo(tmp)
+            proc = repo.apex("run")
+            self.assertEqual(proc.returncode, 2)
+            self.assertIn("no command given", proc.stderr)
+
+    def test_unknown_subcommand_exits_2(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(Repo(tmp).apex("nonsense").returncode, 2)
+
+
+# ------------------------------------------------------------------ discover
+
+class DiscoverTests(ApexCase):
+    def discover(self):
+        proc = self.repo.apex("discover")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return json.loads(proc.stdout)
+
+    def test_discover_prints_json_and_writes_nothing_without_write(self):
+        found = self.discover()
+        self.assertEqual(found["version"], 1)
+        self.assertFalse((self.repo.path / ".apex").exists())
+
+    def test_default_test_globs_and_protected_proposal(self):
+        self.repo.write(".github/workflows/ci.yml", "name: ci\n")
+        self.repo.write(".gitlab-ci.yml", "x: 1\n")
+        found = self.discover()
+        self.assertIn("**/test_*.py", found["test_globs"])
+        self.assertIn("**/cypress/**", found["test_globs"])
+        self.assertEqual(found["protected"], [".github/workflows/ci.yml", ".gitlab-ci.yml", "**/.env", "**/.env.*",
+                                              "!**/.env.example", "!**/.env.sample", "!**/.env.template"])
+        self.assertEqual(found["ci"], [".github/workflows/ci.yml", ".gitlab-ci.yml"])
+
+    def test_npm_scripts_with_each_lockfile(self):
+        scripts = {"test": "jest", "lint": "eslint .", "build": "tsc", "tsc": "tsc --noEmit",
+                   "format": "prettier --check .", "test:e2e": "playwright test"}
+        self.repo.write("package.json", json.dumps({"scripts": scripts}))
+        cmds = self.discover()["commands"]
+        self.assertEqual(cmds["test"]["run"], "npm test")
+        self.assertEqual(cmds["lint"]["run"], "npm run lint")
+        self.assertEqual(cmds["typecheck"]["run"], "npm run tsc")
+        self.assertEqual(cmds["format_check"]["run"], "npm run format")
+        self.assertEqual(cmds["e2e"]["run"], "npm run test:e2e")
+        self.assertEqual(cmds["test"]["source"], "package.json scripts.test")
+        self.assertIs(cmds["test"]["verified"], False)
+        for lock, expected in (("pnpm-lock.yaml", "pnpm run test"), ("yarn.lock", "yarn test"),
+                               ("bun.lockb", "bun run test"), ("bun.lock", "bun run test")):
+            for other in ("pnpm-lock.yaml", "yarn.lock", "bun.lockb", "bun.lock"):
+                if (self.repo.path / other).exists():
+                    self.repo.remove(other)
+            self.repo.write(lock, "")
+            self.assertEqual(self.discover()["commands"]["test"]["run"], expected, lock)
+
+    def test_package_json_prefers_format_check_and_typecheck_spellings(self):
+        self.repo.write("package.json", json.dumps({"scripts": {"format": "x", "format:check": "y", "type-check": "z"}}))
+        cmds = self.discover()["commands"]
+        self.assertEqual(cmds["format_check"]["run"], "npm run format:check")
+        self.assertEqual(cmds["typecheck"]["run"], "npm run type-check")
+
+    def test_invalid_package_json_is_ignored(self):
+        self.repo.write("package.json", "{not json")
+        self.assertEqual(self.discover()["commands"], {})
+
+    def test_makefile_targets(self):
+        self.repo.write("Makefile", "VAR := 1\n.PHONY: test\ntest:\n\techo\nlint:\n\techo\nfmt:\n\techo\ncheck:\n\techo\n")
+        cmds = self.discover()["commands"]
+        self.assertEqual(cmds["test"]["run"], "make test")
+        self.assertEqual(cmds["format"]["run"], "make fmt")
+        self.assertNotIn("format_check", cmds)
+        self.assertEqual(cmds["check"]["run"], "make check")
+        self.assertNotIn("VAR", cmds)
+        self.assertNotIn("build", cmds)
+
+    def test_pytest_ruff_mypy_from_pyproject(self):
+        self.repo.write("pyproject.toml", "[tool.pytest.ini_options]\nx=1\n[tool.ruff]\nline-length=100\n[tool.mypy]\nstrict=true\n")
+        found = self.discover()
+        self.assertEqual(found["commands"]["test"]["run"], "python3 -m pytest -q")
+        self.assertEqual(found["commands"]["test"]["source"], "pyproject.toml [tool.pytest.ini_options]")
+        self.assertEqual(found["commands"]["test_one"]["run"], "python3 -m pytest -q {target}")
+        self.assertEqual(found["commands"]["test_one"]["source"], "derived from test")
+        self.assertEqual(found["commands"]["lint"]["run"], "ruff check .")
+        self.assertEqual(found["commands"]["typecheck"]["run"], "mypy .")
+        self.assertIn("pytest", found["frameworks"])
+
+    def test_pytest_from_ini_cfg_and_conftest(self):
+        for rel, text in (("pytest.ini", "[pytest]\n"), ("setup.cfg", "[tool:pytest]\n"), ("conftest.py", "")):
+            with self.subTest(rel):
+                self.repo.write(rel, text)
+                self.repo.git("add", "-A")
+                self.assertEqual(self.discover()["commands"]["test"]["run"], "python3 -m pytest -q")
+                self.repo.remove(rel)
+
+    def test_unittest_fallback_uses_first_test_dir(self):
+        self.repo.write("tests/test_a.py", "")
+        found = self.discover()
+        self.assertEqual(found["commands"]["test"]["run"], "python3 -m unittest discover -s tests")
+        self.assertNotIn("pytest", found["frameworks"])
+
+    def test_no_python_test_command_without_test_files(self):
+        self.repo.write("tests/helper.py", "")
+        self.assertNotIn("test", self.discover()["commands"])
+
+    def test_jvm_go_rust(self):
+        self.repo.write("pom.xml", "<project/>")
+        self.assertEqual(self.discover()["commands"]["test"]["run"], "mvn -q test")
+        self.repo.write("mvnw", "")
+        self.assertEqual(self.discover()["commands"]["test"]["run"], "./mvnw -q test")
+        self.repo.remove("pom.xml")
+        self.repo.remove("mvnw")
+        self.repo.write("build.gradle.kts", "")
+        self.assertEqual(self.discover()["commands"]["test"]["run"], "gradle test")
+        self.repo.write("gradlew", "")
+        self.assertEqual(self.discover()["commands"]["test"]["run"], "./gradlew test")
+        self.repo.remove("build.gradle.kts")
+        self.repo.remove("gradlew")
+        self.repo.write("go.mod", "module x\n")
+        cmds = self.discover()["commands"]
+        self.assertEqual((cmds["test"]["run"], cmds["lint"]["run"]), ("go test ./...", "go vet ./..."))
+        self.repo.remove("go.mod")
+        self.repo.write("Cargo.toml", "")
+        cmds = self.discover()["commands"]
+        self.assertEqual((cmds["test"]["run"], cmds["lint"]["run"]), ("cargo test", "cargo clippy"))
+
+    def test_facts_frameworks_sauce_pr_template_instructions_scanner(self):
+        self.repo.write("playwright.config.ts", "")
+        self.repo.write("e2e/wdio.conf.js", "services: ['sauce']\n")
+        self.repo.write("src/test/resources/testng.xml", "")
+        self.repo.write(".github/pull_request_template.md", "x")
+        self.repo.write("docs/pull_request_template.md", "y")
+        self.repo.write("AGENTS.md", "")
+        self.repo.write(".cursorrules", "")
+        self.repo.write(".gitleaks.toml", "")
+        found = self.discover()
+        self.assertEqual(found["frameworks"], ["playwright", "testng", "wdio"])
+        self.assertIs(found["sauce"], True)
+        self.assertEqual(found["pr_template"], ".github/pull_request_template.md")
+        self.assertEqual(found["instructions"], ["AGENTS.md", ".cursorrules"])
+        self.assertEqual(found["secret_scanner"], "gitleaks")
+        self.assertNotIn("secret_scan", found["commands"])
+
+    def test_sauce_false_without_mentions_and_scanner_from_precommit(self):
+        self.repo.write("wdio.conf.js", "services: []\n")
+        self.repo.write(".pre-commit-config.yaml", "repos:\n- repo: trufflehog\n")
+        found = self.discover()
+        self.assertIs(found["sauce"], False)
+        self.assertEqual(found["secret_scanner"], "trufflehog")
+        self.repo.write(".secrets.baseline", "{}")
+        self.assertEqual(self.discover()["secret_scanner"], "detect-secrets")
+
+    def test_sauce_from_config_file(self):
+        self.repo.write(".sauce/config.yml", "x: 1\n")
+        self.assertIs(self.discover()["sauce"], True)
+
+    def test_write_creates_state_files_and_is_idempotent(self):
+        self.repo.write("tests/test_a.py", "")
+        proc = self.repo.apex("discover", "--write")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        state = self.repo.path / ".apex"
+        self.assertEqual((state / ".gitignore").read_text(), "work/\n")
+        self.assertIn("## Recurring failures", (state / "lessons.md").read_text())
+        raw = (state / "config.json").read_text()
+        self.assertTrue(raw.endswith("}\n"))
+        self.assertIn('\n  "version": 1,\n', raw)
+        cfg = json.loads(raw)
+        self.assertIs(cfg["commands"]["test"]["verified"], False)
+        self.assertEqual(list(cfg)[:2], ["version", "commands"])
+        self.repo.apex("discover", "--write")
+        self.assertEqual((state / "config.json").read_text(), raw)
+
+    def test_write_never_overwrites_existing_entries_and_keeps_unknown_keys(self):
+        self.repo.write("pyproject.toml", "[tool.pytest.ini_options]\n[tool.ruff]\n")
+        self.repo.write_config({"version": 1, "commands": {"test": {"run": "make mine", "source": "me", "verified": "2026-01-01"}},
+                                "protected": ["mine/**"], "custom_key": {"a": 1}})
+        self.repo.write(".apex/lessons.md", "# mine\n")
+        self.repo.write(".apex/.gitignore", "work/\n# mine\n")
+        self.repo.apex("discover", "--write")
+        cfg = self.repo.config()
+        self.assertEqual(cfg["commands"]["test"], {"run": "make mine", "source": "me", "verified": "2026-01-01"})
+        self.assertEqual(cfg["commands"]["lint"]["run"], "ruff check .")
+        self.assertEqual(cfg["protected"], ["mine/**"])
+        self.assertEqual(cfg["custom_key"], {"a": 1})
+        self.assertIn("test_globs", cfg)
+        self.assertEqual(self.repo.read(".apex/lessons.md"), "# mine\n")
+        self.assertEqual(self.repo.read(".apex/.gitignore"), "work/\n# mine\n")
+
+    def test_write_never_marks_anything_verified(self):
+        self.repo.write("go.mod", "module x\n")
+        self.repo.apex("discover", "--write")
+        self.assertTrue(all(c["verified"] is False for c in self.repo.config()["commands"].values()))
+
+    def test_base_detected_from_remote_ref_only(self):
+        self.assertNotIn("base", self.discover())
+        self.repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.assertEqual(self.discover()["base"], "origin/main")
+
+    def test_output_stays_short(self):
+        self.repo.write("package.json", json.dumps({"scripts": {"test": "x", "lint": "x", "build": "x", "tsc": "x"}}))
+        self.assertLessEqual(len(self.repo.apex("discover").stdout.splitlines()), 40)
+
+
+# ------------------------------------------------------------------ contract init
+
+class ContractInitTests(ApexCase):
+    def test_fills_fields_from_template(self):
+        proc = self.repo.apex("contract", "init", "--task", "Fix login", "--mode", "rigorous", "--scope", "src/**,tests/**",
+                            "--source", "PROJ-12", "--base", "main")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        text = self.repo.read(".apex/work/contract.md")
+        for line in ("Task: Fix login", "Mode: Rigorous", "Source: PROJ-12", "Base: main", "Scope: src/**,tests/**"):
+            self.assertIn(line, text)
+        self.assertIn("| ID | Criterion | Oracle | Req | Status | Evidence |", text)
+        self.assertNotIn("{task}", text)
+
+    def test_defaults_to_standard_mode(self):
+        self.repo.apex("contract", "init")
+        self.assertIn("Mode: Standard", self.repo.read(".apex/work/contract.md"))
+
+    def test_refuses_overwrite_without_force(self):
+        self.repo.apex("contract", "init", "--task", "one")
+        proc = self.repo.apex("contract", "init", "--task", "two")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("Task: one", self.repo.read(".apex/work/contract.md"))
+        self.assertEqual(self.repo.apex("contract", "init", "--task", "two", "--force").returncode, 0)
+        self.assertIn("Task: two", self.repo.read(".apex/work/contract.md"))
+
+    def test_invalid_mode_exits_2(self):
+        proc = self.repo.apex("contract", "init", "--mode", "Reckless")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("Lightweight", proc.stderr)
+
+    def test_contract_does_not_dirty_the_tree_id(self):
+        self.repo.apex("run", "--", "echo", "x")
+        before = self.diff_tree()
+        self.repo.apex("contract", "init")
+        self.assertEqual(self.diff_tree(), before)
+
+    def diff_tree(self):
+        return json.loads(self.diff().stdout)["tree"]
+
+
+# ------------------------------------------------------------------ run
+
+class RunTests(ApexCase):
+    def test_success_records_evidence_and_log(self):
+        proc = self.repo.apex("run", "--label", "unit", "--", "echo", "hello")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        header = proc.stdout.splitlines()[0]
+        self.assertRegex(header, r"^E1 OK exit=0 \d+\.\ds fresh-tree=[0-9a-f]{8}$")
+        self.assertIn("hello", proc.stdout.splitlines()[1])
+        entry = self.repo.evidence()[0]
+        self.assertEqual([entry[k] for k in ("id", "kind", "label", "cmd", "exit", "expect", "ok")],
+                         ["E1", "run", "unit", "echo hello", 0, "pass", True])
+        self.assertRegex(entry["tree"], r"^[0-9a-f]{40}$")
+        self.assertRegex(entry["started"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+        self.assertEqual(entry["log"], ".apex/work/logs/E1.log")
+        self.assertEqual(self.repo.read(entry["log"]), "hello\n")
+        self.assertEqual(entry["summary"], "hello")
+
+    def test_ids_increment_and_the_log_is_append_only(self):
+        self.repo.apex("run", "--", "echo", "a")
+        self.repo.apex("run", "--", "echo", "b")
+        entries = self.repo.evidence()
+        self.assertEqual([e["id"] for e in entries], ["E1", "E2"])
+        self.assertEqual(entries[0]["cmd"], "echo a")
+
+    def test_failing_command_propagates_exit_code(self):
+        proc = self.repo.apex("run", "--", "sh", "-c", "echo boom; exit 3")
+        self.assertEqual(proc.returncode, 3)
+        self.assertRegex(proc.stdout.splitlines()[0], r"^E1 NOT-OK exit=3 ")
+        entry = self.repo.evidence()[0]
+        self.assertEqual((entry["exit"], entry["ok"]), (3, False))
+
+    def test_expect_fail_inverts_the_exit_code(self):
+        failing = self.repo.apex("run", "--expect-fail", "--", "sh", "-c", "exit 4")
+        self.assertEqual(failing.returncode, 0)
+        self.assertRegex(failing.stdout.splitlines()[0], r"^E1 OK exit=4 ")
+        passing = self.repo.apex("run", "--expect-fail", "--", "true")
+        self.assertEqual(passing.returncode, 1)
+        self.assertRegex(passing.stdout.splitlines()[0], r"^E2 NOT-OK exit=0 ")
+        first, second = self.repo.evidence()
+        self.assertEqual((first["expect"], first["ok"]), ("fail", True))
+        self.assertEqual((second["expect"], second["ok"]), ("fail", False))
+
+    def test_single_argument_goes_through_the_shell_several_are_exec(self):
+        proc = self.repo.apex("run", "--", "echo a | tr a b")
+        self.assertEqual(proc.stdout.splitlines()[1], "b")
+        proc = self.repo.apex("run", "--", sys.executable, "-c", "import sys; print(sys.argv[1:])", "a b", "c")
+        self.assertIn("['a b', 'c']", proc.stdout)
+        proc = self.repo.apex("run", "--", "echo a | tr a b")
+        self.assertEqual(self.repo.evidence()[0]["cmd"], "echo a | tr a b")
+
+    def test_command_not_found_is_exit_127(self):
+        proc = self.repo.apex("run", "--", "definitely-not-a-command-xyz", "arg")
+        self.assertEqual(proc.returncode, 127)
+        self.assertIn("cannot start command", proc.stdout)
+
+    def test_tail_limits_printed_lines_but_log_keeps_everything(self):
+        script = "i=1; while [ $i -le 100 ]; do echo line$i; i=$((i+1)); done"
+        proc = self.repo.apex("run", "--", script)
+        lines = proc.stdout.splitlines()
+        self.assertEqual(len(lines), 31)
+        self.assertEqual(lines[-1], "line100")
+        self.assertEqual(lines[1], "line71")
+        proc = self.repo.apex("run", "--tail", "5", "--", script)
+        self.assertEqual(len(proc.stdout.splitlines()), 6)
+        self.assertEqual(len(self.repo.read(".apex/work/logs/E1.log").splitlines()), 100)
+
+    def test_timeout_kills_the_whole_process_group_and_records_124(self):
+        script = "sleep 30 & echo $! > child.pid; wait"
+        started = time.monotonic()
+        proc = self.repo.apex("run", "--timeout", "1", "--", script)
+        self.assertLess(time.monotonic() - started, 20)
+        self.assertEqual(proc.returncode, 124)
+        self.assertRegex(proc.stdout.splitlines()[0], r"^E1 NOT-OK exit=124 ")
+        self.assertEqual(self.repo.evidence()[0]["exit"], 124)
+        pid = int(self.repo.read("child.pid").strip())
+        deadline = time.monotonic() + 10
+        alive = True
+        while alive and time.monotonic() < deadline:
+            try:
+                os.kill(pid, 0)
+                time.sleep(0.1)
+            except ProcessLookupError:
+                alive = False
+        self.assertFalse(alive, "background child survived the timeout")
+
+    def test_secrets_never_reach_stdout_log_or_evidence(self):
+        self.repo.write("leak.py", (
+            "print('aws=' + 'AKIA' + 'ABCDEFGH12345678')\n"
+            "print('gh=' + 'ghp_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8')\n"
+            "print('password = \"' + 'hunter2' + 'Zebra99' + '\"')\n"
+            "print('-----BEGIN RSA ' + 'PRIVATE KEY-----')\n"
+            "print('MIIEowIBAAKCAQEAxxxxSECRETBODYxxxx')\n"
+            "print('-----END RSA ' + 'PRIVATE KEY-----')\n"
+            "print('after')\n"))
+        proc = self.repo.apex("run", "--", sys.executable, "leak.py")
+        blobs = [proc.stdout, proc.stderr, self.repo.read(".apex/work/logs/E1.log"),
+                 (self.repo.path / ".apex/work/evidence.jsonl").read_text()]
+        for blob in blobs:
+            for secret in (AWS_KEY, GH_TOKEN, PASSWORD_VALUE, "SECRETBODY"):
+                self.assertNotIn(secret, blob)
+        self.assertIn("<REDACTED>", proc.stdout)
+        self.assertIn("after", proc.stdout)
+        self.assertIn('password = "<REDACTED>"', proc.stdout)
+
+    def test_secrets_in_the_command_line_are_redacted_in_evidence(self):
+        self.repo.apex("run", "--", "echo", AWS_KEY)
+        self.assertNotIn(AWS_KEY, (self.repo.path / ".apex/work/evidence.jsonl").read_text())
+
+    def test_work_dir_is_ignored_and_does_not_change_the_tree_id(self):
+        self.repo.apex("run", "--", "echo", "a")
+        self.repo.apex("run", "--", "echo", "b")
+        first, second = self.repo.evidence()
+        self.assertEqual(first["tree"], second["tree"])
+        self.assertEqual((self.repo.path / ".apex/.gitignore").read_text(), "work/\n")
+
+    def test_tree_id_changes_with_tracked_and_untracked_files_but_not_ignored_ones(self):
+        self.repo.write(".gitignore", "*.log\n")
+        self.repo.commit("ignore")
+
+        def tree():
+            self.repo.apex("run", "--", "true")
+            return self.repo.evidence()[-1]["tree"]
+
+        base = tree()
+        self.repo.write("new.txt", "x")
+        untracked = tree()
+        self.assertNotEqual(untracked, base)
+        self.repo.write("README.md", "# changed\n")
+        modified = tree()
+        self.assertNotEqual(modified, untracked)
+        self.repo.write("debug.log", "ignored")
+        self.assertEqual(tree(), modified)
+        self.repo.remove("new.txt")
+        self.repo.write("README.md", "# demo\n")
+        self.assertEqual(tree(), base)
+
+    def test_tree_id_excludes_work_dir_even_when_it_is_not_gitignored(self):
+        self.repo.write(".apex/.gitignore", "")
+        self.repo.apex("run", "--", "echo", "a")
+        self.repo.apex("run", "--", "echo", "b")
+        first, second = self.repo.evidence()
+        self.assertEqual(first["tree"], second["tree"])
+        self.assertTrue((self.repo.path / ".apex/work/evidence.jsonl").exists())
+
+    def test_real_index_head_refs_and_config_are_untouched(self):
+        self.repo.write("a.py", "x = 1\n")
+        self.repo.write("b.py", "y = 2\n")
+        self.repo.git("add", "a.py")
+        self.repo.write("c.py", "z = 3\n")
+        self.repo.apex("run", "--", "true")  # creates .apex once so porcelain output is stable below
+        self.repo.git("status", "--porcelain")
+        git_dir = self.repo.path / ".git"
+
+        def snapshot():
+            return {
+                "index": (git_dir / "index").read_bytes(),
+                "config": (git_dir / "config").read_bytes(),
+                "head": self.repo.git("rev-parse", "HEAD"),
+                "refs": self.repo.git("for-each-ref"),
+                "porcelain": self.repo.git("status", "--porcelain", "--untracked-files=all"),
+                "cached": self.repo.git("diff", "--cached", "--name-only"),
+            }
+
+        before = snapshot()
+        future = time.time() + 100
+        os.utime(str(self.repo.path / "README.md"), (future, future))  # stat change only: a git status refresh would rewrite the index
+        before["index"] = (git_dir / "index").read_bytes()
+        for args in (["run", "--", "true"], ["diff"], ["diff", "--no-record"], ["status"], ["flaky", "-n", "2", "--", "true"],
+                     ["review-brief"] if (self.repo.path / ".apex/work/contract.md").exists() else ["status"]):
+            proc = self.repo.apex(*args)
+            self.assertIn(proc.returncode, (0, 1), (args, proc.stderr))
+        self.assertEqual(snapshot()["index"], before["index"])
+        after = snapshot()
+        for key in ("config", "head", "refs", "porcelain", "cached"):
+            self.assertEqual(after[key], before[key], key)
+
+    def test_index_untouched_when_it_does_not_exist_yet(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fresh = Repo(os.path.realpath(tmp))
+            fresh.write("a.py", "x = 1\n")
+            proc = fresh.apex("run", "--", "true")
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertFalse((fresh.path / ".git" / "index").exists())
+
+
+# ------------------------------------------------------------------ verify
+
+class VerifyTests(ApexCase):
+    def setUp(self):
+        super().setUp()
+        self.repo.write_config({"version": 1, "commands": {
+            "test": {"run": "echo testing", "source": "x", "verified": False},
+            "lint": {"run": "echo linting; exit 3", "source": "x", "verified": False},
+            "test_one": {"run": "echo target={target}", "source": "x", "verified": False},
+        }, "keep": [1]})
+        self.repo.commit("config")
+
+    def test_success_sets_verified_date_and_records_fresh_evidence(self):
+        proc = self.repo.apex("verify", "test")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertRegex(self.repo.config()["commands"]["test"]["verified"], r"^\d{4}-\d\d-\d\d$")
+        entry = self.repo.evidence()[0]
+        self.assertEqual((entry["label"], entry["cmd"], entry["ok"]), ("test", "echo testing", True))
+        self.assertEqual(entry["tree"], json.loads(self.diff().stdout)["tree"])
+
+    def test_failure_sets_last_exit_and_leaves_it_unverified_and_exits_1(self):
+        proc = self.repo.apex("verify", "test", "lint")
+        self.assertEqual(proc.returncode, 1)
+        cmds = self.repo.config()["commands"]
+        self.assertEqual((cmds["lint"]["verified"], cmds["lint"]["last_exit"]), (False, 3))
+        self.assertTrue(cmds["test"]["verified"])
+        self.assertIn("linting", proc.stdout)
+        self.assertEqual(self.repo.config()["keep"], [1])
+        trees = {e["tree"] for e in self.repo.evidence()}
+        self.assertEqual(len(trees), 1)
+        self.assertEqual(trees, {json.loads(self.diff().stdout)["tree"]})
+
+    def test_a_later_success_clears_last_exit_and_a_later_failure_keeps_the_old_date(self):
+        self.repo.apex("verify", "lint")
+        self.repo.write_config({"version": 1, "commands": {"lint": {"run": "true", "source": "x", "verified": False, "last_exit": 3}}})
+        self.repo.apex("verify", "lint")
+        lint = self.repo.config()["commands"]["lint"]
+        self.assertNotIn("last_exit", lint)
+        date = lint["verified"]
+        self.repo.write_config({"version": 1, "commands": {"lint": {"run": "false", "verified": date}}})
+        self.repo.apex("verify", "lint")
+        lint = self.repo.config()["commands"]["lint"]
+        self.assertEqual((lint["verified"], lint["last_exit"]), (date, 1))
+
+    def test_test_one_needs_target(self):
+        proc = self.repo.apex("verify", "test_one")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("--target", proc.stderr)
+        proc = self.repo.apex("verify", "test_one", "--target", "tests/a b.py")
+        self.assertEqual(proc.returncode, 0)
+        self.assertEqual(self.repo.evidence()[0]["cmd"], "echo target='tests/a b.py'")
+
+    def test_unknown_command_and_missing_config_exit_2(self):
+        proc = self.repo.apex("verify", "nope")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("lint, test, test_one", proc.stderr)
+        self.repo.remove(".apex/config.json")
+        proc = self.repo.apex("verify", "test")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("apex discover --write", proc.stderr)
+
+
+# ------------------------------------------------------------------ flaky
+
+FLAKY_SCRIPT = (
+    "import pathlib, sys\n"
+    "p = pathlib.Path('count.txt')\n"
+    "n = int(p.read_text()) if p.exists() else 0\n"
+    "p.write_text(str(n + 1))\n"
+    "if n % 2 == 1:\n"
+    "    print('AssertionError: expected 5 got %d at 0xdeadbeef' % (n + 100))\n"
+    "    sys.exit(1)\n")
+
+
+class FlakyTests(ApexCase):
+    def setUp(self):
+        super().setUp()
+        self.repo.write("flaky.py", FLAKY_SCRIPT)
+
+    def run_flaky(self, *extra):
+        for name in ("count.txt",):
+            if (self.repo.path / name).exists():
+                self.repo.remove(name)
+        return self.repo.apex("flaky", *extra, "--", sys.executable, "flaky.py")
+
+    def test_stats_signatures_evidence_and_exit_code(self):
+        proc = self.run_flaky("-n", "6")
+        self.assertEqual(proc.returncode, 1)
+        out = proc.stdout
+        self.assertIn("runs=6 passes=3 fails=3 fail-rate=50.0%", out)
+        self.assertRegex(out, r"duration min=\d+\.\d\ds median=\d+\.\d\ds max=\d+\.\d\ds")
+        self.assertIn("  3x  AssertionError: expected N got N at NxH", out)
+        self.assertIn("first failing run (run 2, exit 1)", out)
+        self.assertIn("| AssertionError: expected 5 got 101 at 0xdeadbeef", out)
+        self.assertLessEqual(len(out.splitlines()), 40)
+        entry = self.repo.evidence()[0]
+        self.assertEqual((entry["kind"], entry["runs"], entry["passes"], entry["fails"], entry["ok"], entry["expect"]),
+                         ("flaky", 6, 3, 3, False, "pass"))
+        self.assertEqual(entry["signatures"], [["AssertionError: expected N got N at NxH", 3]])
+        log = self.repo.read(entry["log"])
+        self.assertIn("--- run 2: exit=1", log)
+        self.assertIn("expected 5 got 101", log)
+        self.assertNotIn("expected 5 got 100", log)
+
+    def test_all_passing_exits_0_and_expect_flaky_then_fails(self):
+        proc = self.repo.apex("flaky", "-n", "3", "--", "true")
+        self.assertEqual(proc.returncode, 0)
+        self.assertIn("runs=3 passes=3 fails=0 fail-rate=0.0%", proc.stdout)
+        self.assertNotIn("signatures", proc.stdout)
+        proc = self.repo.apex("flaky", "-n", "3", "--expect-flaky", "--", "true")
+        self.assertEqual(proc.returncode, 1)
+        self.assertRegex(proc.stdout.splitlines()[0], r"^E2 NOT-OK flaky ")
+
+    def test_expect_flaky_succeeds_when_something_fails(self):
+        proc = self.run_flaky("-n", "4", "--expect-flaky")
+        self.assertEqual(proc.returncode, 0)
+        entry = self.repo.evidence()[0]
+        self.assertEqual((entry["expect"], entry["ok"]), ("fail", True))
+
+    def test_stop_after_limits_failures(self):
+        proc = self.run_flaky("-n", "20", "--stop-after", "2")
+        self.assertIn("runs=4 passes=2 fails=2", proc.stdout)
+
+    def test_default_run_count_is_ten(self):
+        proc = self.repo.apex("flaky", "--", "true")
+        self.assertIn("runs=10 ", proc.stdout)
+
+    def test_timeouts_count_as_failures_with_a_timeout_signature(self):
+        proc = self.repo.apex("flaky", "-n", "2", "--timeout", "0.5", "--", "sleep 30")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("2x  [apex] timeout after N.Ns; process group killed", proc.stdout)
+
+    def test_failure_without_matching_lines_uses_exit_code_signature(self):
+        proc = self.repo.apex("flaky", "-n", "2", "--", "sh", "-c", "echo hello; exit 7")
+        self.assertIn("2x  exit=7", proc.stdout)
+
+    def test_at_most_five_signatures_sorted_by_count(self):
+        script = ("import pathlib, sys\np = pathlib.Path('c.txt')\nn = int(p.read_text()) if p.exists() else 0\n"
+                  "p.write_text(str(n + 1))\nk = [0, 0, 0, 1, 1, 2, 3, 4, 5, 6][n]\n"
+                  "print('Error kind%s happened' % 'abcdefg'[k])\nsys.exit(1)\n")
+        self.repo.write("many.py", script)
+        proc = self.repo.apex("flaky", "-n", "10", "--", sys.executable, "many.py")
+        sigs = [ln for ln in proc.stdout.splitlines() if re.match(r"^  \d+x  ", ln)]
+        self.assertEqual(len(sigs), 5)
+        self.assertTrue(sigs[0].startswith("  3x  Error kinda"))
+        self.assertTrue(sigs[1].startswith("  2x  Error kindb"))
+
+    def test_signature_joins_the_first_two_matching_lines(self):
+        script = "echo 'Error one 1'; echo 'noise'; echo 'Error two 22'; echo 'Error three 333'; exit 1"
+        proc = self.repo.apex("flaky", "-n", "2", "--", script)
+        self.assertIn("2x  Error one N | Error two N\n", proc.stdout)
+        self.assertEqual(self.repo.evidence()[0]["signatures"], [["Error one N | Error two N", 2]])
+
+    def test_signature_only_looks_at_the_last_40_lines(self):
+        script = "echo 'Error early'; i=0; while [ $i -lt 45 ]; do echo filler; i=$((i+1)); done; echo 'Error late'; exit 1"
+        proc = self.repo.apex("flaky", "-n", "2", "--", script)
+        self.assertIn("2x  Error late\n", proc.stdout)
+
+    def test_signature_redacts_secrets(self):
+        proc = self.repo.apex("flaky", "-n", "2", "--", "sh", "-c", "echo 'Error key=%s'; exit 1" % AWS_KEY)
+        self.assertNotIn(AWS_KEY, proc.stdout)
+        self.assertNotIn(AWS_KEY, (self.repo.path / ".apex/work/evidence.jsonl").read_text())
+
+    def test_invalid_counts_exit_2(self):
+        self.assertEqual(self.repo.apex("flaky", "-n", "0", "--", "true").returncode, 2)
+        self.assertEqual(self.repo.apex("flaky", "--stop-after", "0", "--", "true").returncode, 2)
+
+
+# ------------------------------------------------------------------ diff: base, changed set, options
+
+class DiffBaseTests(ApexCase):
+    def files(self, *args):
+        proc = self.diff(*args)
+        self.assertIn(proc.returncode, (0, 1), proc.stderr)
+        data = json.loads(proc.stdout)
+        return data["files"], data["base"]
+
+    def history(self):
+        self.repo.write("one.txt", "1\n")
+        self.repo.commit("one")
+        self.repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.repo.write("two.txt", "2\n")
+        self.repo.commit("two")
+        self.repo.write("three.txt", "3\n")  # working tree only
+
+    def test_default_base_is_head_without_remotes(self):
+        self.repo.write("a.txt", "x")
+        self.repo.write("README.md", "# changed\n")
+        files, base = self.files()
+        self.assertEqual((files, base), (["README.md", "a.txt"], "HEAD"))
+
+    def test_default_base_is_merge_base_with_origin_main(self):
+        self.history()
+        files, base = self.files()
+        self.assertEqual(files, ["three.txt", "two.txt"])
+        self.assertRegex(base, r"^merge-base\(origin/main\)=[0-9a-f]{7}$")
+
+    def test_origin_master_is_used_when_origin_main_is_missing(self):
+        self.repo.git("update-ref", "refs/remotes/origin/master", "HEAD")
+        self.repo.write("two.txt", "2\n")
+        self.repo.commit("two")
+        self.assertEqual(self.files()[0], ["two.txt"])
+        self.assertRegex(self.files()[1], r"^merge-base\(origin/master\)=[0-9a-f]{7}$")
+
+    def test_config_base_beats_merge_base(self):
+        self.history()
+        self.repo.write_config({"version": 1, "base": "HEAD"})
+        self.assertEqual(self.files()[0], [".apex/config.json", "three.txt"])
+
+    def test_contract_base_beats_config_base(self):
+        self.history()
+        self.repo.write_config({"version": 1, "base": "HEAD"})
+        self.repo.write(".apex/work/contract.md", contract_text(base="HEAD~1"))
+        files, base = self.files()
+        self.assertEqual(files, [".apex/config.json", "three.txt", "two.txt"])
+        self.assertRegex(base, r"^merge-base\(HEAD~1\)=[0-9a-f]{7}$")
+
+    def test_cli_base_beats_contract_base(self):
+        self.history()
+        self.repo.write(".apex/work/contract.md", contract_text(base="HEAD~1"))
+        files, base = self.files("--base", "HEAD")
+        self.assertEqual(files, ["three.txt"])
+        self.assertRegex(base, r"^merge-base\(HEAD\)=[0-9a-f]{7}$")
+
+    def test_unresolvable_cli_base_exits_2_but_stale_config_base_falls_through(self):
+        proc = self.diff("--base", "no-such-ref")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("does not resolve", proc.stderr)
+        self.repo.write_config({"version": 1, "base": "origin/gone"})
+        proc = self.diff()
+        self.assertEqual(proc.returncode, 0)
+        self.assertEqual(json.loads(proc.stdout)["base"], "HEAD")
+        self.assertIn("config base", proc.stderr)
+
+    def test_changed_set_includes_staged_unstaged_and_untracked(self):
+        self.repo.write("staged.txt", "s")
+        self.repo.git("add", "staged.txt")
+        self.repo.write("README.md", "# edited\n")
+        self.repo.write("untracked.txt", "u")
+        self.assertEqual(self.files()[0], ["README.md", "staged.txt", "untracked.txt"])
+
+    def test_ignored_files_and_eq_work_are_excluded(self):
+        self.repo.write(".gitignore", "*.log\n")
+        self.repo.commit("ignore")
+        self.repo.write("noise.log", "AKIA" + "ABCDEFGH12345678\n")
+        self.repo.write(".apex/work/scratch.py", "debugger;\nkey = '%s'\n" % AWS_KEY)
+        proc = self.diff()
+        self.assertEqual(json.loads(proc.stdout)["files"], [])
+        self.assertEqual(proc.returncode, 0)
+
+    def test_empty_repository_without_commits_uses_the_empty_tree(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fresh = Repo(os.path.realpath(tmp))
+            fresh.write("a.py", "x = 1\n")
+            proc = fresh.apex("diff", "--no-record", "--json")
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            data = json.loads(proc.stdout)
+            self.assertEqual((data["files"], data["base"]), (["a.py"], "(empty tree)"))
+
+    def test_same_size_edit_right_after_a_commit_is_never_missed(self):
+        # Regression: copying the index without its mtime defeats git's racy-timestamp check.
+        for i in range(15):
+            self.repo.write("racy.txt", "value %d\n" % (i % 10))
+            self.repo.commit("c%d" % i)
+            self.repo.write("racy.txt", "value %d\n" % ((i + 1) % 10))
+            files, _ = self.files()
+            self.assertEqual(files, ["racy.txt"], "iteration %d" % i)
+
+    def test_filenames_with_spaces_and_unicode(self):
+        self.repo.write("my file é.py", "print('x')\n")
+        files = self.diff_findings("--only", "print-added")
+        self.assertEqual(files[0]["path"], "my file é.py")
+
+
+class DiffOptionTests(ApexCase):
+    def test_summary_line_text_output_and_exit_code(self):
+        self.repo.write("src/app.py", "debugger;\nbreakpoint()\n")
+        proc = self.repo.apex("diff", "--no-record")
+        self.assertEqual(proc.returncode, 1)
+        lines = proc.stdout.splitlines()
+        self.assertEqual(lines[0], "BLOCK  debug-left  src/app.py:1  debug statement left: debugger;")
+        self.assertEqual(lines[-1], "diff: 1 files, 2 block, 0 warn (base HEAD)")
+
+    def test_clean_change_exits_0(self):
+        self.repo.write("src/app.py", "x = 1\n")
+        proc = self.repo.apex("diff", "--no-record")
+        self.assertEqual((proc.returncode, proc.stdout.strip()), (0, "diff: 1 files, 0 block, 0 warn (base HEAD)"))
+
+    def test_only_limits_rules_and_validates_names(self):
+        self.repo.write("src/app.py", "debugger;\nx = 1  # noqa\n")
+        found = self.diff_findings("--only", "suppress-added")
+        self.assertEqual([f["rule"] for f in found], ["suppress-added"])
+        found = self.diff_findings("--only", "suppress-added,debug-left")
+        self.assertEqual(sorted(f["rule"] for f in found), ["debug-left", "suppress-added"])
+        proc = self.repo.apex("diff", "--only", "bogus")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("valid rules", proc.stderr)
+
+    def test_json_shape(self):
+        self.repo.write("src/app.py", "print(1)\n")
+        data = json.loads(self.diff().stdout)
+        self.assertEqual(sorted(data), ["base", "base_sha", "block", "files", "findings", "tree", "warn"])
+        self.assertEqual(data["findings"][0], {"severity": "WARN", "rule": "print-added", "path": "src/app.py",
+                                               "line": 1, "message": "print or log call added: print("})
+
+    def test_record_and_no_record(self):
+        self.repo.write("src/app.py", "x = 1\n")
+        self.repo.apex("diff", "--no-record")
+        self.assertFalse((self.repo.path / ".apex").exists())
+        proc = self.repo.apex("diff")
+        self.assertEqual(proc.returncode, 0)
+        entry = self.repo.evidence()[0]
+        self.assertEqual((entry["kind"], entry["cmd"], entry["ok"], entry["exit"], entry["expect"]),
+                         ("diff", "apex diff", True, 0, "pass"))
+        self.assertEqual(entry["summary"], "2 files, 0 block, 0 warn (base HEAD)")
+        self.repo.write("src/app.py", "debugger;\n")
+        self.assertEqual(self.repo.apex("diff").returncode, 1)
+        self.assertFalse(self.repo.evidence()[1]["ok"])
+        self.assertIn("debug-left", self.repo.read(self.repo.evidence()[1]["log"]))
+
+    def test_recorded_diff_entry_is_fresh_right_after_it_is_recorded(self):
+        self.repo.write("src/app.py", "x = 1\n")
+        self.repo.apex("diff")
+        self.assertEqual(self.repo.evidence()[0]["tree"], json.loads(self.diff().stdout)["tree"])
+
+    def test_output_is_deterministic_and_capped(self):
+        for i in range(60):
+            self.repo.write("src/f%02d.py" % i, "debugger;\n")
+        first = self.repo.apex("diff", "--no-record")
+        second = self.repo.apex("diff", "--no-record")
+        self.assertEqual(first.stdout, second.stdout)
+        lines = first.stdout.splitlines()
+        self.assertLessEqual(len(lines), 40)
+        self.assertEqual(lines[-1], "diff: 60 files, 60 block, 0 warn (base HEAD)")
+        self.assertIn("more finding(s)", lines[-2])
+        self.assertEqual(len(json.loads(self.diff().stdout)["findings"]), 60)
+
+    def test_blocks_are_listed_before_warnings(self):
+        self.repo.write("a.py", "print(1)\n")
+        self.repo.write("b.py", "debugger;\n")
+        lines = [l for l in self.repo.apex("diff", "--no-record").stdout.splitlines() if FINDING_RE.match(l)]
+        self.assertEqual([l.split()[0] for l in lines], ["BLOCK", "WARN"])
+
+    def test_explicit_missing_contract_exits_2(self):
+        proc = self.repo.apex("diff", "--no-record", "--contract", "nope.md")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("no contract", proc.stderr)
+
+
+# ------------------------------------------------------------------ diff: scope, protected, globs
+
+class ScopeAndGlobTests(ApexCase):
+    def scope_flags(self, *scope_args):
+        found = self.diff_findings("--only", "scope", *scope_args)
+        return {f["path"] for f in found}
+
+    def test_glob_semantics(self):
+        paths = ["x.py", "a/b/x.py", "src/x.py", "src/a/b/x.py", "a.py", "d/a.py", "ab.py", "abc.py", "lib/a.py"]
+        for p in paths:
+            self.repo.write(p, "v = 1\n")
+        cases = [
+            ("src/**", {"src/x.py", "src/a/b/x.py"}),
+            ("**/x.py", {"x.py", "a/b/x.py", "src/x.py", "src/a/b/x.py"}),
+            ("src/**/x.py", {"src/x.py", "src/a/b/x.py"}),
+            ("*.py", {"x.py", "a.py", "ab.py", "abc.py"}),
+            ("a?.py", {"ab.py"}),
+            ("*/a.py", {"d/a.py", "lib/a.py"}),
+        ]
+        for glob, in_scope in cases:
+            with self.subTest(glob):
+                self.assertEqual(set(paths) - self.scope_flags("--scope", glob), in_scope)
+
+    def test_scope_is_skipped_when_unset(self):
+        self.repo.write("anything.py", "x = 1\n")
+        self.assertEqual(self.scope_flags(), set())
+
+    def test_scope_accepts_several_globs_and_commas(self):
+        self.repo.write("src/a.py", "x = 1\n")
+        self.repo.write("tests/b.py", "x = 1\n")
+        self.repo.write("docs/c.md", "x\n")
+        self.assertEqual(self.scope_flags("--scope", "src/**", "tests/**"), {"docs/c.md"})
+        self.assertEqual(self.scope_flags("--scope", "src/**,tests/**"), {"docs/c.md"})
+
+    def test_eq_state_files_are_always_in_scope(self):
+        self.repo.write(".apex/config.json", "{}\n")
+        self.repo.write(".apex/lessons.md", "# l\n")
+        self.repo.write(".apex/.gitignore", "work/\n")
+        self.repo.write(".apex/other.md", "x\n")
+        self.assertEqual(self.scope_flags("--scope", "src/**"), {".apex/other.md"})
+
+    def test_scope_from_contract_and_cli_override(self):
+        self.repo.write(".apex/work/contract.md", contract_text(scope="src/**"))
+        self.repo.write("src/a.py", "x = 1\n")
+        self.repo.write("other.py", "x = 1\n")
+        self.assertEqual(self.scope_flags(), {"other.py"})
+        self.assertEqual(self.scope_flags("--scope", "other.py"), {"src/a.py"})
+
+    def test_contract_scope_dash_means_unset(self):
+        self.repo.write(".apex/work/contract.md", contract_text(scope="-"))
+        self.repo.write("other.py", "x = 1\n")
+        self.assertEqual(self.scope_flags(), set())
+
+    def test_scope_covers_deleted_files(self):
+        self.repo.write("old.py", "x = 1\n")
+        self.repo.commit("old")
+        self.repo.remove("old.py")
+        self.assertEqual(self.scope_flags("--scope", "src/**"), {"old.py"})
+
+    def test_protected_globs_block_changes_including_deletes(self):
+        self.repo.write_config({"version": 1, "protected": [".github/workflows/**", "**/.env*"]})
+        self.repo.write(".github/workflows/old.yml", "a: 1\n")
+        self.repo.commit("ci")
+        self.repo.remove(".github/workflows/old.yml")
+        self.repo.write("deep/dir/.env.local", "A=1\n")
+        self.repo.write("src/ok.py", "x = 1\n")
+        found = [f for f in self.diff_findings("--only", "protected")]
+        self.assertEqual([(f["severity"], f["path"]) for f in found],
+                         [("BLOCK", ".github/workflows/old.yml"), ("BLOCK", "deep/dir/.env.local")])
+
+    def test_no_protected_findings_without_config(self):
+        self.repo.write(".github/workflows/ci.yml", "a: 1\n")
+        self.assertEqual(self.diff_findings("--only", "protected"), [])
+
+
+# ------------------------------------------------------------------ diff: deletions and assertions
+
+class DeletionAndAssertionTests(ApexCase):
+    def test_deleted_test_blocks_and_other_deleted_file_warns(self):
+        self.repo.write("tests/test_a.py", "def test_a():\n    assert 1\n")
+        self.repo.write("src/mod.py", "x = 1\n")
+        self.repo.write("src/mod.test.js", "it('x')\n")
+        self.repo.commit("files")
+        for rel in ("tests/test_a.py", "src/mod.py", "src/mod.test.js"):
+            self.repo.remove(rel)
+        found = {(f["path"]): (f["severity"], f["rule"]) for f in self.diff_findings()}
+        self.assertEqual(found["tests/test_a.py"], ("BLOCK", "deleted-test"))
+        self.assertEqual(found["src/mod.test.js"], ("BLOCK", "deleted-test"))
+        self.assertEqual(found["src/mod.py"], ("WARN", "deleted-file"))
+
+    def test_assertions_removed_without_replacement_block_and_list_lines(self):
+        self.repo.write("tests/test_a.py", "def test_a():\n    assert a == 1\n    assert b == 2\n    assert c == 3\n    x = 1\n")
+        self.repo.commit("tests")
+        self.repo.write("tests/test_a.py", "def test_a():\n    assert a == 1\n    x = 1\n")
+        found = self.diff_findings("--only", "assert-removed")
+        self.assertEqual(len(found), 1)
+        self.assertEqual((found[0]["severity"], found[0]["path"]), ("BLOCK", "tests/test_a.py"))
+        self.assertIn("2 assertion line(s) removed, 0 added", found[0]["message"])
+        self.assertIn("assert b == 2 ; assert c == 3", found[0]["message"])
+
+    def test_replacing_assertions_one_for_one_is_allowed(self):
+        self.repo.write("tests/test_a.py", "def test_a():\n    assert a == 1\n    assert b == 2\n")
+        self.repo.commit("tests")
+        self.repo.write("tests/test_a.py", "def test_a():\n    assert a == 10\n    assert b is not None\n")
+        self.assertEqual(self.diff_findings("--only", "assert-removed"), [])
+
+    def test_more_removed_than_added_blocks_but_equal_or_more_added_does_not(self):
+        self.repo.write("tests/a.test.js", "expect(a).toBe(1);\nexpect(b).toBe(2);\nexpect(c).toBe(3);\n")
+        self.repo.commit("tests")
+        self.repo.write("tests/a.test.js", "expect(a).toBe(1);\nexpect(b).toBeTruthy();\n")
+        self.assertEqual(len(self.diff_findings("--only", "assert-removed")), 1)
+        self.repo.write("tests/a.test.js", "expect(a).toBe(1);\nexpect(b).toBeTruthy();\nexpect(c).toBeTruthy();\nexpect(d).toBe(0);\n")
+        self.assertEqual(self.diff_findings("--only", "assert-removed"), [])
+
+    def test_assertion_patterns(self):
+        lines = ["assert x", "self.assertEqual(a, b)", "expect(x).toBe(1)", "x.should('be.visible')", "assertThat(x).isEqualTo(1)",
+                 "verify(mock).call()", "with pytest.raises(ValueError):", "t.Errorf(\"x\")", "require.NoError(t, err)",
+                 "expect(x).toEqual(y)"]
+        self.repo.write("tests/test_p.py", "\n".join(lines) + "\nkeep = 1\n")
+        self.repo.commit("tests")
+        for i, line in enumerate(lines):
+            with self.subTest(line):
+                text = "\n".join(l for j, l in enumerate(lines) if j != i) + "\nkeep = 1\n"
+                self.repo.write("tests/test_p.py", text)
+                self.assertEqual(len(self.diff_findings("--only", "assert-removed")), 1)
+
+    def test_non_assertion_removals_and_non_test_files_are_ignored(self):
+        self.repo.write("tests/test_a.py", "x = 1\ny = 2\n")
+        self.repo.write("src/mod.py", "assert a\nassert b\n")
+        self.repo.commit("files")
+        self.repo.write("tests/test_a.py", "x = 1\n")
+        self.repo.write("src/mod.py", "")
+        self.assertEqual(self.diff_findings("--only", "assert-removed"), [])
+
+    def test_assert_removed_message_never_leaks_a_removed_secret(self):
+        self.repo.write("tests/test_a.py", "assert key == '%s'\nassert 1\n" % AWS_KEY)
+        self.repo.commit("tests")
+        self.repo.write("tests/test_a.py", "x = 1\n")
+        proc = self.repo.apex("diff", "--no-record")
+        self.assertNotIn(AWS_KEY, proc.stdout)
+
+
+# ------------------------------------------------------------------ diff: line rules
+
+class SkipRetrySuppressTests(ApexCase):
+    def test_skip_added_patterns(self):
+        table = [
+            ('it.skip("x", () => {});', True), ('xit("x", () => {});', True), ('xdescribe("x", () => {});', True),
+            ('xtest("x", () => {});', True), ('it.only("x", () => {});', True), ('test.fixme("x", async () => {});', True),
+            ("@Disabled", True), ("@Ignore", True), ("@pytest.mark.skip(reason='x')", True), ("@pytest.mark.xfail", True),
+            ("@unittest.skip('x')", True), ("t.Skip(\"x\")", True), ("#[ignore]", True), ("@Test(enabled = false)", True),
+            ("enabled = false", False), ("it.skip.each([1])('x', () => {})", True), ("test.describe.fixme('x')", True),
+            ("describe.skip('x', () => {})", True), ("self.skipTest('x')", True), ("raise unittest.SkipTest('x')", True),
+            ("@unittest.expectedFailure", True), ('#[ignore = "slow"]', True), ("@DisabledOnOs(OS.WINDOWS)", True),
+            ("rows = stream.skip(10)", False), ("def test_skipping_logic():", False), ("skip_count = 3", False), ("@IgnoreProperties", False),
+            ("x = foo.only", False), ("# nothing here", False),
+        ]
+        self.table_check("tests/test_skips.py", table, "skip-added")
+
+    def test_skip_added_only_applies_to_test_files(self):
+        self.repo.write("src/app.py", "@pytest.mark.skip\n")
+        self.assertEqual(self.diff_findings("--only", "skip-added"), [])
+
+    def test_existing_skips_are_not_flagged_only_added_ones(self):
+        self.repo.write("tests/test_a.py", "@pytest.mark.skip\ndef test_a():\n    pass\n")
+        self.repo.commit("existing")
+        self.repo.write("tests/test_a.py", "@pytest.mark.skip\ndef test_a():\n    pass\n\ndef test_b():\n    pass\n")
+        self.assertEqual(self.diff_findings("--only", "skip-added"), [])
+
+    def test_retry_added_patterns(self):
+        table = [
+            ("retries: 2,", True), ("retries = 3", True), ("  \"retries\": 1", True), ("@Retry", True),
+            ("retryAnalyzer = Flaky.class", True), ("addopts = --reruns 3", True), ("@pytest.mark.flaky(reruns=2)", True),
+            ("jest.retryTimes(2)", True), ("this.retries(2)", True), ("--rerun-failures 2", True),
+            ("retries: 0,", False), ("retries = 0", False), ("# no retries please", False), ("@RepeatedTest(3)", False),
+            ("max_retries_seen = 1", False),
+        ]
+        self.table_check("tests/test_retry.py", table, "retry-added")
+
+    def test_retry_added_applies_to_test_config_but_not_source(self):
+        self.repo.write("playwright.config.ts", "export default { retries: 2 };\n")
+        self.repo.write("src/client.py", "retries = 3\n")
+        self.repo.write("jest.config.js", "module.exports = { retries: 0 };\n")
+        found = self.diff_findings("--only", "retry-added")
+        self.assertEqual([f["path"] for f in found], ["playwright.config.ts"])
+
+    def test_suppress_added_patterns_apply_to_all_files(self):
+        table = [
+            ("x = 1  # noqa", True), ("x = 1  # noqa: E501", True), ("y = f()  # type: ignore", True), ("// @ts-ignore", True),
+            ("// @ts-expect-error", True), ("// @ts-nocheck", True), ("/* eslint-disable no-console */", True),
+            ('@SuppressWarnings("unchecked")', True), ("//nolint:errcheck", True), ("# pylint: disable=unused-import", True),
+            ("# pragma: no cover", True), ("make test || true", True), ("continue-on-error: true", True),
+            ("allow_failure: true", True), ("git commit --no-verify", True),
+            ("x = a or True", False), ("# type: int", False), ("ignore = 1", False), ("continue-on-error: false", False),
+        ]
+        self.table_check("src/app.py", table, "suppress-added")
+        self.table_check("docs/readme.md", [("run it || true", True), ("plain text", False)], "suppress-added")
+
+    def test_debug_left_patterns(self):
+        table = [("debugger;", True), ("breakpoint()", True), ("import pdb; pdb.set_trace()", True), ("binding.pry", True),
+                 ("byebug", True), ("# the debugger is useful", False), ("debugger_enabled = 1", False),
+                 ("breakpoints = []", False)]
+        self.table_check("src/app.py", table, "debug-left")
+
+
+class SleepTests(ApexCase):
+    def test_sleep_patterns_in_test_files(self):
+        table = [
+            ("time.sleep(1)", True), ("Thread.sleep(500);", True), ("sleep(0.5)", True), ("await page.waitForTimeout(100);", True),
+            ("page.wait_for_timeout(100)", True), ("cy.wait(500)", True), ("browser.pause(10)", True), ("driver.sleep(1)", True),
+            ("TimeUnit.SECONDS.sleep(1);", True), ("await Task.Delay(100);", True), ("await asyncio.sleep(1)", True),
+            ("await new Promise(r => setTimeout(r, 100));", True), ("sleep 2", True), ("do sleep 1; done", True),
+            ("sleep(delay)", False), ("cy.wait('@alias')", False), ("# sleeping is bad", False), ("asleep(1)", False),
+            ("setTimeout(done, 10)", False), ("await asyncio.sleep(delay)", False), ("echo asleep 3", False),
+        ]
+        self.table_check("tests/test_sleep.py", table, "sleep-added")
+
+    def test_sleep_in_non_test_source_is_not_flagged(self):
+        self.repo.write("src/retry.py", "import time\ntime.sleep(1)\n")
+        self.assertEqual(self.diff_findings("--only", "sleep-added"), [])
+
+    def test_sleep_paths_extend_the_rule(self):
+        self.repo.write_config({"version": 1, "sleep_paths": ["src/poll/**"]})
+        self.repo.write("src/poll/wait.py", "import time\ntime.sleep(1)\n")
+        self.repo.write("src/other.py", "import time\ntime.sleep(1)\n")
+        found = self.diff_findings("--only", "sleep-added")
+        self.assertEqual([f["path"] for f in found], ["src/poll/wait.py"])
+
+    def test_sleep_in_spec_and_test_dirs_by_glob(self):
+        for rel in ("web/checkout.spec.ts", "app/__tests__/x.js", "pkg/thing_test.go", "e2e/flow.js", "pkg/thing.go"):
+            self.repo.write(rel, "browser.pause(10)\n")
+        found = {f["path"] for f in self.diff_findings("--only", "sleep-added")}
+        self.assertEqual(found, {"web/checkout.spec.ts", "app/__tests__/x.js", "pkg/thing_test.go", "e2e/flow.js"})
+
+
+class PrintAndMutationAndFormatTests(ApexCase):
+    def test_print_added_warns_in_source_only(self):
+        for rel, line in (("src/a.py", "print('x')"), ("src/a.js", "console.log(1)"), ("src/A.java", "System.out.println(1);"),
+                          ("src/a.go", "fmt.Println(1)")):
+            with self.subTest(rel):
+                self.assertEqual(self.flagged_lines(rel, [line], "print-added"), {1})
+        table = [("print('x')", True), ("pprint(x)", False), ("self.print(x)", False), ("fingerprint(x)", False)]
+        self.table_check("src/b.py", table, "print-added")
+        self.assertEqual(self.flagged_lines("tests/test_a.py", ["print('x')"], "print-added"), set())
+        self.assertEqual(self.flagged_lines("README.md", ["print('x')"], "print-added"), set())
+
+    def test_print_added_is_a_warning_with_exit_0(self):
+        self.repo.write("src/a.py", "print('x')\n")
+        proc = self.repo.apex("diff", "--no-record")
+        self.assertEqual(proc.returncode, 0)
+        self.assertTrue(proc.stdout.startswith("WARN  print-added  src/a.py:1"))
+
+    def test_mutation_marker_anywhere_in_a_changed_file_blocks(self):
+        self.repo.write("src/a.py", "x = 1\n# %s old\ny = 2\n" % MUTATION)
+        self.repo.commit("marker")
+        self.repo.write("src/a.py", "x = 2\n# %s old\ny = 2\n" % MUTATION)
+        self.repo.write("src/clean.py", "z = 1\n")
+        found = self.diff_findings("--only", "mutation-left")
+        self.assertEqual([(f["severity"], f["path"], f["line"]) for f in found], [("BLOCK", "src/a.py", 2)])
+
+    def test_unchanged_file_with_marker_is_not_scanned(self):
+        self.repo.write("src/a.py", "# %s\n" % MUTATION)
+        self.repo.commit("marker")
+        self.repo.write("src/b.py", "x = 1\n")
+        self.assertEqual(self.diff_findings("--only", "mutation-left"), [])
+
+    def test_format_only_changes_warn(self):
+        self.repo.write("src/a.py", "def f(a, b):\n    return a+b\n")
+        self.repo.commit("a")
+        self.repo.write("src/a.py", "def f(a, b):\n\n    return a + b  \n")
+        found = self.diff_findings("--only", "format-only")
+        self.assertEqual([(f["severity"], f["path"]) for f in found], [("WARN", "src/a.py")])
+
+    def test_whitespace_indentation_only_change_warns_but_a_real_change_does_not(self):
+        self.repo.write("src/a.py", "if x:\n    y = 1\n")
+        self.repo.commit("a")
+        self.repo.write("src/a.py", "if x:\n  y = 1\n")
+        self.assertEqual(len(self.diff_findings("--only", "format-only")), 1)
+        self.repo.write("src/a.py", "if x:\n  y = 2\n")
+        self.assertEqual(self.diff_findings("--only", "format-only"), [])
+
+    def test_format_only_is_not_reported_for_new_files_or_mode_changes(self):
+        self.repo.write("src/run.sh", "echo hi\n")
+        self.repo.commit("sh")
+        os.chmod(str(self.repo.path / "src/run.sh"), 0o755)
+        self.repo.write("src/new.py", "x = 1\n")
+        self.assertEqual(self.diff_findings("--only", "format-only"), [])
+
+
+# ------------------------------------------------------------------ diff: secrets
+
+class SecretTests(ApexCase):
+    def test_token_formats_are_detected(self):
+        table = [
+            ("aws = '%s'" % AWS_KEY, True),
+            ("gh = '%s'" % GH_TOKEN, True),
+            ("gh2 = 'github_pat_" + "A1b2C3d4E5f6G7h8I9j0K1_l2' ", True),
+            ("slack = 'xoxb-" + "1234567890-abcdefghij'", True),
+            (KEY_HEADER, True),
+            ("g = 'AIza" + "SyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q'", True),
+            ("stripe = 'sk_live_" + "4eC39HqLyjWDarjtT1zdp7dc'", True),
+            ("jwt = 'eyJhbGciOiJIUzI1NiJ9" + ".eyJzdWIiOiIxMjM0NTY3ODkwIn0.abc123DEF456ghi'", True),
+        ]
+        self.table_check("src/config.txt", table, "secret")
+
+    def test_credential_assignments_are_detected_in_many_spellings(self):
+        table = [
+            ('password = "%s"' % PASSWORD_VALUE, True),
+            ("PASSWORD='%s'" % PASSWORD_VALUE, True),
+            ('"client_secret": "abc123def456ghi"', True),
+            ("SAUCE_ACCESS_KEY = 'a1b2c3d4e5f6'", True),
+            ("api-key: 'a1b2c3d4e5f6'", True),
+            ("authKey := \"a1b2c3d4e5f6\"", True),
+            ("db_password => 'a1b2c3d4e5f6'", True),
+            ("secretKey = 'a1b2c3d4e5f6'", True),
+            ("x-access-token = 'a1b2c3d4e5f6'", True),
+        ]
+        self.table_check("src/config.rb", table, "secret")
+
+    def test_false_positives_are_not_flagged(self):
+        table = [
+            ('token = os.environ["TOKEN"]', False),
+            ('password = os.environ.get("PASSWORD", None)', False),
+            ("const token = process.env.API_TOKEN;", False),
+            ('SAUCE_ACCESS_KEY: "${SAUCE_ACCESS_KEY}"', False),
+            ('password = "changeme"', False),
+            ('api_key = "<token>"', False),
+            ('api_key = "<your-token-1234>"', False),
+            ('secret = "abcdefghij"', False),
+            ('secret = "1234567890"', False),
+            ('token = "short1"', False),
+            ('password = "your_password_here1"', False),
+            ('password = "xxxxxxxx1"', False),
+            ('password = "fake_password_1"', False),
+            ('token = "Enter your token 12345 here"', False),
+            ("token = '{{ vault_token1 }}'", False),
+            ('password = "dummy1234"', False),
+            ('secret = "placeholder1"', False),
+            ('token = "REDACTED1234"', False),
+            ('token = "example1234"', False),
+            ('tokenizer = "bert-base-uncased-v1"', False),
+            ('if password == "abc12345def":', False),
+            ('token = getenv("TOKEN12345")', False),
+            ('ENV_TOKEN = "env_12345678"', False),
+            ('password = "******123"', False),
+            ('const nextToken = response.next', False),
+        ]
+        self.table_check("src/config.py", table, "secret")
+
+    def test_credential_files_added_are_flagged_by_name(self):
+        for rel in (".env", "keys/server.pem", "id_rsa", "id_rsa.pub", "a/cert.p12", "cert.pfx", "app.keystore"):
+            self.repo.write(rel, "not a secret value\n")
+        self.repo.write(".env.example", "A=1\n")
+        self.repo.write("README.pem.md", "x\n")
+        found = {f["path"] for f in self.diff_findings("--only", "secret")}
+        self.assertEqual(found, {".env", "keys/server.pem", "id_rsa", "id_rsa.pub", "a/cert.p12", "cert.pfx", "app.keystore"})
+
+    def test_existing_env_file_modified_is_not_a_new_credential_file(self):
+        self.repo.write(".env", "A=1\n")
+        self.repo.commit("env")
+        self.repo.write(".env", "A=2\n")
+        self.assertEqual(self.diff_findings("--only", "secret"), [])
+
+    def test_secrets_only_count_on_added_lines(self):
+        self.repo.write("src/a.py", "key = '%s'\nx = 1\n" % AWS_KEY)
+        self.repo.commit("legacy")
+        self.repo.write("src/a.py", "key = '%s'\nx = 2\n" % AWS_KEY)
+        self.assertEqual(self.diff_findings("--only", "secret"), [])
+
+    def test_secrets_never_appear_in_output_logs_json_or_brief(self):
+        self.repo.write("src/a.py", "key = '%s'\nt = '%s'\npassword = '%s'\n" % (AWS_KEY, GH_TOKEN, PASSWORD_VALUE))
+        self.repo.write(".apex/work/contract.md", contract_text())
+        text = self.repo.apex("diff")
+        as_json = self.diff()
+        brief = self.repo.apex("review-brief")
+        self.assertEqual(text.returncode, 1)
+        self.assertIn("AKIA<REDACTED>", text.stdout)
+        self.assertIn("ghp_<REDACTED>", text.stdout)
+        self.assertIn("hunt<REDACTED>", text.stdout)
+        blobs = [text.stdout, text.stderr, as_json.stdout, brief.stdout, self.repo.read(".apex/work/review-brief.md"),
+                 self.repo.read(".apex/work/evidence.jsonl")] + [
+                     self.repo.read(".apex/work/logs/" + n) for n in os.listdir(str(self.repo.path / ".apex/work/logs"))]
+        for blob in blobs:
+            for secret in (AWS_KEY, GH_TOKEN, PASSWORD_VALUE, AWS_KEY[4:], GH_TOKEN[4:], PASSWORD_VALUE[4:]):
+                self.assertNotIn(secret, blob)
+
+
+# ------------------------------------------------------------------ diff: allow markers and exceptions
+
+class AllowAndExceptionTests(ApexCase):
+    def sleep_findings(self, text, rel="tests/test_a.py"):
+        self.repo.write(rel, text)
+        return self.diff_findings("--only", "sleep-added")
+
+    def test_marker_on_the_same_line_downgrades_to_warn_with_the_reason(self):
+        found = self.sleep_findings("time.sleep(1)  # apex-allow: sleep-added hardware settle time\n")
+        self.assertEqual((found[0]["severity"], found[0]["line"]), ("WARN", 1))
+        self.assertIn("hardware settle time", found[0]["message"])
+
+    def test_marker_on_the_line_above_downgrades(self):
+        found = self.sleep_findings("# apex-allow: sleep-added device needs 1s\ntime.sleep(1)\n")
+        self.assertEqual([(f["severity"], f["line"]) for f in found], [("WARN", 2)])
+
+    def test_marker_two_lines_above_does_not_count(self):
+        found = self.sleep_findings("# apex-allow: sleep-added reason\nx = 1\ntime.sleep(1)\n")
+        self.assertEqual([(f["severity"], f["line"]) for f in found], [("BLOCK", 3)])
+
+    def test_marker_without_a_reason_is_ignored(self):
+        for text in ("time.sleep(1)  # apex-allow: sleep-added\n", "time.sleep(1)  # apex-allow: sleep-added   \n",
+                     "time.sleep(1)  /* apex-allow: sleep-added */\n"):
+            with self.subTest(text):
+                self.assertEqual(self.sleep_findings(text)[0]["severity"], "BLOCK")
+
+    def test_marker_for_another_rule_does_not_downgrade(self):
+        found = self.sleep_findings("time.sleep(1)  # apex-allow: secret because reasons\n")
+        self.assertEqual(found[0]["severity"], "BLOCK")
+
+    def test_one_line_can_carry_markers_for_two_rules(self):
+        self.repo.write("tests/test_a.py", "time.sleep(1)  # noqa  apex-allow: sleep-added slow device apex-allow: suppress-added legacy\n")
+        found = self.diff_findings("--only", "sleep-added,suppress-added")
+        self.assertEqual({(f["rule"], f["severity"]) for f in found}, {("sleep-added", "WARN"), ("suppress-added", "WARN")})
+
+    def test_marker_with_comment_closer_keeps_the_reason(self):
+        found = self.sleep_findings("time.sleep(1)  /* apex-allow: sleep-added device settle */\n")
+        self.assertEqual(found[0]["severity"], "WARN")
+        self.assertNotIn("*/", found[0]["message"])
+
+    def test_downgraded_findings_do_not_fail_the_exit_code(self):
+        self.repo.write("tests/test_a.py", "time.sleep(1)  # apex-allow: sleep-added reason\n")
+        self.assertEqual(self.repo.apex("diff", "--no-record").returncode, 0)
+
+    def exceptions(self, *bullets):
+        self.repo.write(".apex/work/contract.md", contract_text(exceptions="\n".join(bullets)))
+
+    def test_contract_exception_downgrades_by_rule_and_path_glob(self):
+        self.exceptions("- sleep-added tests/**: vendor API needs it (approved by Dana)")
+        self.repo.write("tests/test_a.py", "time.sleep(1)\n")
+        self.repo.write("tests/sub/test_b.py", "time.sleep(1)\n")
+        found = self.diff_findings("--only", "sleep-added")
+        self.assertEqual({(f["path"], f["severity"]) for f in found},
+                         {("tests/test_a.py", "WARN"), ("tests/sub/test_b.py", "WARN")})
+        self.assertIn("approved by Dana", found[0]["message"])
+
+    def test_contract_exception_does_not_apply_to_other_paths_or_rules(self):
+        self.exceptions("- sleep-added tests/unit/**: reason (approved by Dana)", "- secret tests/**: reason (approved by Dana)")
+        self.repo.write("tests/test_a.py", "time.sleep(1)\n")
+        self.assertEqual(self.diff_findings("--only", "sleep-added")[0]["severity"], "BLOCK")
+
+    def test_contract_exception_without_approval_is_ignored(self):
+        self.exceptions("- sleep-added tests/**: reason", "- None.")
+        self.repo.write("tests/test_a.py", "time.sleep(1)\n")
+        self.assertEqual(self.diff_findings("--only", "sleep-added")[0]["severity"], "BLOCK")
+
+    def test_contract_exception_for_file_level_rules(self):
+        self.exceptions("- protected .github/**: release engineer edit (approved by Sam)")
+        self.repo.write_config({"version": 1, "protected": [".github/**"]})
+        self.repo.write(".github/ci.yml", "a: 1\n")
+        found = self.diff_findings("--only", "protected")
+        self.assertEqual([(f["path"], f["severity"]) for f in found], [(".github/ci.yml", "WARN")])
+
+    def test_contract_option_reads_an_explicit_file(self):
+        self.repo.write("elsewhere.md", contract_text(exceptions="- sleep-added tests/**: ok (approved by Al)"))
+        self.repo.write("tests/test_a.py", "time.sleep(1)\n")
+        found = self.diff_findings("--only", "sleep-added", "--contract", "elsewhere.md")
+        self.assertEqual(found[0]["severity"], "WARN")
+
+
+# ------------------------------------------------------------------ evidence
+
+class EvidenceTests(ApexCase):
+    def setUp(self):
+        super().setUp()
+        self.repo.write("src.txt", "v1\n")
+
+    def contract(self, rows, mode="Lightweight", **kw):
+        self.repo.write(".apex/work/contract.md", contract_text(mode=mode, rows=rows, **kw))
+
+    def evidence(self, *args):
+        return self.repo.apex("evidence", *args)
+
+    def row(self, ident="AC1", req="must", status="PASS", evidence="E1", oracle="`echo ok`", criterion="it works"):
+        return (ident, criterion, oracle, req, status, evidence)
+
+    def test_all_rows_ok_exits_0(self):
+        self.repo.apex("run", "--", "echo ok")
+        self.contract([self.row(oracle="`echo ok`")])
+        proc = self.evidence()
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertEqual(proc.stdout.splitlines(), ["AC1  must   PASS    ok", "evidence: ok"])
+
+    def test_must_row_not_pass_is_a_problem(self):
+        self.contract([self.row(status="TODO", evidence=""), self.row("AC2", req="should", status="TODO", evidence="")])
+        proc = self.evidence()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("must row is TODO, not PASS", proc.stdout)
+        self.assertTrue(proc.stdout.rstrip().endswith("evidence: 1 problem(s)"))
+
+    def test_pass_without_evidence_token_is_a_problem(self):
+        self.contract([self.row(evidence="looks fine")])
+        proc = self.evidence()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("PASS without evidence", proc.stdout)
+
+    def test_missing_evidence_id_is_a_problem(self):
+        self.contract([self.row(evidence="E9")])
+        proc = self.evidence()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("E9 is not in the evidence log", proc.stdout)
+
+    def test_failed_evidence_is_a_problem(self):
+        self.repo.apex("run", "--", "sh", "-c", "exit 1")
+        self.contract([self.row()])
+        self.assertIn("E1 did not meet its expectation", self.evidence().stdout)
+
+    def test_stale_evidence_is_a_problem_and_a_rerun_fixes_it(self):
+        self.repo.apex("run", "--", "echo ok")
+        self.contract([self.row()])
+        self.assertEqual(self.evidence().returncode, 0)
+        self.repo.write("src.txt", "v2\n")
+        proc = self.evidence()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("E1 is stale", proc.stdout)
+        self.repo.apex("run", "--", "echo ok")
+        self.contract([self.row(evidence="E2")])
+        self.assertEqual(self.evidence().returncode, 0)
+
+    def test_expect_fail_evidence_may_be_stale_when_cited_next_to_passing_evidence(self):
+        self.repo.apex("run", "--expect-fail", "--", "sh", "-c", "exit 1")
+        self.repo.write("src.txt", "v2\n")
+        self.repo.apex("run", "--", "echo", "ok")
+        self.contract([self.row(evidence="E1 E2", oracle="`echo ok`")])
+        proc = self.evidence()
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+
+    def test_pass_row_citing_only_expect_fail_evidence_is_a_problem(self):
+        self.repo.apex("run", "--expect-fail", "--", "sh", "-c", "exit 1")
+        self.contract([self.row(oracle="`sh -c 'exit 1'`")])
+        proc = self.evidence()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("cites only expect-fail entries", proc.stdout)
+
+    def test_expect_fail_with_a_non_result_exit_is_not_ok(self):
+        for code_args, code in ((["sleep 30"], 124), (["definitely-not-a-command-xyz", "x"], 127), (["/etc/hosts"], 126)):
+            with self.subTest(code=code):
+                extra = ["--timeout", "0.5"] if code == 124 else []
+                proc = self.repo.apex("run", "--expect-fail", *extra, "--", *code_args)
+                self.assertEqual(proc.returncode, 1, proc.stdout)
+                entry = self.repo.evidence()[-1]
+                self.assertEqual((entry["exit"], entry["expect"], entry["ok"]), (code, "fail", False))
+
+    def test_evidence_log_ids_checked_only_on_pass_rows(self):
+        self.contract([self.row(status="FAIL", req="should", evidence="E7")])
+        self.assertEqual(self.evidence().returncode, 0)
+
+    def test_skip_rules(self):
+        self.contract([self.row("AC1", req="must", status="SKIP", evidence="not applicable here"),
+                       self.row("AC2", req="should", status="SKIP", evidence=""),
+                       self.row("AC3", req="could", status="SKIP", evidence="out of scope per ticket")])
+        proc = self.evidence()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("SKIP is not allowed on a must row", proc.stdout)
+        self.assertIn("SKIP without a reason", proc.stdout)
+        self.assertTrue(proc.stdout.rstrip().endswith("evidence: 2 problem(s)"))
+
+    def test_standard_and_rigorous_need_a_fresh_passing_diff_entry(self):
+        self.repo.apex("run", "--", "echo ok")
+        for mode in ("Standard", "Rigorous"):
+            self.contract([self.row()], mode=mode)
+            proc = self.evidence()
+            self.assertEqual(proc.returncode, 1, mode)
+            self.assertIn("no fresh passing full `apex diff` entry", proc.stdout)
+        self.repo.apex("diff")
+        self.contract([self.row()], mode="Standard")
+        self.assertEqual(self.evidence().returncode, 0)
+        self.repo.write("src.txt", "v3\n")
+        self.assertEqual(self.evidence().returncode, 1)
+
+    def test_a_failing_diff_entry_does_not_satisfy_the_mode_requirement(self):
+        self.repo.apex("run", "--", "echo ok")
+        self.repo.write("bad.py", "debugger;\n")
+        self.assertEqual(self.repo.apex("diff").returncode, 1)
+        self.repo.apex("run", "--", "echo ok")
+        self.contract([self.row(evidence="E3")], mode="Standard")
+        self.assertIn("no fresh passing", self.evidence().stdout)
+
+    def test_manual_and_review_evidence_warn_but_pass(self):
+        self.contract([self.row("AC1", evidence="manual:clicked through the flow"),
+                       self.row("AC2", evidence="review: checked by Dana, manual:ok")])
+        proc = self.evidence()
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertEqual(proc.stdout.count("not tool-verified"), 2)
+
+    def test_evidence_cell_accepts_commas_and_spaces(self):
+        self.repo.apex("run", "--", "echo ok")
+        self.repo.apex("run", "--", "echo ok")
+        self.contract([self.row("AC1", evidence="E1, E2"), self.row("AC2", evidence="E1 E2 see ticket")])
+        self.assertEqual(self.evidence().returncode, 0)
+
+    def test_oracle_command_mismatch_warns_and_match_does_not(self):
+        self.repo.apex("run", "--", "python3 -c  'print(1)'")
+        self.contract([self.row("AC1", oracle="`python3 -c 'print(1)'`"), self.row("AC2", oracle="`make test`"),
+                       self.row("AC3", oracle="<describe oracle>")])
+        proc = self.evidence()
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        ac1, ac2, ac3 = proc.stdout.splitlines()[:3]
+        self.assertTrue(ac1.endswith("ok"))
+        self.assertIn("WARN: oracle `make test` matches no cited command", ac2)
+        self.assertTrue(ac3.endswith("ok"))
+
+    def test_placeholder_oracle_commands_are_ignored(self):
+        self.repo.apex("run", "--", "echo ok")
+        self.contract([self.row(oracle="`<command>`")])
+        self.assertNotIn("WARN", self.evidence().stdout)
+
+    def test_eq_diff_oracle_matches_any_diff_entry(self):
+        self.repo.apex("diff")
+        self.contract([self.row(oracle="`apex diff`", evidence="E1"), self.row("AC2", oracle="`skills/x/scripts/apex diff --scope a`", evidence="E1")])
+        proc = self.evidence()
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertNotIn("WARN", proc.stdout)
+
+    def test_template_contract_has_open_must_rows(self):
+        self.repo.apex("contract", "init", "--mode", "Lightweight")
+        proc = self.evidence()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("evidence: 3 problem(s)", proc.stdout)
+
+    def test_invalid_mode_is_reported(self):
+        self.repo.apex("run", "--", "echo ok")
+        self.contract([self.row()], mode="Sloppy")
+        proc = self.evidence()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("Mode must be Lightweight, Standard or Rigorous", proc.stdout)
+
+    def test_table_output(self):
+        self.repo.apex("run", "--", "echo ok")
+        self.repo.write("src.txt", "changed\n")
+        self.repo.apex("run", "--", "echo ok")
+        self.contract([self.row("AC1", evidence="E1"), self.row("AC2", evidence="E2"), self.row("AC3", evidence="manual:eyes"),
+                       self.row("AC4", criterion="has a \\| pipe", evidence="E2")])
+        proc = self.evidence("--table")
+        lines = proc.stdout.splitlines()
+        self.assertEqual(lines[0], "| ID | Criterion | Status | Evidence |")
+        self.assertIn("| AC1 | it works | PASS | E1: echo ok → exit 0, stale |", lines)
+        self.assertIn("| AC2 | it works | PASS | E2: echo ok → exit 0, fresh |", lines)
+        self.assertIn("| AC3 | it works | PASS | manual:eyes |", lines)
+        self.assertIn("| AC4 | has a \\| pipe | PASS | E2: echo ok → exit 0, fresh |", lines)
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("1 problem(s)", proc.stderr)
+
+    def test_json_output(self):
+        self.repo.apex("run", "--", "echo ok")
+        self.contract([self.row()])
+        data = json.loads(self.evidence("--json").stdout)
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["rows"][0]["cited"][0]["fresh"], True)
+        self.assertEqual(data["rows"][0]["id"], "AC1")
+
+    def test_missing_contract_exits_2(self):
+        proc = self.evidence()
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("apex contract init", proc.stderr)
+
+    def test_contract_option_and_criteria_table_is_found_by_header_in_any_order(self):
+        text = ("Mode: Lightweight\n\n| Status | Notes | Evidence | Req | Oracle | Criterion | ID |\n|-|-|-|-|-|-|-|\n"
+                "| PASS | n | E1 | must | `echo ok` | works | X1 |\n\n| ID | Other |\n|-|-|\n| Z | z |\n")
+        self.repo.write("custom.md", text)
+        self.repo.apex("run", "--", "echo ok")
+        proc = self.evidence("--contract", "custom.md")
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertIn("X1", proc.stdout)
+
+    def test_output_is_capped(self):
+        rows = [self.row("AC%d" % i, status="TODO", evidence="") for i in range(60)]
+        self.contract(rows)
+        proc = self.evidence()
+        self.assertLessEqual(len(proc.stdout.splitlines()), 40)
+        self.assertTrue(proc.stdout.rstrip().endswith("evidence: 60 problem(s)"))
+
+
+# ------------------------------------------------------------------ review brief
+
+class ReviewBriefTests(ApexCase):
+    def test_brief_contents_and_stripped_columns(self):
+        self.repo.write("src/a.py", "x = 1\n")
+        self.repo.write("tests/test_a.py", "time.sleep(1)\n")
+        self.repo.apex("run", "--label", "unit", "--", "echo", "ok")
+        rows = [("AC1", "adds x", "`echo ok`", "must", "PASS", "E1"), ("AC2", "docs", "read", "should", "TODO", "")]
+        self.repo.write(".apex/work/contract.md", contract_text(
+            mode="Standard", rows=rows, scope="src/**", base="HEAD",
+            exceptions="- sleep-added tests/**: legacy (approved by Dana)", notes="SECRET-REASONING-NOTE I decided to skip X\n"))
+        proc = self.repo.apex("review-brief")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        brief = self.repo.read(".apex/work/review-brief.md")
+        self.assertRegex(proc.stdout.strip(), r"^\.apex/work/review-brief\.md \(\d+ lines\)$")
+        self.assertEqual(int(re.search(r"\((\d+) lines\)", proc.stdout).group(1)), brief.count("\n"))
+        self.assertIn("independent reviewer", brief)
+        self.assertIn("Task: demo", brief)
+        self.assertIn("Mode: Standard", brief)
+        self.assertIn("Scope: src/**", brief)
+        self.assertIn("| ID | Criterion | Oracle | Req |", brief)
+        self.assertIn("| AC1 | adds x | `echo ok` | must |", brief)
+        self.assertNotIn("Status", brief.split("## Criteria")[1].split("##")[0])
+        self.assertNotIn("PASS", brief.split("## Criteria")[1].split("## Ambiguities")[0])
+        self.assertIn("## Ambiguities", brief)
+        self.assertIn("sleep-added tests/**: legacy (approved by Dana)", brief)
+        self.assertNotIn("SECRET-REASONING-NOTE", brief)
+        self.assertNotIn("## Notes", brief)
+        self.assertIn("src/a.py", brief)
+        self.assertIn("A src/a.py", brief)
+        self.assertIn("sleep-added", brief)
+        self.assertIn("scope  tests/test_a.py", brief)
+        self.assertIn("- E1 echo ok → exit 0, ok, fresh", brief)
+        self.assertIn("diff stat", brief.lower())
+
+    def test_evidence_facts_show_stale_entries(self):
+        self.repo.apex("run", "--", "echo", "ok")
+        self.repo.write("later.txt", "x\n")
+        self.repo.write(".apex/work/contract.md", contract_text())
+        self.repo.apex("review-brief")
+        self.assertIn("- E1 echo ok → exit 0, ok, stale", self.repo.read(".apex/work/review-brief.md"))
+
+    def test_brief_does_not_record_evidence_or_touch_the_contract(self):
+        self.repo.write(".apex/work/contract.md", contract_text())
+        before = self.repo.read(".apex/work/contract.md")
+        self.repo.apex("review-brief")
+        self.assertEqual(self.repo.evidence(), [])
+        self.assertEqual(self.repo.read(".apex/work/contract.md"), before)
+
+    def test_base_option(self):
+        self.repo.write("one.txt", "1\n")
+        self.repo.commit("one")
+        self.repo.write(".apex/work/contract.md", contract_text())
+        self.repo.apex("review-brief", "--base", "HEAD~1")
+        brief = self.repo.read(".apex/work/review-brief.md")
+        self.assertIn("one.txt", brief)
+        self.assertRegex(brief, r"\(base merge-base\(HEAD~1\)=[0-9a-f]{7}\)")
+
+    def test_missing_contract_exits_2(self):
+        self.assertEqual(self.repo.apex("review-brief").returncode, 2)
+
+
+# ------------------------------------------------------------------ status
+
+class StatusTests(ApexCase):
+    def test_without_config_suggests_discover(self):
+        proc = self.repo.apex("status")
+        self.assertEqual(proc.returncode, 0)
+        self.assertIn("apex discover --write", proc.stdout)
+        self.assertIn("branch: main", proc.stdout)
+        self.assertIn("dirty: 0 file(s)", proc.stdout)
+        self.assertIn("contract: none", proc.stdout)
+
+    def test_full_status(self):
+        self.repo.write_config({"version": 1, "commands": {
+            "test": {"run": "echo t", "verified": "2026-12-17"}, "lint": {"run": "echo l", "verified": False},
+            "build": {"run": "echo b", "verified": False}}, "protected": ["a/**", "b/**"]})
+        self.repo.write(".apex/lessons.md", "# L\n\n## Recurring failures\n\n- one\n- two\n\n## Decisions\n")
+        self.repo.write(".apex/work/contract.md", contract_text(mode="Standard", rows=[
+            ("AC1", "a", "x", "must", "PASS", "E1"), ("AC2", "b", "x", "must", "TODO", ""), ("AC3", "c", "x", "should", "TODO", "")]))
+        self.repo.write("dirty.txt", "x")
+        self.repo.apex("run", "--", "true")
+        self.repo.write("dirty2.txt", "y")
+        proc = self.repo.apex("status")
+        out = proc.stdout
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("  test: echo t", out)
+        self.assertIn("unverified commands: build, lint", out)
+        self.assertIn("protected: a/**, b/**", out)
+        self.assertIn("lessons: Recurring failures (2); Decisions (0)", out)
+        self.assertIn("contract: Mode Standard, must rows 1/2 PASS", out)
+        self.assertIn("evidence: 1 entry, 0 fresh", out)
+        self.assertIn("dirty: 5 file(s)", out)  # three .apex state files plus two scratch files
+        self.assertLessEqual(len(out.splitlines()), 40)
+
+    def test_fresh_count_follows_the_tree(self):
+        self.repo.apex("run", "--", "true")
+        self.assertIn("evidence: 1 entry, 1 fresh", self.repo.apex("status").stdout)
+        self.repo.write("x.txt", "x")
+        self.assertIn("evidence: 1 entry, 0 fresh", self.repo.apex("status").stdout)
+
+    def test_works_from_a_subdirectory(self):
+        self.repo.write("sub/dir/f.txt", "x")
+        proc = self.repo.apex("status", cwd=self.repo.path / "sub" / "dir")
+        self.assertIn("root: %s" % self.repo.path, proc.stdout)
+
+    def test_malformed_config_exits_2(self):
+        self.repo.write(".apex/config.json", "{broken")
+        proc = self.repo.apex("status")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("not valid JSON", proc.stderr)
+
+
+# ------------------------------------------------------------------ evidence hardening (B1, B2, B3, B7)
+
+class EvidenceHardeningTests(ApexCase):
+    def setUp(self):
+        super().setUp()
+        self.repo.write("src.txt", "v1\n")
+
+    def contract(self, rows, mode="Lightweight", **kw):
+        self.repo.write(".apex/work/contract.md", contract_text(mode=mode, rows=rows, **kw))
+
+    def evidence(self, *args):
+        return self.repo.apex("evidence", *args)
+
+    def row(self, ident="AC1", req="must", status="PASS", evidence="E1", oracle="`echo ok`"):
+        return (ident, "it works", oracle, req, status, evidence)
+
+    def test_missing_criteria_table_is_a_problem(self):
+        self.repo.write(".apex/work/contract.md", "# Done Contract\n\nTask: x\nMode: Lightweight\n\nno table here\n")
+        proc = self.evidence()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("no criteria table found", proc.stdout)
+
+    def test_criteria_table_without_rows_is_a_problem(self):
+        self.contract([])
+        proc = self.evidence()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("the criteria table has no rows", proc.stdout)
+
+    def test_unknown_or_empty_req_is_a_problem(self):
+        self.repo.apex("run", "--", "echo", "ok")
+        self.contract([self.row(req="maybe"), self.row("AC2", req="")])
+        proc = self.evidence()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("Req 'maybe' must be must, should or could", proc.stdout)
+        self.assertIn("Req '' must be must, should or could", proc.stdout)
+        self.assertTrue(proc.stdout.rstrip().endswith("evidence: 2 problem(s)"))
+
+    def test_req_with_markdown_emphasis_is_normalised_and_still_enforced(self):
+        self.contract([self.row(req="**must**", status="TODO", evidence=""),
+                       self.row("AC2", req="_should_", status="TODO", evidence=""),
+                       self.row("AC3", req="*could*", status="TODO", evidence="")])
+        proc = self.evidence()
+        self.assertIn("must row is TODO, not PASS", proc.stdout)
+        self.assertNotIn("Req", proc.stdout)
+        self.assertTrue(proc.stdout.rstrip().endswith("evidence: 1 problem(s)"))
+
+    def test_empty_manual_or_review_prefix_is_not_evidence(self):
+        for cell in ("manual:", "review:  ", "manual: , review:"):
+            with self.subTest(cell):
+                self.contract([self.row(evidence=cell)])
+                proc = self.evidence()
+                self.assertEqual(proc.returncode, 1)
+                self.assertIn("PASS without evidence", proc.stdout)
+
+    def test_evidence_json_reports_failure(self):
+        self.contract([self.row(status="TODO", evidence="")])
+        proc = self.evidence("--json")
+        data = json.loads(proc.stdout)
+        self.assertEqual((proc.returncode, data["ok"]), (1, False))
+        self.assertGreaterEqual(data["count"], 1)
+
+    def test_invalid_mode_still_requires_a_full_diff_entry(self):
+        self.repo.apex("run", "--", "echo", "ok")
+        self.contract([self.row()], mode="Sloppy")
+        out = self.evidence().stdout
+        self.assertIn("Mode must be Lightweight, Standard or Rigorous", out)
+        self.assertIn("no fresh passing full `apex diff` entry", out)
+
+    def diff_entry(self, *args):
+        self.repo.apex("diff", *args)
+        return self.repo.evidence()[-1]
+
+    def test_diff_entry_records_argv_base_scope_only_contract_and_full(self):
+        self.repo.write(".apex/work/contract.md", contract_text(scope="src/**,src.txt"))
+        head = self.repo.git("rev-parse", "HEAD").strip()
+        entry = self.diff_entry()
+        self.assertEqual((entry["cmd"], entry["argv"], entry["base_sha"], entry["scope"], entry["only"], entry["full"]),
+                         ("apex diff", ["diff"], head, ["src/**", "src.txt"], [], True))
+        self.assertTrue(entry["contract"].endswith(".apex/work/contract.md"))
+        self.assertEqual(entry["base"], "HEAD")
+        entry = self.diff_entry("--only", "secret,debug-left")
+        self.assertEqual((entry["cmd"], entry["only"], entry["full"]), ("apex diff --only secret,debug-left", ["debug-left", "secret"], False))
+        entry = self.diff_entry("--scope", "src/**")
+        self.assertEqual((entry["scope"], entry["full"]), (["src/**"], False))
+        entry = self.diff_entry("--contract", str(self.repo.path / ".apex/work/contract.md"))
+        self.assertFalse(entry["full"])
+        entry = self.diff_entry("--base", "HEAD")
+        self.assertTrue(entry["full"])
+        self.assertRegex(entry["base"], r"^merge-base\(HEAD\)=[0-9a-f]{7}$")
+
+    def test_a_different_base_is_not_full(self):
+        self.repo.write("two.txt", "2\n")
+        self.repo.commit("two")
+        self.assertFalse(self.diff_entry("--base", "HEAD~1")["full"])
+        self.assertTrue(self.diff_entry()["full"])
+
+    def test_standard_mode_ignores_partial_diffs_and_a_changed_scope(self):
+        self.repo.apex("run", "--", "echo", "ok")
+        self.contract([self.row()], mode="Standard")
+        for args in (["--only", "secret"], ["--scope", "**"], ["--contract", str(self.repo.path / ".apex/work/contract.md")]):
+            self.repo.apex("diff", *args)
+        proc = self.evidence()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("no fresh passing full `apex diff` entry", proc.stdout)
+        self.repo.apex("diff")
+        self.assertEqual(self.evidence().returncode, 0)
+        self.contract([self.row()], mode="Standard", scope="src.txt")
+        self.assertEqual(self.evidence().returncode, 1)
+
+    def test_every_entry_kind_writes_a_log(self):
+        self.repo.write_config({"version": 1, "commands": {"t": {"run": "echo verified", "verified": False}}})
+        self.repo.apex("run", "--", "echo", "ok")
+        self.repo.apex("flaky", "-n", "2", "--", "true")
+        self.repo.apex("diff")
+        self.repo.apex("verify", "t")
+        entries = self.repo.evidence()
+        self.assertEqual([e["kind"] for e in entries], ["run", "flaky", "diff", "run"])
+        for e in entries:
+            self.assertTrue((self.repo.path / e["log"]).is_file(), e)
+            self.assertEqual(e["log"], ".apex/work/logs/%s.log" % e["id"])
+
+    def test_cited_entry_with_a_missing_log_is_a_problem(self):
+        self.repo.apex("run", "--", "echo", "ok")
+        self.contract([self.row()])
+        self.assertEqual(self.evidence().returncode, 0)
+        (self.repo.path / ".apex/work/logs/E1.log").unlink()
+        proc = self.evidence()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("E1 log file is missing", proc.stdout)
+
+    def test_cited_entry_with_a_foreign_log_path_is_a_problem(self):
+        self.repo.apex("run", "--", "echo", "ok")
+        path = self.repo.path / ".apex/work/evidence.jsonl"
+        path.write_text(path.read_text().replace(".apex/work/logs/E1.log", "../../elsewhere.log"))
+        self.contract([self.row()])
+        proc = self.evidence()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("E1 has an unexpected log path", proc.stdout)
+
+
+# ------------------------------------------------------------------ base resolution through merge-base (B4)
+
+class MergeBaseTests(ApexCase):
+    def test_named_base_ref_uses_the_merge_base_with_head(self):
+        self.repo.git("checkout", "-q", "-b", "other")
+        self.repo.write("other.txt", "o\n")
+        self.repo.commit("other")
+        other_tip = self.repo.git("rev-parse", "HEAD").strip()
+        self.repo.git("checkout", "-q", "main")
+        self.repo.write("mine.txt", "m\n")
+        self.repo.commit("mine")
+        data = json.loads(self.repo.apex("diff", "--no-record", "--json", "--base", "other").stdout)
+        self.assertEqual(data["files"], ["mine.txt"])
+        self.assertRegex(data["base"], r"^merge-base\(other\)=[0-9a-f]{7}$")
+        self.assertEqual(data["base_sha"], self.repo.git("rev-parse", "HEAD~1").strip())
+        raw = json.loads(self.repo.apex("diff", "--no-record", "--json", "--base", other_tip).stdout)
+        self.assertEqual(raw["files"], ["mine.txt", "other.txt"])
+        self.assertEqual((raw["base"], raw["base_sha"]), (other_tip, other_tip))
+
+    def test_base_starting_with_a_dash_is_rejected_with_a_clear_message(self):
+        proc = self.repo.apex("diff", "--no-record", "--base=-x")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("must not start with '-'", proc.stderr)
+
+    def test_contract_base_dash_means_unset(self):
+        self.repo.write(".apex/work/contract.md", contract_text(base="-"))
+        proc = self.repo.apex("diff", "--no-record", "--json")
+        self.assertEqual(proc.returncode, 0)
+        self.assertEqual(json.loads(proc.stdout)["base"], "HEAD")
+        self.assertEqual(proc.stderr, "")
+
+
+# ------------------------------------------------------------------ discovery quoting (B5) and misc discovery
+
+class DiscoverQuotingTests(ApexCase):
+    def test_directory_names_are_shell_quoted_in_the_discovered_command(self):
+        self.repo.write("test$(touch PWNED)/test_a.py", "import unittest\n\nclass T(unittest.TestCase):\n    def test_x(self):\n        self.assertTrue(True)\n")
+        proc = self.repo.apex("discover")
+        run = json.loads(proc.stdout)["commands"]["test"]["run"]
+        self.assertEqual(run, "python3 -m unittest discover -s 'test$(touch PWNED)'")
+        self.repo.apex("discover", "--write")
+        verify = self.repo.apex("verify", "test")
+        self.assertEqual(verify.returncode, 0, verify.stdout)
+        self.assertFalse((self.repo.path / "PWNED").exists())
+
+    def test_directory_names_with_spaces_work(self):
+        self.repo.write("test data/test_a.py", "import unittest\n\nclass T(unittest.TestCase):\n    def test_x(self):\n        self.assertTrue(True)\n")
+        run = json.loads(self.repo.apex("discover").stdout)["commands"]["test"]["run"]
+        self.assertEqual(run, "python3 -m unittest discover -s 'test data'")
+        self.repo.apex("discover", "--write")
+        self.assertEqual(self.repo.apex("verify", "test").returncode, 0)
+
+    def test_make_target_names_are_quoted_and_format_check_is_distinct(self):
+        self.repo.write("Makefile", "format-check:\n\techo\nfmt:\n\techo\n")
+        cmds = json.loads(self.repo.apex("discover").stdout)["commands"]
+        self.assertEqual(cmds["format_check"]["run"], "make format-check")
+        self.assertEqual(cmds["format"]["run"], "make fmt")
+
+    def test_protected_proposal_skips_env_templates(self):
+        self.repo.apex("discover", "--write")
+        self.repo.commit("config")
+        for rel in (".env", ".env.local", "deep/.env.production", ".env.example", ".env.sample", "a/.env.template"):
+            self.repo.write(rel, "A=1\n")
+        found = self.diff_findings("--only", "protected")
+        self.assertEqual({f["path"] for f in found}, {".env", ".env.local", "deep/.env.production"})
+
+    def test_symlink_and_fifo_inputs_are_not_read(self):
+        outside = Path(self._tmp.name).parent / "apex-outside-package.json"
+        outside.write_text(json.dumps({"scripts": {"test": "x"}}))
+        self.addCleanup(outside.unlink)
+        os.symlink(str(outside), str(self.repo.path / "package.json"))
+        self.assertEqual(json.loads(self.repo.apex("discover").stdout)["commands"], {})
+        (self.repo.path / "package.json").unlink()
+        os.mkfifo(str(self.repo.path / "package.json"))
+        proc = self.repo.apex("discover", timeout=20)
+        self.assertEqual(json.loads(proc.stdout)["commands"], {})
+
+
+# ------------------------------------------------------------------ redaction at the emit boundary (B6, should-fix 4)
+
+class RedactionTests(ApexCase):
+    def test_truncation_never_leaks_a_secret_prefix(self):
+        line = "assert get_token_value_for_user(account) == '%s'" % GH_TOKEN
+        self.assertGreater(line.index(GH_TOKEN), 40)
+        self.repo.write("tests/test_a.py", line + "\nassert 1 == 1\nx = 1\n")
+        self.repo.commit("tests")
+        self.repo.write("tests/test_a.py", "x = 1\n")
+        for args in (["diff", "--no-record"], ["diff", "--no-record", "--json"]):
+            out = self.repo.apex(*args).stdout
+            self.assertNotIn(GH_TOKEN[:12], out)
+            self.assertIn("<REDACTED>", out)
+
+    def test_not_found_command_with_a_secret_is_redacted_everywhere(self):
+        for args in (["--", AWS_KEY, "arg"], ["--", AWS_KEY]):
+            proc = self.repo.apex("run", *args)
+            self.assertIn(proc.returncode, (126, 127))
+            blobs = [proc.stdout, proc.stderr, (self.repo.path / ".apex/work/evidence.jsonl").read_text()]
+            blobs += [(self.repo.path / e["log"]).read_text() for e in self.repo.evidence()]
+            for blob in blobs:
+                self.assertNotIn(AWS_KEY, blob)
+
+    def test_errors_and_usage_messages_are_redacted(self):
+        self.repo.write_config({"version": 1, "commands": {}})
+        for args in (["diff", "--base", AWS_KEY], ["diff", "--bogus", AWS_KEY], ["verify", AWS_KEY],
+                     ["diff", "--only", AWS_KEY]):
+            proc = self.repo.apex(*args)
+            self.assertEqual(proc.returncode, 2, args)
+            self.assertNotIn(AWS_KEY, proc.stderr + proc.stdout)
+            self.assertIn("<REDACTED>", proc.stderr)
+
+    def test_allow_and_exception_reasons_are_redacted(self):
+        self.repo.write(".apex/work/contract.md", contract_text(
+            exceptions="- sleep-added tests/b/**: leaked %s here (approved by Dana)" % AWS_KEY))
+        self.repo.write("tests/a/test_a.py", "time.sleep(1)  # apex-allow: sleep-added key %s\n" % AWS_KEY)
+        self.repo.write("tests/b/test_b.py", "time.sleep(1)\n")
+        out = self.repo.apex("diff", "--no-record").stdout + self.diff().stdout
+        self.assertNotIn(AWS_KEY, out)
+        self.assertIn("apex-allow", out)
+        self.assertIn("approved by Dana", out)
+
+    def test_secret_looking_environment_values_are_redacted(self):
+        value = "zq91plainvalueXY"
+        env = {"MY_SERVICE_TOKEN": value, "DB_PASSWD": value + "2", "PLAIN_NAME": "visiblevalue99", "SHORT_KEY": "abc123"}
+        script = "echo $MY_SERVICE_TOKEN $DB_PASSWD $PLAIN_NAME $SHORT_KEY"
+        proc = self.repo.apex("run", "--", script, env=env)
+        self.assertNotIn(value, proc.stdout)
+        self.assertIn("<REDACTED> <REDACTED> visiblevalue99 abc123", proc.stdout)
+        self.assertNotIn(value, self.repo.read(".apex/work/logs/E1.log"))
+        self.assertNotIn(value, self.repo.read(".apex/work/evidence.jsonl"))
+
+    def test_url_credentials_are_redacted(self):
+        proc = self.repo.apex("run", "--", "echo https://deploy:pa55w0rdvalue@example.test/x postgres://u:s3cr3tpass@db:5432/app")
+        self.assertNotIn("pa55w0rdvalue", proc.stdout)
+        self.assertNotIn("s3cr3tpass", proc.stdout)
+        self.assertIn("https://deploy:<REDACTED>@example.test/x", proc.stdout)
+
+    def test_every_printed_line_is_capped_but_logs_keep_everything(self):
+        proc = self.repo.apex("run", "--", sys.executable, "-c", "print('x' * 1000)")
+        self.assertEqual(max(len(l) for l in proc.stdout.splitlines()), 300)
+        self.assertTrue(proc.stdout.splitlines()[1].endswith("..."))
+        self.assertEqual(len(self.repo.read(".apex/work/logs/E1.log").strip()), 1000)
+
+    def test_redaction_also_covers_the_review_brief_contract_fields(self):
+        self.repo.write(".apex/work/contract.md", contract_text(
+            rows=[("AC1", "uses %s" % AWS_KEY, "`echo password = \"%s\"`" % PASSWORD_VALUE, "must", "TODO", "")]
+        ).replace("Task: demo", "Task: deploy with %s" % GH_TOKEN))
+        self.repo.apex("review-brief")
+        brief = self.repo.read(".apex/work/review-brief.md")
+        for secret in (AWS_KEY, GH_TOKEN, PASSWORD_VALUE):
+            self.assertNotIn(secret, brief)
+        self.assertIn("<REDACTED>", brief)
+
+
+class SecretRuleRefinementTests(ApexCase):
+    def test_identifier_must_end_in_the_keyword(self):
+        table = [
+            ('token_value = "abc12345xyz"', True), ("tokenValue = 'abc12345xyz'", True),
+            ('secretKey = "abc12345xyz"', True), ('SECRET_KEY = "django-insecure-abc123"', True),
+            ('token_url = "https://auth.test/oauth/token1"', False), ('secret_name = "prod-db-secret1"', False),
+            ('passwordInput = "password1234"', False), ('tokenizer = "bert-base-v1"', False),
+            ('password_hint = "mothers-maiden1"', False),
+        ]
+        self.table_check("src/config.py", table, "secret")
+
+    def test_sauce_key_and_getenv_defaults(self):
+        table = [
+            ('SAUCE_KEY = "3f2b8c1e-9d4a-4b6f-8a21-0c5d7e9f1a2b"', True),
+            ('key = os.environ.get("SERVICE_API_KEY", "abc12345defg")', True),
+            ("token = os.getenv('GH_TOKEN', 'a1b2c3d4e5f6')", True),
+            ('secret = getenv("APP_SECRET", "hunter2Zebra99")', True),
+            ('key = os.environ.get("SERVICE_API_KEY", "changeme1234")', False),
+            ('key = os.environ.get("SERVICE_API_KEY")', False),
+            ('home = os.environ.get("HOME", "/home/someone1")', False),
+            ('key = os.environ.get("SERVICE_API_KEY", "short1")', False),
+        ]
+        self.table_check("src/config.py", table, "secret")
+
+    def test_documented_example_keys_and_placeholders_pass_token_patterns(self):
+        table = [
+            ('aws = "AKIAIOSFODNN7EXAMPLE"', False), ('x = "AKIAEXAMPLEEXAMPLE12"', False),
+            ('gh = "ghp_%s"' % ("example" * 6), False), ('gh = "ghp_%s"' % ("changeme" * 5), False),
+            ('aws = "%s"' % AWS_KEY, True),
+        ]
+        self.table_check("src/config.py", table, "secret")
+
+    def test_very_long_lines_stay_fast(self):
+        lines = ["eyJ" * 33000, "github_pat_" * 9000, "xoxb-" * 20000, "token = " * 12000, "password" + " " * 100000,
+                 '"' * 100000, "-----BEGIN " * 9000, 'getenv("A_KEY", ' * 6000]
+        self.repo.write("src/big.txt", "\n".join(lines) + "\n")
+        started = time.monotonic()
+        proc = self.repo.apex("diff", "--no-record")
+        elapsed = time.monotonic() - started
+        self.assertIn(proc.returncode, (0, 1), proc.stderr)
+        self.assertLess(elapsed, 5.0)
+
+
+# ------------------------------------------------------------------ rule refinements (should-fix 2 and 3)
+
+class RuleRefinementTests(ApexCase):
+    def test_sleep_in_go_and_csharp_and_asyncio_zero_is_allowed(self):
+        table = [("time.Sleep(100 * time.Millisecond)", True), ("Thread.Sleep(1000);", True), ("await asyncio.sleep(0)", False),
+                 ("await asyncio.sleep(0.5)", True), ("time.sleep(delay)", True)]
+        self.table_check("tests/test_sleep.py", table, "sleep-added")
+
+    def test_retry_expressions_with_a_non_zero_literal(self):
+        table = [
+            ("retries: process.env.CI ? 2 : 0,", True), ("retries: { runMode: 2, openMode: 0 },", True),
+            ("export default { retries: 1, workers: 4 };", True), ("retries: 0,", False),
+            ("export default { retries: 0, workers: 4 };", False), ("retries: { runMode: 0, openMode: 0 },", False),
+            ("retries: process.env.CI ? 0 : 0,", False), ("retries: MAX_RETRIES_2,", False),
+        ]
+        self.table_check("tests/app.spec.ts", table, "retry-added")
+
+    def test_retries_keyword_argument_only_counts_in_test_config_or_decorators(self):
+        table = [("client = Client(retries=3)", False), ("session = make_session(timeout=1, retries=2)", False),
+                 ("@retry(retries=3)", True), ("retries = 3", True), ("retries=3", True)]
+        self.table_check("tests/test_client.py", table, "retry-added")
+        self.assertEqual(self.flagged_lines("conftest.py", ["plugin = Plugin(retries=3)"], "retry-added"), {1})
+
+    def test_skip_variants_and_non_skips(self):
+        table = [
+            ("it.skip.each([1, 2])('x', () => {});", True), ("test.describe.fixme('x', () => {});", True),
+            ("describe.skip('x', () => {});", True), ("self.skipTest('no network')", True),
+            ("raise unittest.SkipTest('x')", True), ("@unittest.expectedFailure", True), ('#[ignore = "slow"]', True),
+            ("@DisabledOnOs(OS.WINDOWS)", True), ("@DisabledIfEnvironmentVariable(named='A')", True),
+            ("@Test(enabled = false)", True), ("enabled = false", False), ("rows = stream.skip(10)", False),
+            ("rows = stream.skip( 5 )", False), ("pytest.skip('later')", True),
+        ]
+        self.table_check("tests/Skips.java", table, "skip-added")
+
+    def test_assertion_counting_ignores_comments_allow_lines_and_tautologies(self):
+        self.repo.write("tests/test_a.py", "def test_a():\n    assert a == 1\n    assert b == 2\n    x = 1\n")
+        self.repo.commit("tests")
+        for filler in ("# assert a == 1", "x = 1  # apex-allow: assert-removed keep", "assert True", "assert 1",
+                       "expect(true).toBe(true)", "assertTrue(True)", "// assert x == 1"):
+            with self.subTest(filler):
+                self.repo.write("tests/test_a.py", "def test_a():\n    %s\n    x = 1\n" % filler)
+                found = self.diff_findings("--only", "assert-removed")
+                self.assertEqual(len(found), 1, found)
+
+    def test_removed_comment_lines_do_not_count_as_assertions(self):
+        self.repo.write("tests/test_a.py", "def test_a():\n    assert a == 1\n    # assert b == 2\n    # assert c == 3\n")
+        self.repo.commit("tests")
+        self.repo.write("tests/test_a.py", "def test_a():\n    assert a == 1\n")
+        self.assertEqual(self.diff_findings("--only", "assert-removed"), [])
+
+    def test_renamed_test_file_is_not_a_deleted_test(self):
+        body = "def test_a():\n    assert a == 1\n    assert b == 2\n    assert c == 3\n"
+        self.repo.write("tests/test_a.py", body)
+        self.repo.commit("tests")
+        self.repo.remove("tests/test_a.py")
+        self.repo.write("tests/test_renamed.py", body)
+        self.assertEqual(self.diff_findings(), [])
+        self.assertEqual(json.loads(self.diff().stdout)["files"], ["tests/test_renamed.py"])
+
+    def test_renamed_and_edited_test_still_gets_assertion_checks(self):
+        self.repo.write("tests/test_a.py", "def test_a():\n    assert a == 1\n    assert b == 2\n    assert c == 3\n    y = 1\n")
+        self.repo.commit("tests")
+        self.repo.remove("tests/test_a.py")
+        self.repo.write("tests/test_renamed.py", "def test_a():\n    assert a == 1\n    y = 1\n")
+        found = self.diff_findings()
+        self.assertEqual([(f["rule"], f["path"]) for f in found], [("assert-removed", "tests/test_renamed.py")])
+
+    def test_moving_a_test_out_of_the_test_paths_is_a_deleted_test(self):
+        body = "def test_a():\n    assert a == 1\n    assert b == 2\n    assert c == 3\n"
+        self.repo.write("tests/test_a.py", body)
+        self.repo.commit("tests")
+        self.repo.remove("tests/test_a.py")
+        self.repo.write("src/a_check.py", body)
+        found = self.diff_findings("--only", "deleted-test")
+        self.assertEqual([(f["severity"], f["path"]) for f in found], [("BLOCK", "tests/test_a.py")])
+
+    def test_rename_into_protected_path_is_blocked(self):
+        self.repo.write_config({"version": 1, "protected": ["locked/**"]})
+        self.repo.write("a.txt", "same content\nsecond line\n")
+        self.repo.commit("a")
+        self.repo.remove("a.txt")
+        self.repo.write("locked/a.txt", "same content\nsecond line\n")
+        found = self.diff_findings("--only", "protected")
+        self.assertEqual([f["path"] for f in found], ["locked/a.txt"])
+
+    def test_test_file_with_nul_bytes_warns_but_is_still_scanned(self):
+        self.repo.write_bytes("tests/test_bin.py", b"time.sleep(1)\n\0\0\n" + MUTATION.encode() + b"\n")
+        found = self.diff_findings()
+        self.assertEqual({(f["severity"], f["rule"]) for f in found}, {("WARN", "unscanned"), ("BLOCK", "sleep-added")})
+
+    def test_non_test_binary_is_skipped_silently_and_oversize_files_warn(self):
+        self.repo.write_bytes("data.bin", b"\0\0" + AWS_KEY.encode() + b"\n" + MUTATION.encode() + b"\n")
+        self.repo.write_bytes("big.txt", b"a" * (5 * 1024 * 1024 + 10))
+        found = self.diff_findings()
+        self.assertEqual([(f["severity"], f["rule"], f["path"]) for f in found], [("WARN", "unscanned", "big.txt")])
+        self.assertIn("over 5 MB", found[0]["message"])
+
+    def test_symlinks_are_not_followed(self):
+        outside = Path(self._tmp.name).parent / "apex-outside-target.py"
+        outside.write_text("time.sleep(1)\ndebugger;\n")
+        self.addCleanup(outside.unlink)
+        os.symlink(str(outside), str(self.repo.path / "tests_link.py"))
+        os.makedirs(str(self.repo.path / "tests"))
+        os.symlink(str(outside), str(self.repo.path / "tests" / "test_link.py"))
+        self.assertEqual(self.diff_findings(), [])
+
+    def test_glob_matching_handles_paths_with_newlines_and_special_characters(self):
+        self.repo.write("src/a\nb.py", "debugger;\n")
+        self.repo.write("a[1].py", "debugger;\n")
+        self.repo.write(":(top)x.py", "debugger;\n")
+        found = self.diff_findings("--only", "debug-left", "--scope", "**")
+        self.assertEqual({f["path"] for f in found}, {"src/a\nb.py", "a[1].py", ":(top)x.py"})
+        scope = self.diff_findings("--only", "scope", "--scope", "src/**")
+        self.assertEqual({f["path"] for f in scope}, {"a[1].py", ":(top)x.py"})
+
+    def test_mutation_marker_in_a_nul_containing_file_is_ignored(self):
+        self.repo.write_bytes("tests/test_m.py", b"\0\n" + MUTATION.encode() + b"\n")
+        self.assertEqual([f for f in self.diff_findings("--only", "mutation-left")], [])
+
+    def test_changed_set_never_contains_committed_work_files(self):
+        self.repo.write(".apex/work/old.txt", "x\n")
+        self.repo.git("add", "-f", ".apex/work/old.txt")
+        self.repo.git("commit", "-q", "-m", "oops")
+        self.repo.write("a.txt", "x\n")
+        self.assertEqual(json.loads(self.diff().stdout)["files"], ["a.txt"])
+
+
+# ------------------------------------------------------------------ execution, signals, state (should-fix 1, 5, 6)
+
+class ProcessAndStateTests(ApexCase):
+    def spawn(self, *args):
+        return subprocess.Popen([sys.executable, str(APEX)] + list(args), cwd=str(self.repo.path), env=self.repo.env,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+
+    def wait_for_file(self, rel, timeout=20):
+        deadline = time.monotonic() + timeout
+        path = self.repo.path / rel
+        while not path.exists() or not path.read_text().strip():
+            self.assertLess(time.monotonic(), deadline, "%s never appeared" % rel)
+            time.sleep(0.05)
+        return path.read_text().strip()
+
+    def assert_dead(self, pid):
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return
+            time.sleep(0.1)
+        self.fail("process %d survived" % pid)
+
+    def test_sigterm_and_sigint_kill_the_child_group(self):
+        for sig, expected in ((signal.SIGTERM, -signal.SIGTERM), (signal.SIGINT, 130)):
+            with self.subTest(sig=sig):
+                (self.repo.path / "child.pid").unlink() if (self.repo.path / "child.pid").exists() else None
+                proc = self.spawn("run", "--", "sleep 30 & echo $! > child.pid; wait")
+                pid = int(self.wait_for_file("child.pid"))
+                proc.send_signal(sig)
+                proc.communicate(timeout=20)
+                self.assertEqual(proc.returncode, expected)
+                self.assert_dead(pid)
+
+    def test_signal_during_flaky_and_verify_also_kills_the_group(self):
+        self.repo.write_config({"version": 1, "commands": {"slow": {"run": "sleep 30 & echo $! > child.pid; wait"}}})
+        for args in (["flaky", "-n", "2", "--", "sleep 30 & echo $! > child.pid; wait"], ["verify", "slow"]):
+            with self.subTest(args=args):
+                (self.repo.path / "child.pid").unlink() if (self.repo.path / "child.pid").exists() else None
+                proc = self.spawn(*args)
+                pid = int(self.wait_for_file("child.pid"))
+                proc.send_signal(signal.SIGTERM)
+                proc.communicate(timeout=20)
+                self.assert_dead(pid)
+
+    def test_background_children_do_not_keep_apex_waiting_and_are_killed(self):
+        started = time.monotonic()
+        proc = self.repo.apex("run", "--", "sleep 60 & echo $! > bg.pid; echo done", timeout=30)
+        self.assertLess(time.monotonic() - started, 15)
+        self.assertEqual(proc.returncode, 0)
+        self.assertIn("done", proc.stdout)
+        self.assert_dead(int(self.repo.read("bg.pid").strip()))
+
+    def test_detached_output_children_are_killed_after_the_leader_exits(self):
+        proc = self.repo.apex("run", "--", "(sleep 60 > /dev/null 2>&1 & echo $! > bg.pid); echo ok", timeout=30)
+        self.assertEqual(proc.returncode, 0)
+        self.assert_dead(int(self.repo.read("bg.pid").strip()))
+
+    def test_empty_command_is_a_usage_error(self):
+        for argv in (["run", "--", ""], ["run", "--", "   "], ["flaky", "--", ""]):
+            proc = self.repo.apex(*argv)
+            self.assertEqual(proc.returncode, 2, argv)
+            self.assertIn("no command given", proc.stderr)
+
+    def test_a_state_error_stops_before_the_command_runs(self):
+        os.makedirs(str(self.repo.path / ".apex/work"))
+        (self.repo.path / ".apex/work/logs").write_text("not a directory")
+        proc = self.repo.apex("run", "--", "touch ran.txt")
+        self.assertEqual(proc.returncode, 2)
+        self.assertFalse((self.repo.path / "ran.txt").exists())
+
+    def test_state_directories_that_are_symlinks_are_refused(self):
+        outside = Path(self._tmp.name).parent / "apex-outside-state"
+        outside.mkdir(exist_ok=True)
+        self.addCleanup(shutil.rmtree, str(outside), True)
+        os.symlink(str(outside), str(self.repo.path / ".apex"))
+        for args in (["status"], ["run", "--", "true"], ["discover", "--write"]):
+            proc = self.repo.apex(*args)
+            self.assertEqual(proc.returncode, 2, args)
+            self.assertIn("is a symlink", proc.stderr)
+        self.assertEqual(os.listdir(str(outside)), [])
+        os.unlink(str(self.repo.path / ".apex"))
+        os.makedirs(str(self.repo.path / ".apex"))
+        os.symlink(str(outside), str(self.repo.path / ".apex/work"))
+        proc = self.repo.apex("run", "--", "true")
+        self.assertEqual(proc.returncode, 2)
+        self.assertEqual(os.listdir(str(outside)), [])
+
+    def test_next_id_is_the_highest_existing_id_plus_one(self):
+        entry = {"kind": "run", "label": "", "cmd": "x", "exit": 0, "expect": "pass", "ok": True, "started": "t",
+                 "duration_s": 0, "tree": "t", "summary": ""}
+        lines = [json.dumps(dict(entry, id="E1")), json.dumps(dict(entry, id="E5"))]
+        self.repo.write(".apex/work/evidence.jsonl", "\n".join(lines) + "\n")
+        proc = self.repo.apex("run", "--", "true")
+        self.assertTrue(proc.stdout.startswith("E6 OK"), proc.stdout)
+
+    def test_existing_log_files_are_never_reused_for_an_id(self):
+        self.repo.write(".apex/work/logs/E1.log", "left over\n")
+        proc = self.repo.apex("run", "--", "echo", "new")
+        self.assertTrue(proc.stdout.startswith("E2 OK"), proc.stdout)
+        self.assertEqual(self.repo.read(".apex/work/logs/E1.log"), "left over\n")
+
+    def test_concurrent_runs_get_distinct_ids(self):
+        self.repo.apex("run", "--", "true")
+        procs = [self.spawn("run", "--", "true") for _ in range(6)]
+        for p in procs:
+            p.communicate(timeout=60)
+        ids = [e["id"] for e in self.repo.evidence()]
+        self.assertEqual(len(ids), 7)
+        self.assertEqual(len(set(ids)), 7)
+        for eid in ids:
+            self.assertTrue((self.repo.path / ".apex/work/logs" / (eid + ".log")).is_file())
+
+    def test_malformed_evidence_lines_are_skipped_with_a_warning(self):
+        self.repo.apex("run", "--", "true")
+        path = self.repo.path / ".apex/work/evidence.jsonl"
+        path.write_text("{broken\n" + path.read_text() + "[1, 2]\n")
+        proc = self.repo.apex("run", "--", "true")
+        self.assertEqual(proc.returncode, 0)
+        self.assertIn("skipping malformed line 1", proc.stderr)
+        self.assertIn("not a JSON object", proc.stderr)
+        self.assertTrue(proc.stdout.startswith("E2 OK"))
+
+    def test_unreadable_files_and_fifos_do_not_break_the_tree_id(self):
+        self.repo.write("secret.txt", "x\n")
+        os.chmod(str(self.repo.path / "secret.txt"), 0)
+        self.addCleanup(os.chmod, str(self.repo.path / "secret.txt"), 0o644)
+        os.mkfifo(str(self.repo.path / "pipe"))
+        proc = self.repo.apex("run", "--", "true", timeout=30)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+
+    def test_invalid_config_lists_keep_valid_entries_and_warn(self):
+        self.repo.write_config({"version": 1, "test_globs": ["tests/**", 5, None], "protected": "not-a-list"})
+        self.repo.write("tests/test_a.py", "time.sleep(1)\n")
+        self.repo.write("README.md", "changed\n")
+        proc = self.diff()
+        findings = json.loads(proc.stdout)["findings"]
+        self.assertEqual([f["rule"] for f in findings], ["sleep-added"])
+        self.assertIn("'test_globs' has 2 non-string entries", proc.stderr)
+        self.assertIn("'protected' must be a list of strings", proc.stderr)
+
+    def test_verify_prints_one_line_per_command_without_output_tails(self):
+        self.repo.write_config({"version": 1, "commands": {
+            "a": {"run": "echo $((20+22)); echo $((30+30))"}, "b": {"run": "echo $((7*7)); exit 3"}, "c": {"run": "echo C"}}})
+        proc = self.repo.apex("verify", "a", "b", "c")
+        lines = proc.stdout.splitlines()
+        self.assertEqual(len(lines), 3)
+        self.assertNotIn("42", proc.stdout)
+        self.assertIn("(log .apex/work/logs/E2.log)", lines[1])
+        self.assertIn("49", self.repo.read(".apex/work/logs/E2.log"))
+        self.assertNotIn("49", proc.stdout)
+
+
+# ------------------------------------------------------------------ status survivors
+
+class StatusRegressionTests(ApexCase):
+    def test_status_output_is_capped_at_forty_lines(self):
+        commands = {"cmd%02d" % i: {"run": "echo %d" % i, "verified": "2026-12-17"} for i in range(60)}
+        self.repo.write_config({"version": 1, "commands": commands})
+        lines = self.repo.apex("status").stdout.splitlines()
+        self.assertEqual(len(lines), 40)
+        self.assertRegex(lines[-1], r"^\.\.\. \d+ more line\(s\) not shown$")
+
+    def test_dirty_count_excludes_unignored_work_files(self):
+        self.repo.write(".apex/.gitignore", "")
+        self.repo.apex("run", "--", "true")
+        self.assertTrue((self.repo.path / ".apex/work/evidence.jsonl").exists())
+        out = self.repo.apex("status").stdout
+        self.assertIn("dirty: 1 file(s)", out)
+
+    def test_status_mentions_that_gitignored_files_are_not_in_the_tree_id(self):
+        self.assertIn("gitignored files are not part of the tree id", self.repo.apex("status").stdout)
+        self.repo.write(".gitignore", "*.log\n")
+        self.repo.commit("ignore")
+        self.repo.apex("run", "--", "true")
+        self.repo.write("noise.log", "x\n")
+        self.assertIn("evidence: 1 entry, 1 fresh", self.repo.apex("status").stdout)
+
+    def test_review_brief_and_json_output_are_valid_after_redaction(self):
+        self.repo.write("src/a.py", "key = '%s'\n" % AWS_KEY)
+        data = json.loads(self.diff().stdout)
+        self.assertEqual(data["findings"][0]["message"], "AWS access key AKIA<REDACTED>")
+
+
+if __name__ == "__main__":
+    unittest.main()
