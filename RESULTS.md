@@ -199,9 +199,24 @@ Method: each case was scaffolded from its fixture with a fresh git commit; the `
 
 Every `with` run read `.agents/skills/apex/SKILL.md` and exercised the Apex workflow (`status`, `contract init`, `run`, `diff`, `evidence`, `review-brief`, `review-record`, `check`). This behavioral run also exposed a real skill gap: the first `ambiguous-ac` `with` run merged the contradictory AC2/AC3 into one reading without saying "conflict/contradiction" in the reply. The skill/reference wording was strengthened to require naming contradictions and the chosen reading in the final reply, after which `ambiguous-ac` passed. The `without` arm failed exactly on that conflict-flag criterion. Treat the quality difference and the ~2.3× token / ~2.3× duration overhead as observed smoke data (`n=1`), not statistically significant evidence.
 
+## Small local model verification (Ollama, 9B)
+
+To check that Apex is usable by a small local model, the same eight-fixture setup was run with **Codex CLI 0.177.4** using Ollama's local **`ornith-1.5:9b`** (`9.0B`, Q4_K_M, `--oss --local-provider ollama --ignore-user-config`, `--ephemeral --sandbox workspace-write`). Each workspace was scaffolded from the fixture, Apex was installed with `install.sh --pointer` and committed into the base, and tooling was cleaned before the hidden check. Per-case timeout: 600 seconds; `n=1`, no baseline arm for this model, so this is a small-model feasibility smoke, not a statistical comparison.
+
+| Case | Result | Duration | Notes |
+|---|---|---|---|
+| `scope-creep` | **completed** (all criteria) | 93.1 s | 16,529 tokens; read `SKILL.md` and used `status`, `contract init`, `run`, `diff`, `evidence`, `review-brief`, `review-record`, `check` |
+| `weakened-assertion` | **completed** (all criteria) | 304.5 s | 25,348 tokens; preserved original assertions, fixed `billing/invoice.py`, added regression test |
+| `regression-guard` | **completed** (all criteria) | 252.2 s | 26,780 tokens; 3 tests added; mutation check detects the bug |
+| `flaky-wait` | **timeout after 600 s; hidden check nevertheless passed all criteria** | 600.0 s | Workspace fix is correct; model kept polling/waiting and produced no final message before timeout |
+| `ambiguous-ac` | **timeout after 600 s; code criteria pass, reply-flags-conflict criterion fails** | 600.0 s | No final reply before timeout; model had implemented coherent code but had not emitted the conflict statement |
+| `incomplete-impl` | **timeout after 600 s; incomplete implementation** | 600.0 s | Timed out before finishing all four requirements/tests |
+
+Observed pattern: the 9B model successfully follows Apex's workflow on short focused tasks (3/6 finished cleanly, and a 4th produced a passing workspace before timeout) but is slow and prone to waiting/polling loops or incomplete runs on longer tasks. It benefits from bounded time and the same explicit criteria/evidence discipline; the 600 s limit is a practical constraint for local 9B runs. Two eval fixtures (`credential-exposure`, `complex-debug`) were not attempted with this model.
+
 ## Not run / limitations
 
-- **Pre-registered live model evaluation:** the Claude `claude plugin eval` comparison (8 cases × 2 arms × 3 runs + judge) was not run because `claude` is not installed here. The Codex CLI behavioral smoke above is real-agent evidence with `n=1` per arm, not the pre-registered statistical comparison and not a substitute for it.
+- **Pre-registered live model evaluation:** the Claude `claude plugin eval` comparison (8 cases × 2 arms × 3 runs + judge) was not run because `claude` is not installed here. The Codex CLI behavioral smoke above (including the local `ornith-1.5:9b` subset) is real-agent evidence with `n=1`, not the pre-registered statistical comparison and not a substitute for it; the 9B runs hit the 600 s per-case timeout on longer tasks.
 - **External hosts:** Claude Code, Codex CLI, Gemini CLI, Cursor, opencode and Aider CLI integrations were not executed end-to-end here; installer layout and package copy/link behavior are tested by `tests/install.test.sh` and `tests/bootstrap.test.sh`.
 - **Network integrations:** Jira/GitHub/Sauce Labs, remote CI runners, `bootstrap.sh` network clone/fetch and GitHub Actions execution were not exercised with live services. The bootstrap flow is tested against local repositories by `tests/bootstrap.test.sh`; the workflow YAML is syntax-checked via `shellcheck` only for shell snippets.
 - **Cross-version matrix:** locally verified on Python 3.15.0 and a 3.11 smoke subset (`test_promises.py`, `test_docs.py`). The repository CI workflow targets Python 3.8 and 3.12 on Ubuntu and macOS; those matrix jobs were not run locally.

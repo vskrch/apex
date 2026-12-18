@@ -392,7 +392,7 @@ claude plugin eval . --scaffold --trust-plugin --no-publish --keep-temp --allow-
 python3 evals/score.py <out>
 ```
 
-> **Status:** Deterministic checker, installer/bootstrap, docs/package contracts, promise matrix and eval fixtures/scorer are verified by the test suite; see [`RESULTS.md`](RESULTS.md). The full pre-registered `claude plugin eval` comparison has **not** been run because the Claude evaluation CLI is unavailable here. A local real-agent smoke with Codex CLI across all eight trap fixtures (8/8 completed with Apex vs 7/8 without, n=1 per arm; indicative only) plus static/quality/security checks is recorded in [`RESULTS.md`](RESULTS.md). Deterministic tests validate the checker; the local smoke is behavioral evidence, not statistical model-uplift proof.
+> **Status:** Deterministic checker, installer/bootstrap, docs/package contracts, promise matrix and eval fixtures/scorer are verified by the test suite; see [`RESULTS.md`](RESULTS.md). The full pre-registered `claude plugin eval` comparison has **not** been run because the Claude evaluation CLI is unavailable here. A local real-agent smoke with Codex CLI across all eight trap fixtures (8/8 completed with Apex vs 7/8 without, n=1 per arm; indicative only), plus a local Ollama 9B (`ornith-1.5:9b`) feasibility smoke and static/quality/security checks, is recorded in [`RESULTS.md`](RESULTS.md). Deterministic tests validate the checker; the local smoke is behavioral evidence, not statistical model-uplift proof.
 
 ---
 
