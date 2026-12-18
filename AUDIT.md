@@ -58,7 +58,7 @@ Apex v2 is rewritten from scratch for repository-scoped engineering work. No v1 
 - **Cost without demonstrated benefit:** 2.6× tokens and 2.35× time on the only paired data available. v2 makes the cheapest path the default (Lightweight mode needs one targeted test run and `apex diff`), and moves the heavy ceremony to Rigorous mode only.
 - **Global blast radius:** the installer writes pointer files and links into many tools' home directories. v2's installer writes only inside the target repository and refuses `$HOME`.
 - **Unbounded autonomy wording:** "work autonomously" with no BLOCKED state pushed agents to guess. v2 builds what is unambiguous and stops only the blocked criterion.
-- **Licence:** v1 has no licence, so teams cannot legally adopt it. v2 is new text; the owner should choose its licence before sharing it (see README).
+- **Licence:** v1 had no licence, so teams could not legally adopt it. v2 is new text under the MIT licence (see [LICENSE](LICENSE)).
 
 ## Result
 

@@ -162,4 +162,4 @@ AUDIT.md                        what was kept, changed and removed relative to A
 
 ## Licence
 
-No licence has been chosen yet. Until the owner adds one, others have no right to reuse this code.
+MIT. See [LICENSE](LICENSE).
