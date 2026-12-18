@@ -94,6 +94,10 @@ class Repo:
     def config(self):
         return json.loads(self.read(".apex/config.json"))
 
+    def verified_state(self):
+        path = self.path / ".apex" / "work" / "verified.json"
+        return json.loads(path.read_text()) if path.exists() else {}
+
     def write_config(self, data):
         self.write(".apex/config.json", json.dumps(data, indent=2) + "\n")
 
@@ -190,13 +194,13 @@ class DiscoverTests(ApexCase):
 
     def test_npm_scripts_with_each_lockfile(self):
         scripts = {"test": "jest", "lint": "eslint .", "build": "tsc", "tsc": "tsc --noEmit",
-                   "format": "prettier --check .", "test:e2e": "playwright test"}
+                   "format:check": "prettier --check .", "test:e2e": "playwright test"}
         self.repo.write("package.json", json.dumps({"scripts": scripts}))
         cmds = self.discover()["commands"]
         self.assertEqual(cmds["test"]["run"], "npm test")
         self.assertEqual(cmds["lint"]["run"], "npm run lint")
         self.assertEqual(cmds["typecheck"]["run"], "npm run tsc")
-        self.assertEqual(cmds["format_check"]["run"], "npm run format")
+        self.assertEqual(cmds["format_check"]["run"], "npm run format:check")
         self.assertEqual(cmds["e2e"]["run"], "npm run test:e2e")
         self.assertEqual(cmds["test"]["source"], "package.json scripts.test")
         self.assertIs(cmds["test"]["verified"], False)
@@ -463,14 +467,16 @@ class RunTests(ApexCase):
         self.assertEqual(len(self.repo.read(".apex/work/logs/E1.log").splitlines()), 100)
 
     def test_timeout_kills_the_whole_process_group_and_records_124(self):
-        script = "sleep 30 & echo $! > child.pid; wait"
+        pid_file = Path(self._tmp.name).parent / ("apex-timeout-%d.pid" % os.getpid())
+        self.addCleanup(lambda: pid_file.unlink() if pid_file.exists() else None)
+        script = 'sleep 30 & echo $! > "$APEX_TIMEOUT_PID"; wait'
         started = time.monotonic()
-        proc = self.repo.apex("run", "--timeout", "1", "--", script)
+        proc = self.repo.apex("run", "--timeout", "1", "--", script, env={"APEX_TIMEOUT_PID": str(pid_file)})
         self.assertLess(time.monotonic() - started, 20)
         self.assertEqual(proc.returncode, 124)
         self.assertRegex(proc.stdout.splitlines()[0], r"^E1 NOT-OK exit=124 ")
         self.assertEqual(self.repo.evidence()[0]["exit"], 124)
-        pid = int(self.repo.read("child.pid").strip())
+        pid = int(pid_file.read_text().strip())
         deadline = time.monotonic() + 10
         alive = True
         while alive and time.monotonic() < deadline:
@@ -596,17 +602,18 @@ class VerifyTests(ApexCase):
     def test_success_sets_verified_date_and_records_fresh_evidence(self):
         proc = self.repo.apex("verify", "test")
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertRegex(self.repo.config()["commands"]["test"]["verified"], r"^\d{4}-\d\d-\d\d$")
+        self.assertRegex(self.repo.verified_state()["test"]["verified"], r"^\d{4}-\d\d-\d\d$")
         entry = self.repo.evidence()[0]
         self.assertEqual((entry["label"], entry["cmd"], entry["ok"]), ("test", "echo testing", True))
         self.assertEqual(entry["tree"], json.loads(self.diff().stdout)["tree"])
+        self.assertEqual(self.repo.config()["commands"]["test"]["verified"], False)
 
     def test_failure_sets_last_exit_and_leaves_it_unverified_and_exits_1(self):
         proc = self.repo.apex("verify", "test", "lint")
         self.assertEqual(proc.returncode, 1)
-        cmds = self.repo.config()["commands"]
-        self.assertEqual((cmds["lint"]["verified"], cmds["lint"]["last_exit"]), (False, 3))
-        self.assertTrue(cmds["test"]["verified"])
+        state = self.repo.verified_state()
+        self.assertEqual((state["lint"]["verified"], state["lint"]["last_exit"]), (False, 3))
+        self.assertTrue(state["test"]["verified"])
         self.assertIn("linting", proc.stdout)
         self.assertEqual(self.repo.config()["keep"], [1])
         trees = {e["tree"] for e in self.repo.evidence()}
@@ -614,15 +621,18 @@ class VerifyTests(ApexCase):
         self.assertEqual(trees, {json.loads(self.diff().stdout)["tree"]})
 
     def test_a_later_success_clears_last_exit_and_a_later_failure_keeps_the_old_date(self):
+        self.repo.write_config({"version": 1, "commands": {
+            "lint": {"run": "sh -c 'exit $(cat .git/rc)'", "source": "x", "verified": False}}})
+        self.repo.write(".git/rc", "1")
         self.repo.apex("verify", "lint")
-        self.repo.write_config({"version": 1, "commands": {"lint": {"run": "true", "source": "x", "verified": False, "last_exit": 3}}})
+        self.repo.write(".git/rc", "0")
         self.repo.apex("verify", "lint")
-        lint = self.repo.config()["commands"]["lint"]
+        lint = self.repo.verified_state()["lint"]
         self.assertNotIn("last_exit", lint)
         date = lint["verified"]
-        self.repo.write_config({"version": 1, "commands": {"lint": {"run": "false", "verified": date}}})
+        self.repo.write(".git/rc", "1")
         self.repo.apex("verify", "lint")
-        lint = self.repo.config()["commands"]["lint"]
+        lint = self.repo.verified_state()["lint"]
         self.assertEqual((lint["verified"], lint["last_exit"]), (date, 1))
 
     def test_test_one_needs_target(self):
@@ -632,6 +642,26 @@ class VerifyTests(ApexCase):
         proc = self.repo.apex("verify", "test_one", "--target", "tests/a b.py")
         self.assertEqual(proc.returncode, 0)
         self.assertEqual(self.repo.evidence()[0]["cmd"], "echo target='tests/a b.py'")
+
+    def test_verified_cache_is_bound_to_the_recipe(self):
+        self.assertEqual(self.repo.apex("verify", "test").returncode, 0)
+        self.assertIn("test: echo testing", self.repo.apex("status").stdout)
+        self.repo.write_config({"version": 1, "commands": {
+            "test": {"run": "echo changed", "source": "x", "verified": False}}})
+        out = self.repo.apex("status").stdout
+        self.assertIn("unverified commands: test", out)
+        self.assertNotIn("test: echo changed", out)
+
+    def test_verified_cache_symlink_is_refused(self):
+        outside = Path(self._tmp.name).parent / ("apex-verified-%d.json" % os.getpid())
+        outside.write_text("keep\n")
+        self.addCleanup(lambda: outside.unlink() if outside.exists() else None)
+        (self.repo.path / ".apex" / "work").mkdir(parents=True, exist_ok=True)
+        os.symlink(str(outside), str(self.repo.path / ".apex" / "work" / "verified.json"))
+        proc = self.repo.apex("verify", "test")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("symlink", proc.stderr)
+        self.assertEqual(outside.read_text(), "keep\n")
 
     def test_unknown_command_and_missing_config_exit_2(self):
         proc = self.repo.apex("verify", "nope")
@@ -647,7 +677,7 @@ class VerifyTests(ApexCase):
 
 FLAKY_SCRIPT = (
     "import pathlib, sys\n"
-    "p = pathlib.Path('count.txt')\n"
+    "p = pathlib.Path('.git/flaky-count.txt')\n"
     "n = int(p.read_text()) if p.exists() else 0\n"
     "p.write_text(str(n + 1))\n"
     "if n % 2 == 1:\n"
@@ -661,9 +691,9 @@ class FlakyTests(ApexCase):
         self.repo.write("flaky.py", FLAKY_SCRIPT)
 
     def run_flaky(self, *extra):
-        for name in ("count.txt",):
-            if (self.repo.path / name).exists():
-                self.repo.remove(name)
+        state = self.repo.path / ".git" / "flaky-count.txt"
+        if state.exists():
+            state.unlink()
         return self.repo.apex("flaky", *extra, "--", sys.executable, "flaky.py")
 
     def test_stats_signatures_evidence_and_exit_code(self):
@@ -718,7 +748,7 @@ class FlakyTests(ApexCase):
         self.assertIn("2x  exit=7", proc.stdout)
 
     def test_at_most_five_signatures_sorted_by_count(self):
-        script = ("import pathlib, sys\np = pathlib.Path('c.txt')\nn = int(p.read_text()) if p.exists() else 0\n"
+        script = ("import pathlib, sys\np = pathlib.Path('.git/c.txt')\nn = int(p.read_text()) if p.exists() else 0\n"
                   "p.write_text(str(n + 1))\nk = [0, 0, 0, 1, 1, 2, 3, 4, 5, 6][n]\n"
                   "print('Error kind%s happened' % 'abcdefg'[k])\nsys.exit(1)\n")
         self.repo.write("many.py", script)
@@ -1143,7 +1173,7 @@ class SleepTests(ApexCase):
             ("TimeUnit.SECONDS.sleep(1);", True), ("await Task.Delay(100);", True), ("await asyncio.sleep(1)", True),
             ("await new Promise(r => setTimeout(r, 100));", True), ("sleep 2", True), ("do sleep 1; done", True),
             ("sleep(delay)", False), ("cy.wait('@alias')", False), ("# sleeping is bad", False), ("asleep(1)", False),
-            ("setTimeout(done, 10)", False), ("await asyncio.sleep(delay)", False), ("echo asleep 3", False),
+            ("setTimeout(done, 10)", True), ("await asyncio.sleep(delay)", False), ("echo asleep 3", False),
         ]
         self.table_check("tests/test_sleep.py", table, "sleep-added")
 
@@ -1481,7 +1511,8 @@ class EvidenceTests(ApexCase):
                 self.assertEqual((entry["exit"], entry["expect"], entry["ok"]), (code, "fail", False))
 
     def test_evidence_log_ids_checked_only_on_pass_rows(self):
-        self.contract([self.row(status="FAIL", req="should", evidence="E7")])
+        self.repo.apex("run", "--", "echo", "ok")
+        self.contract([self.row("AC1", evidence="E1"), self.row("AC2", status="FAIL", req="should", evidence="E7")])
         self.assertEqual(self.evidence().returncode, 0)
 
     def test_skip_rules(self):
@@ -1516,8 +1547,8 @@ class EvidenceTests(ApexCase):
         self.assertIn("no fresh passing", self.evidence().stdout)
 
     def test_manual_and_review_evidence_warn_but_pass(self):
-        self.contract([self.row("AC1", evidence="manual:clicked through the flow"),
-                       self.row("AC2", evidence="review: checked by Dana, manual:ok")])
+        self.contract([self.row("AC1", oracle="manual check", evidence="manual:clicked through the flow"),
+                       self.row("AC2", oracle="checked by Dana", evidence="review: checked by Dana, manual:ok")])
         proc = self.evidence()
         self.assertEqual(proc.returncode, 0, proc.stdout)
         self.assertEqual(proc.stdout.count("not tool-verified"), 2)
@@ -1528,28 +1559,34 @@ class EvidenceTests(ApexCase):
         self.contract([self.row("AC1", evidence="E1, E2"), self.row("AC2", evidence="E1 E2 see ticket")])
         self.assertEqual(self.evidence().returncode, 0)
 
-    def test_oracle_command_mismatch_warns_and_match_does_not(self):
+    def test_oracle_command_mismatch_blocks_a_must_row_and_match_does_not(self):
         self.repo.apex("run", "--", "python3 -c  'print(1)'")
         self.contract([self.row("AC1", oracle="`python3 -c 'print(1)'`"), self.row("AC2", oracle="`make test`"),
                        self.row("AC3", oracle="<describe oracle>")])
         proc = self.evidence()
-        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertEqual(proc.returncode, 1, proc.stdout)
         ac1, ac2, ac3 = proc.stdout.splitlines()[:3]
         self.assertTrue(ac1.endswith("ok"))
-        self.assertIn("WARN: oracle `make test` matches no cited command", ac2)
-        self.assertTrue(ac3.endswith("ok"))
+        self.assertIn("PROBLEM: oracle `make test` matches no cited command", ac2)
+        self.assertIn("PROBLEM: must row has a placeholder oracle", ac3)
+        self.assertTrue(proc.stdout.rstrip().endswith("evidence: 2 problem(s)"))
 
-    def test_placeholder_oracle_commands_are_ignored(self):
+    def test_placeholder_oracle_on_a_passed_must_row_is_a_problem(self):
         self.repo.apex("run", "--", "echo ok")
         self.contract([self.row(oracle="`<command>`")])
-        self.assertNotIn("WARN", self.evidence().stdout)
-
-    def test_eq_diff_oracle_matches_any_diff_entry(self):
-        self.repo.apex("diff")
-        self.contract([self.row(oracle="`apex diff`", evidence="E1"), self.row("AC2", oracle="`skills/x/scripts/apex diff --scope a`", evidence="E1")])
         proc = self.evidence()
-        self.assertEqual(proc.returncode, 0, proc.stdout)
-        self.assertNotIn("WARN", proc.stdout)
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("placeholder oracle", proc.stdout)
+
+    def test_diff_oracle_requires_a_full_diff_entry(self):
+        self.repo.apex("diff")
+        self.contract([self.row(oracle="`apex diff`", evidence="E1"),
+                       self.row("AC2", oracle="`apex diff --scope a`", evidence="E1")])
+        proc = self.evidence()
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        ac1, ac2 = proc.stdout.splitlines()[:2]
+        self.assertTrue(ac1.endswith("ok"))
+        self.assertIn("matches no cited command", ac2)
 
     def test_template_contract_has_open_must_rows(self):
         self.repo.apex("contract", "init", "--mode", "Lightweight")
@@ -1568,7 +1605,8 @@ class EvidenceTests(ApexCase):
         self.repo.apex("run", "--", "echo ok")
         self.repo.write("src.txt", "changed\n")
         self.repo.apex("run", "--", "echo ok")
-        self.contract([self.row("AC1", evidence="E1"), self.row("AC2", evidence="E2"), self.row("AC3", evidence="manual:eyes"),
+        self.contract([self.row("AC1", evidence="E1"), self.row("AC2", evidence="E2"),
+                       self.row("AC3", oracle="manual check", evidence="manual:eyes"),
                        self.row("AC4", criterion="has a \\| pipe", evidence="E2")])
         proc = self.evidence("--table")
         lines = proc.stdout.splitlines()
@@ -1758,7 +1796,8 @@ class EvidenceHardeningTests(ApexCase):
         self.assertEqual(proc.returncode, 1)
         self.assertIn("Req 'maybe' must be must, should or could", proc.stdout)
         self.assertIn("Req '' must be must, should or could", proc.stdout)
-        self.assertTrue(proc.stdout.rstrip().endswith("evidence: 2 problem(s)"))
+        self.assertIn("no must rows", proc.stdout)
+        self.assertTrue(proc.stdout.rstrip().endswith("evidence: 3 problem(s)"))
 
     def test_req_with_markdown_emphasis_is_normalised_and_still_enforced(self):
         self.contract([self.row(req="**must**", status="TODO", evidence=""),
@@ -1808,7 +1847,7 @@ class EvidenceHardeningTests(ApexCase):
         entry = self.diff_entry("--scope", "src/**")
         self.assertEqual((entry["scope"], entry["full"]), (["src/**"], False))
         entry = self.diff_entry("--contract", str(self.repo.path / ".apex/work/contract.md"))
-        self.assertFalse(entry["full"])
+        self.assertTrue(entry["full"])
         entry = self.diff_entry("--base", "HEAD")
         self.assertTrue(entry["full"])
         self.assertRegex(entry["base"], r"^merge-base\(HEAD\)=[0-9a-f]{7}$")
@@ -1822,7 +1861,7 @@ class EvidenceHardeningTests(ApexCase):
     def test_standard_mode_ignores_partial_diffs_and_a_changed_scope(self):
         self.repo.apex("run", "--", "echo", "ok")
         self.contract([self.row()], mode="Standard")
-        for args in (["--only", "secret"], ["--scope", "**"], ["--contract", str(self.repo.path / ".apex/work/contract.md")]):
+        for args in (["--only", "secret"], ["--scope", "**"]):
             self.repo.apex("diff", *args)
         proc = self.evidence()
         self.assertEqual(proc.returncode, 1)
@@ -2147,23 +2186,28 @@ class RuleRefinementTests(ApexCase):
     def test_test_file_with_nul_bytes_warns_but_is_still_scanned(self):
         self.repo.write_bytes("tests/test_bin.py", b"time.sleep(1)\n\0\0\n" + MUTATION.encode() + b"\n")
         found = self.diff_findings()
-        self.assertEqual({(f["severity"], f["rule"]) for f in found}, {("WARN", "unscanned"), ("BLOCK", "sleep-added")})
+        self.assertEqual({(f["severity"], f["rule"]) for f in found},
+                         {("WARN", "unscanned"), ("WARN", "binary-added"), ("BLOCK", "sleep-added")})
 
-    def test_non_test_binary_is_skipped_silently_and_oversize_files_warn(self):
+    def test_non_test_binary_is_not_scanned_but_is_flagged_and_oversize_files_warn(self):
         self.repo.write_bytes("data.bin", b"\0\0" + AWS_KEY.encode() + b"\n" + MUTATION.encode() + b"\n")
         self.repo.write_bytes("big.txt", b"a" * (5 * 1024 * 1024 + 10))
         found = self.diff_findings()
-        self.assertEqual([(f["severity"], f["rule"], f["path"]) for f in found], [("WARN", "unscanned", "big.txt")])
+        self.assertEqual([(f["severity"], f["rule"], f["path"]) for f in found],
+                         [("WARN", "unscanned", "big.txt"), ("WARN", "binary-added", "data.bin")])
         self.assertIn("over 5 MB", found[0]["message"])
 
-    def test_symlinks_are_not_followed(self):
+    def test_symlinks_are_not_followed_and_escaping_targets_block(self):
         outside = Path(self._tmp.name).parent / "apex-outside-target.py"
         outside.write_text("time.sleep(1)\ndebugger;\n")
         self.addCleanup(outside.unlink)
         os.symlink(str(outside), str(self.repo.path / "tests_link.py"))
         os.makedirs(str(self.repo.path / "tests"))
         os.symlink(str(outside), str(self.repo.path / "tests" / "test_link.py"))
-        self.assertEqual(self.diff_findings(), [])
+        found = self.diff_findings()
+        self.assertEqual({(f["severity"], f["rule"], f["path"]) for f in found}, {
+            ("BLOCK", "symlink-escape", "tests_link.py"), ("WARN", "symlink-added", "tests_link.py"),
+            ("BLOCK", "symlink-escape", "tests/test_link.py"), ("WARN", "symlink-added", "tests/test_link.py")})
 
     def test_glob_matching_handles_paths_with_newlines_and_special_characters(self):
         self.repo.write("src/a\nb.py", "debugger;\n")
@@ -2234,17 +2278,23 @@ class ProcessAndStateTests(ApexCase):
                 self.assert_dead(pid)
 
     def test_background_children_do_not_keep_apex_waiting_and_are_killed(self):
+        pid_file = Path(self._tmp.name).parent / ("apex-bg-%d.pid" % os.getpid())
+        self.addCleanup(lambda: pid_file.unlink() if pid_file.exists() else None)
         started = time.monotonic()
-        proc = self.repo.apex("run", "--", "sleep 60 & echo $! > bg.pid; echo done", timeout=30)
+        proc = self.repo.apex("run", "--", 'sleep 60 & echo $! > "$APEX_BG_PID"; echo done',
+                              timeout=30, env={"APEX_BG_PID": str(pid_file)})
         self.assertLess(time.monotonic() - started, 15)
         self.assertEqual(proc.returncode, 0)
         self.assertIn("done", proc.stdout)
-        self.assert_dead(int(self.repo.read("bg.pid").strip()))
+        self.assert_dead(int(pid_file.read_text().strip()))
 
     def test_detached_output_children_are_killed_after_the_leader_exits(self):
-        proc = self.repo.apex("run", "--", "(sleep 60 > /dev/null 2>&1 & echo $! > bg.pid); echo ok", timeout=30)
+        pid_file = Path(self._tmp.name).parent / ("apex-bg2-%d.pid" % os.getpid())
+        self.addCleanup(lambda: pid_file.unlink() if pid_file.exists() else None)
+        proc = self.repo.apex("run", "--", '(sleep 60 > /dev/null 2>&1 & echo $! > "$APEX_BG_PID"); echo ok',
+                              timeout=30, env={"APEX_BG_PID": str(pid_file)})
         self.assertEqual(proc.returncode, 0)
-        self.assert_dead(int(self.repo.read("bg.pid").strip()))
+        self.assert_dead(int(pid_file.read_text().strip()))
 
     def test_empty_command_is_a_usage_error(self):
         for argv in (["run", "--", ""], ["run", "--", "   "], ["flaky", "--", ""]):
@@ -2311,10 +2361,15 @@ class ProcessAndStateTests(ApexCase):
         self.assertIn("not a JSON object", proc.stderr)
         self.assertTrue(proc.stdout.startswith("E2 OK"))
 
-    def test_unreadable_files_and_fifos_do_not_break_the_tree_id(self):
-        self.repo.write("secret.txt", "x\n")
-        os.chmod(str(self.repo.path / "secret.txt"), 0)
-        self.addCleanup(os.chmod, str(self.repo.path / "secret.txt"), 0o644)
+    def test_unreadable_regular_file_fails_closed_but_fifo_does_not_hang(self):
+        if os.geteuid() != 0:
+            self.repo.write("secret.txt", "x\n")
+            os.chmod(str(self.repo.path / "secret.txt"), 0)
+            self.addCleanup(os.chmod, str(self.repo.path / "secret.txt"), 0o644)
+            proc = self.repo.apex("run", "--", "true", timeout=30)
+            self.assertEqual(proc.returncode, 2)
+            self.assertIn("complete tree id", proc.stderr)
+            os.chmod(str(self.repo.path / "secret.txt"), 0o644)
         os.mkfifo(str(self.repo.path / "pipe"))
         proc = self.repo.apex("run", "--", "true", timeout=30)
         self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -2370,6 +2425,820 @@ class StatusRegressionTests(ApexCase):
         self.repo.write("src/a.py", "key = '%s'\n" % AWS_KEY)
         data = json.loads(self.diff().stdout)
         self.assertEqual(data["findings"][0]["message"], "AWS access key AKIA<REDACTED>")
+
+
+# ------------------------------------------------------------------ evidence, review and check gates
+
+class EvidenceGateTests(ApexCase):
+    def contract(self, rows, mode="Lightweight", **kw):
+        self.repo.write(".apex/work/contract.md", contract_text(mode=mode, rows=rows, **kw))
+
+    def row(self, ident="AC1", req="must", status="PASS", evidence="E1", oracle="`echo ok`"):
+        return (ident, "it works", oracle, req, status, evidence)
+
+    def test_no_must_rows_is_a_problem(self):
+        self.repo.apex("run", "--", "echo", "ok")
+        self.contract([self.row(req="should")])
+        proc = self.repo.apex("evidence")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("the criteria table has no must rows", proc.stdout)
+
+    def test_duplicate_row_ids_and_invalid_status_are_problems(self):
+        self.repo.apex("run", "--", "echo", "ok")
+        self.contract([self.row("AC1"), self.row("AC1", status="WHATEVER")])
+        out = self.repo.apex("evidence").stdout
+        self.assertIn("duplicate criterion ID(s): AC1", out)
+        self.assertIn("Status 'WHATEVER' must be", out)
+
+    def test_duplicate_evidence_ids_in_log_are_a_problem(self):
+        self.repo.apex("run", "--", "echo", "ok")
+        path = self.repo.path / ".apex/work/evidence.jsonl"
+        line = path.read_text().splitlines()[0]
+        path.write_text(line + "\n" + line + "\n")
+        self.contract([self.row()])
+        out = self.repo.apex("evidence").stdout
+        self.assertIn("duplicate evidence id(s) in the log: E1", out)
+        self.assertEqual(self.repo.apex("evidence").returncode, 1)
+
+    def test_manual_only_must_evidence_is_blocked_in_standard_and_rigorous(self):
+        for mode in ("Standard", "Rigorous"):
+            with self.subTest(mode):
+                self.contract([self.row(oracle="manual check", evidence="manual:looked at it")], mode=mode)
+                out = self.repo.apex("evidence").stdout
+                self.assertIn("manual or review evidence cannot prove a must criterion", out)
+
+    def test_historical_expect_fail_receipt_does_not_match_the_oracle(self):
+        self.repo.apex("run", "--expect-fail", "--", "sh", "-c", "exit 1")
+        self.repo.apex("run", "--", "echo", "ok")
+        self.contract([self.row(evidence="E1 E2", oracle="`sh -c 'exit 1'`")])
+        proc = self.repo.apex("evidence")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("oracle `sh -c 'exit 1'` matches no cited command", proc.stdout)
+
+    def test_malformed_criteria_table_exits_2(self):
+        self.repo.write(".apex/work/contract.md",
+                        "Mode: Lightweight\n\n| ID | Criterion | Oracle | Req | Status | Evidence |\n"
+                        "| AC1 | x | y | must | PASS | E1 |\n")
+        proc = self.repo.apex("evidence")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("separator", proc.stderr)
+        self.repo.write(".apex/work/contract.md",
+                        "Mode: Lightweight\n\n| ID | ID | Criterion | Oracle | Req | Status | Evidence |\n"
+                        "|---|---|---|---|---|---|---|\n| A | B | x | y | must | PASS | E1 |\n")
+        proc = self.repo.apex("evidence")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("duplicate column", proc.stderr)
+        self.repo.write(".apex/work/contract.md",
+                        "Mode: Lightweight\n\n| ID | Criterion | Oracle | Req | Status | Evidence |\n"
+                        "|---|---|---|---|---|---|\n| AC1 | x | y | must | PASS |\n")
+        proc = self.repo.apex("evidence")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("expected 6", proc.stderr)
+
+
+class ReviewAndCheckTests(ApexCase):
+    def setup_standard(self):
+        self.repo.apex("run", "--", "echo", "ok")  # E1
+        self.repo.apex("diff")  # E2
+        rows = [("AC1", "works", "`echo ok`", "must", "PASS", "E1"),
+                ("Q1", "diff clean", "`apex diff`", "must", "PASS", "E2")]
+        self.repo.write(".apex/work/contract.md", contract_text(mode="Standard", rows=rows))
+
+    def snapshot(self):
+        return json.loads(self.repo.apex("status", "--json").stdout)["contract"]["snapshot"]
+
+    def review(self, verdict="APPROVE", reviewer="rev", *extra):
+        return self.repo.apex("review-record", "--reviewer", reviewer, "--verdict", verdict,
+                              "--snapshot", self.snapshot(), *extra)
+
+    def test_rigorous_requires_a_fresh_recorded_review(self):
+        self.repo.apex("run", "--", "echo", "ok")
+        self.repo.apex("diff")
+        rows = [("AC1", "works", "`echo ok`", "must", "PASS", "E1"),
+                ("Q1", "diff clean", "`apex diff`", "must", "PASS", "E2")]
+        self.repo.write(".apex/work/contract.md", contract_text(mode="Rigorous", rows=rows))
+        proc = self.repo.apex("evidence")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("no fresh passing review entry", proc.stdout)
+        self.assertEqual(self.review("APPROVE", "rev").returncode, 0)
+        self.assertEqual(self.repo.apex("evidence").returncode, 0)
+        self.assertEqual(self.repo.apex("check").returncode, 0)
+
+    def test_review_binding_survives_refreshed_evidence_but_rejects_changed_tree_or_contract(self):
+        self.repo.apex("run", "--", "echo", "ok")
+        self.repo.apex("diff")
+        rows = [("AC1", "works", "`echo ok`", "must", "PASS", "E1"),
+                ("Q1", "diff clean", "`apex diff`", "must", "PASS", "E2")]
+        self.repo.write(".apex/work/contract.md", contract_text(mode="Rigorous", rows=rows))
+        self.assertEqual(self.review("APPROVE", "r").returncode, 0)
+        self.assertEqual(self.repo.apex("evidence").returncode, 0)
+        # Change the code, refresh all evidence, and update the contract evidence: only the review is stale.
+        self.repo.write("src/x.py", "x = 1\n")
+        self.repo.apex("run", "--", "echo", "ok")
+        self.repo.apex("diff")
+        rows2 = [("AC1", "works", "`echo ok`", "must", "PASS", "E4"),
+                 ("Q1", "diff clean", "`apex diff`", "must", "PASS", "E5")]
+        self.repo.write(".apex/work/contract.md", contract_text(mode="Rigorous", rows=rows2))
+        proc = self.repo.apex("evidence")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("no fresh passing review entry", proc.stdout)
+        self.assertNotIn("is stale", proc.stdout)
+        self.assertNotIn("no fresh passing full", proc.stdout)
+
+    def test_real_review_brief_snapshot_imports_end_to_end(self):
+        self.repo.write(".apex/.gitignore", "work/\n")
+        self.repo.apex("run", "--", "echo", "ok")
+        self.repo.apex("diff")
+        rows = [("AC1", "works", "`echo ok`", "must", "PASS", "E1"),
+                ("Q1", "diff clean", "`apex diff`", "must", "PASS", "E2")]
+        self.repo.write(".apex/work/contract.md", contract_text(mode="Rigorous", rows=rows))
+        self.assertEqual(self.repo.apex("review-brief").returncode, 0)
+        brief = self.repo.read(".apex/work/review-brief.md")
+        snap = re.search(r"^Snapshot: ([0-9a-f]+)$", brief, re.M).group(1)
+        verdict = self.repo.write(".apex/work/verdict.md",
+                                  "Snapshot: %s\nVerdict: APPROVE\nBlocking:\n- none\n" % snap)
+        proc = self.repo.apex("review-record", "--reviewer", "codex", "--file", str(verdict))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(self.repo.apex("check").returncode, 0)
+
+    def test_check_with_nondefault_base_passes_using_that_base_context(self):
+        self.repo.write("src/a.py", "x = 1\n")
+        self.repo.commit("two")
+        self.repo.apex("run", "--", "echo", "ok")
+        rows = [("AC1", "works", "`echo ok`", "must", "PASS", "E1")]
+        self.repo.write(".apex/work/contract.md", contract_text(mode="Standard", rows=rows))
+        self.assertEqual(self.repo.apex("check", "--base", "HEAD~1").returncode, 0)
+
+    def test_check_base_override_cannot_reuse_a_review_of_the_default_base(self):
+        self.repo.write("src/a.py", "x = 1\n")
+        self.repo.commit("two")
+        self.repo.apex("run", "--", "echo", "ok")
+        self.repo.apex("diff")
+        rows = [("AC1", "works", "`echo ok`", "must", "PASS", "E1"),
+                ("Q1", "diff clean", "`apex diff`", "must", "PASS", "E2")]
+        self.repo.write(".apex/work/contract.md", contract_text(mode="Rigorous", rows=rows))
+        self.assertEqual(self.review("APPROVE", "r").returncode, 0)
+        self.assertEqual(self.repo.apex("evidence").returncode, 0)
+        proc = self.repo.apex("check", "--base", "HEAD~1")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("no fresh passing review entry", proc.stdout)
+
+    def test_review_from_file_and_later_reject_supersedes_approve(self):
+        self.repo.apex("run", "--", "echo", "ok")
+        self.repo.apex("diff")
+        rows = [("AC1", "works", "`echo ok`", "must", "PASS", "E1"),
+                ("Q1", "diff clean", "`apex diff`", "must", "PASS", "E2")]
+        self.repo.write(".apex/work/contract.md", contract_text(mode="Rigorous", rows=rows))
+        snap = self.snapshot()
+        verdict = self.repo.write(".apex/work/verdict.txt",
+                                  "Snapshot: %s\nVerdict: APPROVE\n\nBlocking:\n- none\n" % snap)
+        proc = self.repo.apex("review-record", "--reviewer", "rev", "--file", str(verdict))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(self.repo.apex("evidence").returncode, 0)
+        proc = self.repo.apex("review-record", "--reviewer", "rev2", "--verdict", "REJECT",
+                              "--snapshot", snap, "--summary", "found bug")
+        self.assertEqual(proc.returncode, 1)
+        out = self.repo.apex("evidence").stdout
+        self.assertIn("latest applicable review entry", out)
+        self.assertIn("REJECT", out)
+
+    def test_review_conflict_missing_verdict_and_bad_file(self):
+        self.repo.write(".apex/.gitignore", "work/\n")
+        self.repo.write(".apex/work/contract.md", contract_text(mode="Lightweight"))
+        self.assertEqual(self.review().returncode, 0)
+        self.assertEqual(self.repo.apex("review-record", "--reviewer", "r", "--snapshot", self.snapshot()).returncode, 2)
+        snap = self.snapshot()
+        verdict = self.repo.write(".apex/work/verdict.txt", "Snapshot: %s\nVerdict: REJECT\n" % snap)
+        proc = self.repo.apex("review-record", "--reviewer", "r", "--file", str(verdict), "--verdict", "APPROVE")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("conflicts", proc.stderr)
+        self.assertEqual(self.repo.apex("review-record", "--reviewer", "r", "--file", "nope.txt").returncode, 2)
+        no_snap = self.repo.write(".apex/work/verdict2.txt", "Verdict: APPROVE\n")
+        proc = self.repo.apex("review-record", "--reviewer", "r", "--file", str(no_snap))
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("snapshot", proc.stderr)
+
+    def test_review_is_bound_to_contract_tree_and_scope(self):
+        self.repo.apex("run", "--", "echo", "ok")
+        self.repo.apex("diff")
+        rows = [("AC1", "works", "`echo ok`", "must", "PASS", "E1"),
+                ("Q1", "diff clean", "`apex diff`", "must", "PASS", "E2")]
+        self.repo.write(".apex/work/contract.md", contract_text(mode="Rigorous", rows=rows))
+        old_snap = self.snapshot()
+        self.assertEqual(self.review("APPROVE", "r").returncode, 0)
+        self.assertEqual(self.repo.apex("evidence").returncode, 0)
+        self.repo.write("src/x.py", "x = 1\n")
+        # Importing an old verdict after the code changed must be rejected.
+        old_verdict = self.repo.write(".apex/work/old.txt", "Snapshot: %s\nVerdict: APPROVE\n" % old_snap)
+        proc = self.repo.apex("review-record", "--reviewer", "r", "--file", str(old_verdict))
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("does not match", proc.stderr)
+        self.assertEqual(self.repo.apex("evidence").returncode, 1)
+
+    def test_check_records_full_diff_and_fails_closed(self):
+        self.setup_standard()
+        proc = self.repo.apex("check", "--json")
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        data = json.loads(proc.stdout)
+        self.assertTrue(data["ok"])
+        last = self.repo.evidence()[-1]
+        self.assertTrue(last["cmd"].startswith("apex check"))
+        self.assertEqual((last["kind"], last["full"], last["ok"]), ("diff", True, True))
+        self.repo.write("src/bad.py", "debugger;\n")
+        self.assertEqual(self.repo.apex("check").returncode, 1)
+
+    def test_diff_only_ignores_an_existing_contract(self):
+        self.repo.write(".apex/work/contract.md", contract_text(mode="Standard", rows=[
+            ("AC1", "fails", "`echo no`", "must", "TODO", "")]))
+        self.assertEqual(self.repo.apex("check", "--diff-only", "--no-record").returncode, 0)
+
+    def test_verify_rejects_duplicate_command_names(self):
+        self.repo.write_config({"version": 1, "commands": {"t": {"run": "true", "verified": False}}})
+        proc = self.repo.apex("verify", "t", "t")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("duplicate command names", proc.stderr)
+
+    def test_check_without_contract_requires_diff_only(self):
+        self.repo.write("src/a.py", "x = 1\n")
+        proc = self.repo.apex("check", "--no-record")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("apex contract init", proc.stderr)
+        self.assertEqual(self.repo.apex("check", "--no-record", "--diff-only").returncode, 0)
+        self.repo.write("src/a.py", "debugger;\n")
+        self.assertEqual(self.repo.apex("check", "--no-record", "--diff-only").returncode, 1)
+
+    def test_status_json_reports_contract_review_and_next(self):
+        self.repo.apex("run", "--", "echo", "ok")
+        self.repo.apex("diff")
+        rows = [("AC1", "works", "`echo ok`", "must", "PASS", "E1"),
+                ("AC2", "next", "`echo no`", "must", "TODO", ""),
+                ("Q1", "diff clean", "`apex diff`", "must", "PASS", "E2")]
+        self.repo.write(".apex/work/contract.md", contract_text(mode="Rigorous", rows=rows))
+        data = json.loads(self.repo.apex("status", "--json").stdout)
+        self.assertEqual(data["contract"]["must_total"], 3)
+        self.assertEqual(data["contract"]["must_passed"], 2)
+        self.assertIn("AC2: next", data["next"])
+        self.assertIsNone(data["review"])
+        self.assertEqual(self.review("APPROVE", "r").returncode, 0)
+        data = json.loads(self.repo.apex("status", "--json").stdout)
+        self.assertEqual(data["review"]["verdict"], "APPROVE")
+
+
+# ------------------------------------------------------------------ oracle integrity
+
+class OracleIntegrityTests(ApexCase):
+    def test_expect_match_requires_the_pattern_and_the_failure(self):
+        good = self.repo.apex("run", "--expect-fail", "--expect-match", "AssertionError",
+                              "--", sys.executable, "-c", "print('AssertionError: boom'); raise SystemExit(1)")
+        self.assertEqual(good.returncode, 0, good.stdout)
+        entry = self.repo.evidence()[-1]
+        self.assertEqual((entry["ok"], entry["expect_match"]), (True, True))
+        bad = self.repo.apex("run", "--expect-fail", "--expect-match", "ValueError",
+                             "--", sys.executable, "-c", "print('AssertionError: boom'); raise SystemExit(1)")
+        self.assertEqual(bad.returncode, 1)
+        self.assertEqual(self.repo.evidence()[-1]["ok"], False)
+        self.assertEqual(self.repo.evidence()[-1]["expect_match"], False)
+
+    def test_invalid_expect_match_regex_is_rejected_before_running(self):
+        proc = self.repo.apex("run", "--expect-match", "[", "--", "sh", "-c", "touch ran")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("not a valid regex", proc.stderr)
+        self.assertFalse((self.repo.path / "ran").exists())
+
+    def test_zero_test_success_is_not_evidence(self):
+        proc = self.repo.apex("run", "--", sys.executable, "-c", "print('Ran 0 tests in 0.001s')")
+        self.assertEqual(proc.returncode, 1)
+        entry = self.repo.evidence()[-1]
+        self.assertEqual((entry["ok"], entry["zero_tests"], entry["expect"]), (False, "unittest", "pass"))
+
+    def test_verify_rejects_zero_tests_and_changed_tree(self):
+        self.repo.write_config({"version": 1, "commands": {
+            "zero": {"run": "python3 -c \"print('Ran 0 tests in 0.001s')\"", "verified": False},
+            "mut": {"run": "sh -c 'echo hi > new.txt'", "verified": False},
+        }})
+        self.repo.commit("config")
+        self.assertEqual(self.repo.apex("verify", "zero").returncode, 1)
+        state = self.repo.verified_state()
+        self.assertIs(state["zero"]["verified"], False)
+        self.assertEqual(state["zero"]["last_exit"], 1)
+        self.assertEqual(self.repo.apex("verify", "mut").returncode, 1)
+        self.assertTrue((self.repo.path / "new.txt").exists())
+
+    def test_run_that_mutates_the_tree_leaves_stale_evidence(self):
+        self.repo.apex("run", "--", "sh", "-c", "echo hi > mutated.txt")
+        entry = self.repo.evidence()[0]
+        self.assertIn("end_tree", entry)
+        self.assertNotEqual(entry["tree"], entry["end_tree"])
+        self.repo.write(".apex/work/contract.md", contract_text(rows=[
+            ("AC1", "works", "`sh -c 'echo hi > mutated.txt'`", "must", "PASS", "E1")]))
+        out = self.repo.apex("evidence").stdout
+        self.assertIn("E1 is stale", out)
+
+    def test_expect_flaky_needs_a_valid_pass_and_a_real_failure(self):
+        all_fail = self.repo.apex("flaky", "-n", "2", "--expect-flaky", "--", "sh", "-c", "exit 1")
+        self.assertEqual(all_fail.returncode, 1)
+        missing = self.repo.apex("flaky", "-n", "2", "--expect-flaky", "--", "definitely-not-command-xyz")
+        self.assertEqual(missing.returncode, 1)
+        zero = self.repo.apex("flaky", "-n", "2", "--expect-flaky", "--", sys.executable,
+                              "-c", "print('Ran 0 tests in 0.001s')")
+        self.assertEqual(zero.returncode, 1)
+
+    def test_flaky_json_output(self):
+        self.repo.apex("flaky", "-n", "2", "--json", "--", "true")
+        data = json.loads(self.repo.apex("status", "--json").stdout)  # smoke: status is JSON
+        self.assertIn("evidence", data)
+        # flaky call itself returns JSON with entry fields
+        proc = self.repo.apex("flaky", "-n", "2", "--json", "--", "true")
+        entry = json.loads(proc.stdout)
+        self.assertEqual((entry["kind"], entry["runs"], entry["passes"], entry["ok"]), ("flaky", 2, 2, True))
+
+
+# ------------------------------------------------------------------ new diff rules
+
+class NewDiffRulesTests(ApexCase):
+    def findings(self, *args):
+        proc = self.repo.apex("diff", "--no-record", "--json", *args)
+        self.assertIn(proc.returncode, (0, 1), proc.stderr)
+        return json.loads(proc.stdout)["findings"]
+
+    def test_config_weakening_blocks_removal_exclusion_and_command_change(self):
+        self.repo.write_config({"version": 1, "protected": ["**/.env*"], "base": "main",
+                                "commands": {"test": {"run": "make test", "verified": "2026-01-01"}}})
+        self.repo.commit("config")
+        cases = [
+            {"version": 1, "base": "main", "commands": {"test": {"run": "make test", "verified": "2026-01-01"}}},
+            {"version": 1, "protected": ["**/.env*", "!**/.env.prod"], "base": "main",
+             "commands": {"test": {"run": "make test", "verified": "2026-01-01"}}},
+            {"version": 1, "protected": ["**/.env*"], "base": "HEAD",
+             "commands": {"test": {"run": "make test", "verified": "2026-01-01"}}},
+            {"version": 1, "protected": ["**/.env*"], "base": "main",
+             "commands": {"test": {"run": "true", "verified": "2026-01-01"}}},
+        ]
+        for data in cases:
+            with self.subTest(data=data):
+                self.repo.write_config(data)
+                found = [f for f in self.findings("--only", "config-weakened")]
+                self.assertEqual([f["severity"] for f in found], ["BLOCK"], found)
+        self.repo.write_config({"version": 1, "protected": ["**/.env*", "src/**"], "base": "main",
+                                "commands": {"test": {"run": "make test", "verified": "2026-01-01"},
+                                             "lint": {"run": "ruff .", "verified": False}}})
+        self.assertEqual(self.findings("--only", "config-weakened"), [])
+
+    def test_test_config_weakening_and_tautology_block(self):
+        self.repo.write("jest.config.js", "module.exports = { testPathIgnorePatterns: ['/legacy/'] };\n")
+        self.repo.write("tests/test_a.py", "def test_a():\n    assert True\n")
+        found = self.findings()
+        rules = {(f["severity"], f["rule"], f["path"]) for f in found}
+        self.assertIn(("BLOCK", "test-config-weakened", "jest.config.js"), rules)
+        self.assertIn(("BLOCK", "tautology-added", "tests/test_a.py"), rules)
+        self.repo.remove("jest.config.js")
+        self.repo.write("pytest.ini", "[pytest]\naddopts = -k \"not slow\"\n")
+        found = self.findings()
+        self.assertIn(("BLOCK", "test-config-weakened"), {(f["severity"], f["rule"]) for f in found})
+
+    def test_assertion_changed_warns_and_other_signals_warn(self):
+        self.repo.write("tests/test_a.py", "def test_a():\n    assert a == 1\n")
+        self.repo.write(".gitignore", "*.log\n")
+        self.repo.write("package.json", "{}\n")
+        self.repo.write_bytes("data.bin", b"\0\1\2")
+        self.repo.commit("files")
+        self.repo.write("tests/test_a.py", "def test_a():\n    assert a == 2\n")
+        self.repo.write(".gitignore", "*.log\n*.tmp\n")
+        self.repo.write("package.json", "{\"name\": \"x\"}\n")
+        self.repo.write_bytes("new.bin", b"\0\1\2")
+        found = self.findings()
+        rules = {(f["severity"], f["rule"], f["path"]) for f in found}
+        self.assertIn(("WARN", "assertion-changed", "tests/test_a.py"), rules)
+        self.assertIn(("WARN", "ignore-changed", ".gitignore"), rules)
+        self.assertIn(("WARN", "dependency-changed", "package.json"), rules)
+        self.assertIn(("WARN", "binary-added", "new.bin"), rules)
+
+    def test_safe_symlink_warns_and_escaping_symlink_blocks(self):
+        os.symlink("README.md", str(self.repo.path / "inside_link"))
+        os.symlink("../outside.txt", str(self.repo.path / "escape_link"))
+        found = self.findings()
+        by_path = {(f["path"], f["rule"]): f["severity"] for f in found}
+        self.assertEqual(by_path.get(("inside_link", "symlink-added")), "WARN")
+        self.assertNotIn(("inside_link", "symlink-escape"), by_path)
+        self.assertEqual(by_path.get(("escape_link", "symlink-escape")), "BLOCK")
+
+    def test_new_secret_and_skip_patterns(self):
+        self.repo.write("src/config.py", "token = 'ghs_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'\n")
+        self.repo.write("tests/test_skip.py", "import pytest\npytest.skip('later')\npytest.mark.skipif(True, reason='x')\n")
+        found = self.findings()
+        rules = {(f["severity"], f["rule"], f["path"]) for f in found}
+        self.assertIn(("BLOCK", "secret", "src/config.py"), rules)
+        self.assertIn(("BLOCK", "skip-added", "tests/test_skip.py"), rules)
+
+
+class DiscoveryHardeningTests(ApexCase):
+    def commands(self):
+        proc = self.repo.apex("discover")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return json.loads(proc.stdout)
+
+    def test_uv_poetry_pipenv_propose_runner(self):
+        self.repo.write("pyproject.toml", "[tool.pytest.ini_options]\n")
+        for lock, expected in (("uv.lock", "uv run pytest -q"), ("poetry.lock", "poetry run pytest -q"),
+                               ("Pipfile.lock", "pipenv run pytest -q")):
+            for other in ("uv.lock", "poetry.lock", "Pipfile.lock"):
+                if (self.repo.path / other).exists():
+                    self.repo.remove(other)
+            self.repo.write(lock, "")
+            self.assertEqual(self.commands()["commands"]["test"]["run"], expected, lock)
+
+    def test_more_languages(self):
+        cases = [
+            ("Gemfile", "bundle exec rspec", {"spec/a_spec.rb": "RSpec.describe('a') {}\n", ".rspec": "--format doc\n"}),
+            ("phpunit.xml", "vendor/bin/phpunit", {}),
+            ("Package.swift", "swift test", {}),
+            ("mix.exs", "mix test", {}),
+            ("BUILD.bazel", "bazel test //...", {}),
+            ("app.csproj", "dotnet test", {}),
+        ]
+        for trigger, expected, extra in cases:
+            with self.subTest(trigger):
+                for rel in list((self.repo.path).glob("**/*")):
+                    if rel.is_file() and rel.name != "README.md" and ".git" not in rel.parts:
+                        rel.unlink()
+                self.repo.write(trigger, "x\n")
+                for rel, text in extra.items():
+                    self.repo.write(rel, text)
+                self.assertEqual(self.commands()["commands"]["test"]["run"], expected)
+
+    def test_mutating_format_script_is_not_proposed_as_format_check(self):
+        self.repo.write("package.json", json.dumps({"scripts": {"format": "prettier --write ."}}))
+        self.assertNotIn("format_check", self.commands()["commands"])
+        self.repo.write("package.json", json.dumps({"scripts": {"format": "prettier --check ."}}))
+        self.assertNotIn("format_check", self.commands()["commands"])
+        self.repo.write("package.json", json.dumps({"scripts": {"format:check": "prettier --check ."}}))
+        self.assertEqual(self.commands()["commands"]["format_check"]["run"], "npm run format:check")
+
+    def test_instructions_codeowners_and_ci_extras(self):
+        for rel in ("GEMINI.md", ".cursor/rules/style.mdc", ".github/instructions/ops.md",
+                    "CODEOWNERS", "bitbucket-pipelines.yml"):
+            self.repo.write(rel, "x\n")
+        found = self.commands()
+        for rel in ("GEMINI.md", ".cursor/rules/style.mdc", ".github/instructions/ops.md"):
+            self.assertIn(rel, found["instructions"])
+        self.assertIn("CODEOWNERS", found["protected"])
+        self.assertIn("bitbucket-pipelines.yml", found["ci"])
+
+
+class SecretsScanTests(ApexCase):
+    def test_changed_scan_finds_added_secret_without_echoing_it(self):
+        secret = "ghs_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
+        self.repo.write("src/leak.py", "value = '%s'\n" % secret)
+        self.repo.write(".env", "SAUCE_ACCESS_KEY=abcd1234efgh\n")
+        proc = self.repo.apex("secrets", "--json")
+        self.assertEqual(proc.returncode, 1)
+        data = json.loads(proc.stdout)
+        paths = {(f["path"], f["label"]) for f in data["findings"]}
+        self.assertIn(("src/leak.py", "GitHub token"), paths)
+        self.assertIn((".env", "credential-bearing file name"), paths)
+        self.assertNotIn(secret, proc.stdout)
+        text = self.repo.apex("secrets")
+        self.assertNotIn(secret, text.stdout)
+        self.assertIn("src/leak.py:1", text.stdout)
+
+    def test_all_scan_covers_committed_files_and_default_scan_does_not(self):
+        secret = "AKIA" + "ABCDEFGH12345678"
+        self.repo.write("config.txt", "aws = %s\n" % secret)
+        self.repo.commit("secret")
+        self.assertEqual(self.repo.apex("secrets").returncode, 0)
+        proc = self.repo.apex("secrets", "--all", "--json")
+        self.assertEqual(proc.returncode, 1)
+        data = json.loads(proc.stdout)
+        self.assertIn(("config.txt", "AWS access key"),
+                      {(f["path"], f["label"]) for f in data["findings"]})
+        self.assertNotIn(secret, proc.stdout)
+
+
+
+
+class SnapshotAndSecretHardeningTests(ApexCase):
+    def test_tracked_files_under_generated_names_are_still_tracked_but_untracked_caches_are_ignored(self):
+        self.repo.write("target/tracked.txt", "one\n")
+        self.repo.commit("tracked target")
+        self.repo.apex("run", "--", "true")
+        base_tree = self.repo.evidence()[-1]["tree"]
+        self.repo.write("target/tracked.txt", "two\n")
+        self.repo.apex("run", "--", "true")
+        changed_tree = self.repo.evidence()[-1]["tree"]
+        self.assertNotEqual(base_tree, changed_tree)
+        self.repo.write("__pycache__/generated.pyc", "x")
+        self.repo.apex("run", "--", "true")
+        self.assertEqual(changed_tree, self.repo.evidence()[-1]["tree"])
+
+    def test_read_only_commands_do_not_write_blobs_to_real_object_store(self):
+        secret = "ghs_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
+        self.repo.write("leak.txt", "token = '%s'\n" % secret)
+        objects = self.repo.path / ".git" / "objects"
+        before = {p.relative_to(objects) for p in objects.rglob("*") if p.is_file()}
+        for args, expected in ((("status",), 0), (("diff", "--no-record"), 1),
+                               (("secrets", "--json"), 1), (("status", "--json"), 0)):
+            proc = self.repo.apex(*args)
+            self.assertEqual(proc.returncode, expected, (args, proc.stderr))
+        after = {p.relative_to(objects) for p in objects.rglob("*") if p.is_file()}
+        self.assertEqual(before, after)
+
+    def test_mutated_run_stays_invalid_even_if_the_tree_is_restored(self):
+        proc = self.repo.apex("run", "--", "sh", "-c", "echo hi > extra.txt")
+        self.assertEqual(proc.returncode, 1)
+        entry = self.repo.evidence()[-1]
+        self.assertIs(entry["ok"], False)
+        self.repo.remove("extra.txt")
+        self.assertEqual(self.repo.apex("status", "--json").returncode, 0)
+        self.repo.write(".apex/work/contract.md", contract_text(rows=[
+            ("AC1", "works", "`sh -c 'echo hi > extra.txt'`", "must", "PASS", "E1")]))
+        out = self.repo.apex("evidence").stdout
+        self.assertIn("did not meet its expectation", out)
+
+    def test_url_credentials_block_and_secret_cannot_be_inline_waived(self):
+        self.repo.write("src/cfg.py", "url = 'https://user:supersecret99@example.com/db'\n")
+        self.repo.write("src/leak.py", "token = 'ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'  # apex-allow: secret fake\n")
+        found = self.diff_findings("--only", "secret")
+        self.assertEqual({(f["severity"], f["path"]) for f in found},
+                         {("BLOCK", "src/cfg.py"), ("BLOCK", "src/leak.py")})
+
+    def test_chained_symlink_escape_blocks(self):
+        outside = Path(self._tmp.name).parent / "apex-chain-outside.txt"
+        outside.write_text("x\n")
+        self.addCleanup(outside.unlink)
+        os.symlink(str(outside), str(self.repo.path / "hop"))
+        os.symlink("hop", str(self.repo.path / "chain"))
+        found = [f for f in self.diff_findings() if f["rule"] == "symlink-escape"]
+        self.assertEqual({f["path"] for f in found}, {"hop", "chain"})
+
+    def test_oracle_execution_mode_is_explicit_for_builtins_and_cross_mode(self):
+        # exec receipt for a shell builtin name must not match a bare shell oracle
+        self.repo.apex("run", "--", "printf", "hi")
+        self.repo.write(".apex/work/contract.md", contract_text(rows=[
+            ("AC1", "works", "`printf hi`", "must", "PASS", "E1")]))
+        self.assertEqual(self.repo.apex("evidence").returncode, 1)
+        self.repo.write(".apex/work/contract.md", contract_text(rows=[
+            ("AC1", "works", "`exec: printf hi`", "must", "PASS", "E1")]))
+        self.assertEqual(self.repo.apex("evidence").returncode, 0)
+        self.repo.apex("run", "--", "printf hi")  # shell receipt
+        self.repo.write(".apex/work/contract.md", contract_text(rows=[
+            ("AC2", "works", "`shell: printf hi`", "must", "PASS", "E2"),
+            ("AC3", "works", "`shell: printf hi`", "must", "PASS", "E1")]))
+        proc = self.repo.apex("evidence")
+        self.assertEqual(proc.returncode, 1)
+        ac2, ac3 = proc.stdout.splitlines()[:2]
+        self.assertTrue(ac2.endswith("ok"))
+        self.assertIn("matches no cited command", ac3)
+
+    def test_exec_literal_glob_does_not_match_an_unquoted_shell_oracle(self):
+        self.repo.apex("run", "--", "echo", "*.py")
+        self.repo.write(".apex/work/contract.md", contract_text(rows=[
+            ("AC1", "works", "`echo *.py`", "must", "PASS", "E1")]))
+        proc = self.repo.apex("evidence")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("matches no cited command", proc.stdout)
+        self.repo.write(".apex/work/contract.md", contract_text(rows=[
+            ("AC1", "works", "`echo '*.py'`", "must", "PASS", "E1")]))
+        self.assertEqual(self.repo.apex("evidence").returncode, 0)
+
+    def test_quoted_whitespace_is_not_collapsed_in_oracle_matching(self):
+        self.repo.apex("run", "--", "echo", "a  b")  # stored as echo 'a  b'
+        self.repo.write(".apex/work/contract.md", contract_text(rows=[
+            ("AC1", "works", "`echo 'a b'`", "must", "PASS", "E1")]))
+        proc = self.repo.apex("evidence")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("matches no cited command", proc.stdout)
+
+    def test_mocha_failure_first_output_is_not_treated_as_zero_tests(self):
+        proc = self.repo.apex("run", "--expect-fail", "--", sys.executable, "-c",
+                              "print('0 passing (1ms)\\n1 failing'); raise SystemExit(1)")
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertIs(self.repo.evidence()[-1]["ok"], True)
+
+    def test_flaky_timeout_only_is_not_a_valid_flake(self):
+        proc = self.repo.apex("flaky", "-n", "2", "--timeout", "0.2", "--expect-flaky", "--", "sleep 5")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIs(self.repo.evidence()[-1]["ok"], False)
+
+    def test_flaky_pass_plus_timeout_is_not_a_valid_flake(self):
+        script = ("import pathlib, sys, time\n"
+                  "p = pathlib.Path('.git/once')\n"
+                  "if not p.exists():\n    p.write_text('1'); sys.exit(0)\n"
+                  "time.sleep(5)\n")
+        proc = self.repo.apex("flaky", "-n", "2", "--timeout", "0.3", "--expect-flaky", "--",
+                              sys.executable, "-c", script)
+        self.assertEqual(proc.returncode, 1)
+        self.assertIs(self.repo.evidence()[-1]["ok"], False)
+
+    def test_flaky_rejects_a_tree_mutating_command(self):
+        proc = self.repo.apex("flaky", "-n", "2", "--", "sh", "-c", "echo x > mutated.txt")
+        self.assertEqual(proc.returncode, 1)
+        entry = self.repo.evidence()[-1]
+        self.assertIs(entry["ok"], False)
+        self.assertIs(entry["drifted"], True)
+
+    def test_failed_reverification_is_not_shown_as_verified(self):
+        self.repo.write_config({"version": 1, "commands": {
+            "lint": {"run": "false", "source": "x", "verified": "2026-01-01"}}})
+        self.repo.commit("config")
+        self.assertEqual(self.repo.apex("verify", "lint").returncode, 1)
+        out = self.repo.apex("status").stdout
+        self.assertIn("unverified commands: lint", out)
+        self.assertNotIn("lint: false", out)
+
+
+class CheckContractOptionTests(ApexCase):
+    def test_explicit_default_contract_check_is_full_and_passes(self):
+        self.repo.apex("run", "--", "echo", "ok")
+        rows = [("AC1", "works", "`echo ok`", "must", "PASS", "E1")]
+        self.repo.write(".apex/work/contract.md", contract_text(mode="Standard", rows=rows))
+        self.assertEqual(self.repo.apex("check", "--contract", ".apex/work/contract.md").returncode, 0)
+        self.assertIs(self.repo.evidence()[-1]["full"], True)
+
+    def test_check_no_record_uses_the_current_scan(self):
+        self.repo.apex("run", "--", "echo", "ok")
+        rows = [("AC1", "works", "`echo ok`", "must", "PASS", "E1")]
+        self.repo.write(".apex/work/contract.md", contract_text(mode="Standard", rows=rows))
+        self.assertEqual(self.repo.apex("check", "--no-record").returncode, 0)
+
+    def test_custom_contract_scan_is_still_full_when_scope_and_base_match(self):
+        rows = [("AC1", "works", "`echo ok`", "must", "PASS", "E1")]
+        self.repo.write(".apex/work/custom.md", contract_text(mode="Standard", rows=rows))
+        self.repo.apex("run", "--", "echo", "ok")
+        self.assertEqual(self.repo.apex("evidence", "--contract", ".apex/work/custom.md").returncode, 1)
+        self.assertEqual(self.repo.apex("check", "--contract", ".apex/work/custom.md").returncode, 0)
+        self.assertEqual(self.repo.apex("evidence", "--contract", ".apex/work/custom.md").returncode, 0)
+
+
+class MoreEdgeCaseTests(ApexCase):
+    def test_regular_file_replaced_by_symlink_is_checked_without_crashing(self):
+        self.repo.write("src/a.txt", "regular\n")
+        self.repo.commit("regular")
+        os.remove(str(self.repo.path / "src" / "a.txt"))
+        os.symlink("../README.md", str(self.repo.path / "src" / "a.txt"))
+        proc = self.repo.apex("diff", "--no-record", "--json")
+        self.assertIn(proc.returncode, (0, 1), proc.stderr)
+        data = json.loads(proc.stdout)
+        rules = {(f["rule"], f["path"]) for f in data["findings"]}
+        self.assertIn(("symlink-added", "src/a.txt"), rules)
+
+    def test_status_reports_incomplete_snapshot_without_claiming_freshness(self):
+        if os.geteuid() == 0:
+            self.skipTest("root can read mode-000 files")
+        self.repo.write("secret.txt", "x\n")
+        os.chmod(str(self.repo.path / "secret.txt"), 0)
+        self.addCleanup(os.chmod, str(self.repo.path / "secret.txt"), 0o644)
+        proc = self.repo.apex("status")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("snapshot: incomplete", proc.stdout)
+        self.assertIn("freshness unknown", proc.stdout)
+        self.assertIn("complete tree id", proc.stderr)
+
+    def test_changing_contract_exceptions_invalidates_full_diff_receipt(self):
+        self.repo.write("src/a.py", "x = 1\n")
+        rows = [("AC1", "works", "`echo ok`", "must", "PASS", "E1"),
+                ("Q1", "diff clean", "`apex diff`", "must", "PASS", "E2")]
+        self.repo.write(".apex/work/contract.md", contract_text(mode="Standard", rows=rows, exceptions="- None."))
+        self.repo.apex("run", "--", "echo", "ok")
+        self.repo.apex("diff")
+        self.assertEqual(self.repo.apex("evidence").returncode, 0)
+        self.repo.write(".apex/work/contract.md", contract_text(
+            mode="Standard", rows=rows,
+            exceptions="- sleep-added tests/**: legacy sleep (approved by Dana)"))
+        out = self.repo.apex("evidence").stdout
+        self.assertIn("no fresh passing full `apex diff` entry", out)
+
+
+class PolicyBaseTests(ApexCase):
+    def test_policy_from_base_fails_closed_without_base_config(self):
+        self.repo.write("README.md", "changed\n")
+        proc = self.repo.apex("diff", "--no-record", "--policy-from-base")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("requires an explicit trusted --base", proc.stderr)
+        proc = self.repo.apex("diff", "--no-record", "--policy-from-base", "--base", "HEAD")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("needs a valid .apex/config.json", proc.stderr)
+
+    def test_policy_from_base_ignores_candidate_contract_base_and_waivers(self):
+        self.repo.write_config({"version": 1, "protected": ["**/.env*"]})
+        self.repo.commit("policy")
+        self.repo.write(".env", "A=1  # apex-allow: protected test\n")
+        self.repo.write(".apex/work/contract.md", contract_text(
+            mode="Lightweight", base="definitely-not-a-ref",
+            exceptions="- protected **/.env*: candidate approval (approved by candidate)"))
+        proc = self.repo.apex("diff", "--no-record", "--json", "--base", "HEAD", "--policy-from-base")
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        data = json.loads(proc.stdout)
+        protected = [f for f in data["findings"] if f["rule"] == "protected"]
+        self.assertEqual(len(protected), 1)
+        self.assertEqual(protected[0]["severity"], "BLOCK")
+
+    def test_policy_from_base_rejects_malformed_trusted_config(self):
+        self.repo.write_config({"version": 1, "protected": "not-a-list"})
+        self.repo.commit("bad policy")
+        self.repo.write("README.md", "changed\n")
+        proc = self.repo.apex("diff", "--no-record", "--base", "HEAD", "--policy-from-base")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("trusted base config", proc.stderr)
+        self.assertIn("protected must be a list of strings", proc.stderr)
+
+    def test_policy_from_base_enforces_the_committed_policy_even_when_the_candidate_weakens_config(self):
+        self.repo.write_config({"version": 1, "protected": ["**/.env*"]})
+        self.repo.commit("policy")
+        self.repo.write_config({"version": 1, "protected": []})
+        self.repo.write(".env", "A=1\n")
+        proc = self.repo.apex("diff", "--no-record", "--json", "--base", "HEAD", "--policy-from-base")
+        self.assertEqual(proc.returncode, 1)
+        data = json.loads(proc.stdout)
+        rules = {(f["rule"], f["path"]) for f in data["findings"]}
+        self.assertIn(("protected", ".env"), rules)
+        self.assertIn(("config-weakened", ".apex/config.json"), rules)
+
+
+class ReviewLogIntegrityTests(ApexCase):
+    def test_missing_review_log_is_not_accepted(self):
+        self.repo.apex("run", "--", "echo", "ok")
+        self.repo.apex("diff")
+        rows = [("AC1", "works", "`echo ok`", "must", "PASS", "E1"),
+                ("Q1", "diff clean", "`apex diff`", "must", "PASS", "E2")]
+        self.repo.write(".apex/work/contract.md", contract_text(mode="Rigorous", rows=rows))
+        snap = json.loads(self.repo.apex("status", "--json").stdout)["contract"]["snapshot"]
+        self.assertEqual(self.repo.apex("review-record", "--reviewer", "r", "--verdict", "APPROVE",
+                                        "--snapshot", snap).returncode, 0)
+        review = self.repo.evidence()[-1]
+        self.repo.remove(review["log"])
+        out = self.repo.apex("evidence").stdout
+        self.assertIn("latest applicable review entry is unusable", out)
+
+
+class LoopCorrectionTests(ApexCase):
+    def test_config_rename_cannot_bypass_config_weakened(self):
+        self.repo.write_config({"version": 1, "protected": ["**/.env*"]})
+        self.repo.commit("policy")
+        self.repo.git("mv", ".apex/config.json", ".apex/config.old.json")
+        proc = self.repo.apex("diff", "--no-record", "--json", "--only", "config-weakened")
+        self.assertEqual(proc.returncode, 1)
+        found = json.loads(proc.stdout)["findings"]
+        self.assertEqual([f["severity"] for f in found], ["BLOCK"])
+        self.assertIn("deleted or moved", found[0]["message"])
+
+    def test_symlink_rename_escape_is_detected_from_the_link(self):
+        (self.repo.path / "dir").mkdir()
+        self.repo.write("target", "x\n")
+        os.symlink("../target", str(self.repo.path / "dir" / "link"))
+        self.repo.commit("link")
+        self.repo.git("mv", "dir/link", "link")
+        proc = self.repo.apex("diff", "--no-record", "--json")
+        found = {(f["severity"], f["rule"], f["path"]) for f in json.loads(proc.stdout)["findings"]}
+        self.assertIn(("BLOCK", "symlink-escape", "link"), found)
+
+    def test_test_file_replaced_by_symlink_is_a_deleted_test(self):
+        self.repo.write("tests/test_a.py", "assert 1\n")
+        self.repo.commit("test")
+        os.remove(str(self.repo.path / "tests" / "test_a.py"))
+        os.symlink("../README.md", str(self.repo.path / "tests" / "test_a.py"))
+        proc = self.repo.apex("diff", "--no-record", "--json", "--only", "deleted-test")
+        self.assertEqual(proc.returncode, 1)
+        found = json.loads(proc.stdout)["findings"]
+        self.assertEqual([(f["severity"], f["rule"], f["path"]) for f in found],
+                         [("BLOCK", "deleted-test", "tests/test_a.py")])
+
+    def test_symlink_contract_is_rejected(self):
+        outside = Path(self._tmp.name).parent / ("apex-contract-%d.md" % os.getpid())
+        outside.write_text(contract_text(mode="Lightweight"))
+        self.addCleanup(lambda: outside.unlink() if outside.exists() else None)
+        (self.repo.path / ".apex" / "work").mkdir(parents=True, exist_ok=True)
+        os.symlink(str(outside), str(self.repo.path / ".apex" / "link.md"))
+        for cmd in (("review-brief", "--contract", ".apex/link.md"),
+                    ("evidence", "--contract", ".apex/link.md")):
+            proc = self.repo.apex(*cmd)
+            self.assertEqual(proc.returncode, 2, cmd)
+            self.assertIn("not a readable regular file", proc.stderr)
+
+    def test_check_policy_from_base_works_with_contract_and_digest_binds_evidence(self):
+        self.repo.write_config({"version": 1})
+        self.repo.commit("base config")
+        self.repo.write_config({"version": 1, "protected": ["**"]})
+        self.repo.apex("run", "--", "echo", "ok")
+        rows = [("AC1", "works", "`echo ok`", "must", "PASS", "E1")]
+        self.repo.write(".apex/work/contract.md", contract_text(mode="Standard", rows=rows))
+        proc = self.repo.apex("diff", "--policy-from-base", "--base", "HEAD")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(self.repo.apex("evidence").returncode, 1)
+        self.assertIn("no fresh passing full `apex diff` entry", self.repo.apex("evidence").stdout)
+        self.assertEqual(self.repo.apex("check", "--base", "HEAD", "--policy-from-base").returncode, 0)
+
+    def test_status_survives_non_object_command_spec_with_cache_entry(self):
+        self.repo.write_config({"version": 1, "commands": {"lint": "not-an-object"}})
+        self.repo.write(".apex/work/verified.json", json.dumps(
+            {"lint": {"verified": "2026-01-01", "recipe": "x"}}))
+        proc = self.repo.apex("status")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("unverified commands: lint", proc.stdout)
+
+    def test_check_missing_contract_does_not_record_evidence(self):
+        proc = self.repo.apex("check")
+        self.assertEqual(proc.returncode, 2)
+        self.assertFalse((self.repo.path / ".apex" / "work" / "evidence.jsonl").exists())
 
 
 if __name__ == "__main__":

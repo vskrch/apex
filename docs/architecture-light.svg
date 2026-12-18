@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="420" viewBox="0 0 1280 420" role="img" aria-labelledby="arch-t">
-  <title id="arch-t">Apex v2 repository-scoped architecture</title>
+  <title id="arch-t">Apex repository-scoped architecture</title>
   <defs>
     <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M1 1 9 5 1 9z" fill="#59636e"/>
@@ -45,8 +45,8 @@
     <rect x="822" y="106" width="410" height="128" rx="10" fill="#ffffff" stroke="#d0d7de"/>
     <text x="844" y="138" font-size="17" font-weight="600" fill="#0969da">apex (single-file Python 3.8+ CLI)</text>
     <text x="844" y="164" font-size="14" fill="#1f2328">apex run       → redacted log + tree SHA</text>
-    <text x="844" y="186" font-size="14" fill="#1f2328">apex diff      → 14 BLOCK / WARN rules</text>
-    <text x="844" y="208" font-size="14" fill="#1f2328">apex evidence  → fresh &amp; passing gate</text>
+    <text x="844" y="186" font-size="14" fill="#1f2328">apex diff      → 24 deterministic rules</text>
+    <text x="844" y="208" font-size="14" fill="#1f2328">apex check     → fresh diff + evidence + review</text>
 
     <rect x="822" y="254" width="410" height="124" rx="10" fill="#ffffff" stroke="#d0d7de"/>
     <text x="844" y="286" font-size="17" font-weight="600" fill="#8250df">apex-reviewer (read-only checker)</text>

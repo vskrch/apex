@@ -270,13 +270,13 @@ place_agent() {
 }
 
 run_apex() {
-  local apex=$SKILL_DEST/scripts/apex out rc=0
+  local apex=$SRC_SKILL/scripts/apex out rc=0
   if [ "$DRY" = 1 ]; then
     printf '  would run apex discover --write\n'
     return
   fi
   if [ ! -f "$apex" ]; then
-    warn "$(rel "$apex") not found; skipped apex discover --write, .apex/ not created"
+    warn ".agents/skills/$SKILL_NAME/scripts/apex not found; skipped apex discover --write, .apex/ not created"
     return
   fi
   if ! command -v python3 >/dev/null 2>&1; then
@@ -284,6 +284,8 @@ run_apex() {
     return
   fi
   guard_in "$APEX_DIR"
+  # Run the checker from the package, never from a differing pre-existing destination file
+  # that place_tree deliberately left alone.
   out=$(cd "$REPO" && PYTHONDONTWRITEBYTECODE=1 python3 "$apex" discover --write 2>&1) || rc=$?
   if [ -n "$out" ]; then printf '%s\n' "$out" | sed 's/^/    | /'; fi
   if [ "$rc" -eq 0 ]; then

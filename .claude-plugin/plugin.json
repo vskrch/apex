@@ -1,7 +1,7 @@
 {
   "name": "apex",
-  "version": "0.1.0",
-  "description": "Evidence-based engineering workflow for coding agents: Done Contracts, deterministic diff and evidence checks, and an independent read-only reviewer.",
+  "version": "1.0.0",
+  "description": "Evidence-based engineering workflow for coding agents: autonomy with staff-level judgment, Done Contracts, deterministic diff/evidence gates, independent review and full SDLC guidance.",
   "author": {
     "name": "vskrch"
   }

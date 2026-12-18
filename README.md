@@ -5,7 +5,7 @@
   <img alt="Apex: contract, change, verify, check, review" src="docs/banner-light.svg" width="100%">
 </picture>
 
-**A repository-scoped engineering quality system for AI coding agents: Done Contracts, deterministic checks, and independent review.**
+**A repository-scoped engineering system for AI coding agents: staff-level autonomy, Done Contracts, deterministic gates, independent review and end-to-end SDLC guidance.**
 
 [![check](https://github.com/vskrch/apex/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/vskrch/apex/actions/workflows/check.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
@@ -17,7 +17,7 @@ cd /path/to/your/repo
 curl -fsSL https://raw.githubusercontent.com/vskrch/apex/main/bootstrap.sh | bash
 ```
 
-[What it enforces](#what-it-enforces) · [Modes & loop](#modes-and-lifecycle) · [Install](#install-into-a-repository) · [`apex` CLI](#use) · [CI](#in-ci) · [Evals](#measuring-whether-it-helps) · [Migrating from v1](#migrating-from-apex-v1)
+[What Apex is](#what-apex-is) · [Autonomy](#autonomy-and-decisions) · [Guarantees](#what-it-enforces) · [Modes](#modes-and-lifecycle) · [Install](#install-into-a-repository) · [Use](#use) · [Results](#verification-and-results) · [Research](#design-and-research)
 
 </div>
 
@@ -25,91 +25,115 @@ curl -fsSL https://raw.githubusercontent.com/vskrch/apex/main/bootstrap.sh | bas
 
 ## What Apex is
 
-Apex makes an AI coding agent prove its work before claiming it is finished. Every required criterion gets recorded evidence from a command that ran against the current working tree, and a zero-dependency Python checker blocks the shortcuts agents reach for to turn a run green.
+Apex makes an AI coding agent prove its work before claiming it is finished, while acting like a staff engineer who owns the outcome. Every required criterion gets recorded evidence from a command that ran against the current working tree; a zero-dependency Python checker blocks the shortcuts agents reach for; risky changes get an independent, read-only review bound to the exact tree, contract, base and scope; and triggered references cover planning, implementation, verification, security, delivery, autonomous loops and learning.
+
+It is one unified, repository-scoped system. Everything installed lives inside the target repository (plus an optional checkout under `${XDG_DATA_HOME:-~/.local/share}/apex` used by the bootstrap script), and uses one package version in [`.claude-plugin/plugin.json`](.claude-plugin/plugin.json).
 
 | Component | Role | Location |
 |---|---|---|
-| **Orchestration skill** | Loads repository facts, selects mode by risk, writes the Done Contract, drives the verify/review loop, and reports in one of five exit states (~6.9 KB, 86 lines) | [`skills/apex/SKILL.md`](skills/apex/SKILL.md) |
-| **Triggered references** | Six focused engineering guides loaded only when their trigger fires (requirements, verification, test automation, debugging, code review, repo config) | [`skills/apex/references/`](skills/apex/references) |
-| **`apex` CLI** | Single-file, stdlib-only Python 3.8+ checker (`discover`, `verify`, `status`, `contract`, `run`, `flaky`, `diff`, `evidence`, `review-brief`) | [`skills/apex/scripts/apex`](skills/apex/scripts/apex) |
-| **Independent reviewer** | Read-only subagent (`Read`, `Grep`, `Glob`, `Bash`; no edits) that verifies criteria against evidence with the maker's notes stripped | [`agents/apex-reviewer.md`](agents/apex-reviewer.md) |
-| **Repo-scoped installer** | Installs only inside the target repository; never modifies `$HOME`, global settings, or other tools | [`install.sh`](install.sh) |
-| **One-line bootstrap** | Clones or fast-forwards Apex into `~/.local/share/apex` and runs `install.sh` | [`bootstrap.sh`](bootstrap.sh) |
+| **Orchestration skill** | Autonomy and decision protocol, repo orientation, risk-based mode selection, Done Contract, build/verify/review loop, delivery and stop states (compact, under 12 KB) | [`skills/apex/SKILL.md`](skills/apex/SKILL.md) |
+| **Triggered references** | Eleven focused guides loaded on trigger: planning, context/delegation, requirements, verification, test automation, debugging, code review, security, delivery, autonomous loops, repo config | [`skills/apex/references/`](skills/apex/references) |
+| **`apex` CLI** | Single-file, stdlib-only Python 3.8+ checker with 12 commands: `status`, `discover`, `verify`, `contract`, `run`, `flaky`, `diff`, `secrets`, `evidence`, `check`, `review-brief`, `review-record` | [`skills/apex/scripts/apex`](skills/apex/scripts/apex) |
+| **Independent reviewer** | Read-only subagent (`Read`, `Grep`, `Glob`, `Bash` for read-only checks; no edits) that reviews Spec and Standards lenses with the maker's notes stripped | [`agents/apex-reviewer.md`](agents/apex-reviewer.md) |
+| **Repo-scoped installer** | Installs only inside the target repository; never modifies `$HOME`, global settings or other tools; runs the package checker, never a differing destination script | [`install.sh`](install.sh) |
+| **One-line bootstrap** | Clones or fast-forwards Apex into `${XDG_DATA_HOME:-~/.local/share}/apex` and runs `install.sh` | [`bootstrap.sh`](bootstrap.sh) |
 | **Evaluation suite** | Eight trap-based `claude plugin eval` cases with deterministic hidden checks and an offline scorer | [`evals/`](evals) |
+| **Verification record** | Full command outputs, claim-to-test matrix, rule/command/discovery matrices and limitations | [`RESULTS.md`](RESULTS.md) |
+| **Design records** | Interface contract and research rationale | [`DESIGN.md`](DESIGN.md), [`RATIONALE.md`](RATIONALE.md) |
 
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.svg">
-  <img alt="Apex v2 repository-scoped architecture" src="docs/architecture-light.svg" width="100%">
+  <img alt="Apex repository-scoped architecture" src="docs/architecture-light.svg" width="100%">
 </picture>
 </p>
 
+## Autonomy and decisions
+
+Apex is built for semi-autonomous to fully autonomous engineering: it should drive a task like a highly qualified engineer rather than stopping at every small choice.
+
+- **Acts on reversible technical choices** without asking and records consequential decisions as `Ruling: <what> — <why> — <cost if wrong>`.
+- **Handles ambiguous requests** by inspecting code, tests, docs and history, inferring intent, taking the safest reversible reading, building the unambiguous work and offering the recommended interpretation. It asks only when readings produce different deliverables with no safe default.
+- **Asks well when it must**: full sentences, one question, options, recommendation, default if unanswered, and what continues meanwhile. It never asks "want me to?" for already-authorised work.
+- **Unblocks itself**: when stuck it reproduces, gathers evidence, tests hypotheses and tries a materially different approach before reporting `BLOCKED` with a recommendation. "Dig deeper" expands research, design alternatives or verification.
+- **Stops only for hard boundaries**: irreversible or destructive actions, security-sensitive choices without a safe default, side effects outside the workspace, missing permissions/access/information, or user-only decisions. Push, merge, deploy, publish, posting, secret/CI/production changes still need approval.
+
 ## What it enforces
+
+Each row is a deterministic promise, not just prompt advice. The full evidence mapping is in [`RESULTS.md`](RESULTS.md).
 
 | Failure mode | How Apex handles it | Checked by |
 |---|---|---|
-| **"Done" without proof** | Every `must` criterion requires an `E<n>` evidence record whose command passed on the current working tree | `apex evidence` |
-| **Weakened tests** | Deleted test files, net-removed assertions, new skips or `.only`, test retries, and lint/type suppressions block | `apex diff` |
-| **Flaky tests "fixed" with sleeps** | Fixed sleeps added in test files block; intermittent failures are measured with `apex flaky` before and after | `apex diff`, `apex flaky` |
-| **Credentials in code or logs** | Known token formats and literal secrets on added lines block; command logs and tails are redacted before printing | `apex diff`, `apex run` |
-| **Out-of-scope edits** | Edits outside the contract's `Scope:` globs, `protected` paths, and formatting-only churn are flagged | `apex diff` |
-| **Tests that cannot fail** | Failure-first baseline runs (`--expect-fail`) and mutation checks; leftover `APEX-MUTATION` markers block | `apex run`, `apex diff` |
-| **Self-review bias** | `review-brief` builds a fresh brief from the contract, diff, and recorded logs while stripping the maker's `## Notes` | `apex review-brief`, `apex-reviewer` |
-| **Rediscovering commands every task** | Commands and facts are cached in `.apex/config.json` and marked verified only after passing via `apex verify` | `apex discover`, `apex verify`, `apex status` |
+| **"Done" without proof** | Every `must` criterion needs a fresh `E<n>` run on the current tree with a matching oracle; manual/review-only evidence cannot prove `must` in Standard or Rigorous | `apex evidence`, `apex check` |
+| **Stale, zero-test or mutating runs** | Evidence is tied to the pre-run working-tree id; runner summaries proving zero tests ran are rejected; a command that changes the tree records `ok=false` and a stale receipt; `--expect-match` verifies the expected failure signature | `apex run`, `apex verify`, `apex flaky` |
+| **Weakened tests** | Deleted tests, net-removed assertions, changed assertions (warn), new skips/only/todo, retries, fixed sleeps, tautologies, test-config weakening and lint/type suppressions block | `apex diff` |
+| **Flaky tests "fixed" with sleeps or retries** | Fixed sleeps/retries block; intermittent failures are measured with `apex flaky`; `--expect-flaky` requires a valid pass plus a real failure, excludes timeouts/runner errors and rejects tree drift | `apex diff`, `apex flaky` |
+| **Credentials** | Token formats and literal credential assignments/defaults/URL credentials block; logs and tails are redacted; `apex secrets --all` scans the whole tree and prints only `path:line:rule`; evidence/log files are `0600` | `apex diff`, `apex secrets`, `apex run` |
+| **Gate weakening** | Deleting, renaming/moving or replacing `.apex/config.json`, removing protected/test/sleep patterns, adding protected exclusions, changing `base` or altering commands blocks against the trusted policy base | `apex diff` (`config-weakened`) |
+| **Out-of-scope / risky edits** | Scope and protected-path blocks, dependency/lockfile warnings, binary/symlink warnings, escaping-symlink blocks, format-only warnings | `apex diff` |
+| **Tests that cannot fail** | Failure-first baseline with expected match, controlled mutation protocol (`APEX-MUTATION` leftovers block), property/differential/characterization guidance | `apex run`, `apex diff`, `references/verification.md` |
+| **Self-review bias / stale review** | `review-brief` strips maker notes and assigns a `Snapshot:`; `review-record` binds the verdict to tree, contract SHA, base, scope and snapshot; fixes need a new record; a later rejection supersedes approval; Rigorous needs a fresh APPROVE | `apex review-brief`, `apex review-record`, `apex evidence` |
+| **Unreliable setup / rediscovery** | Repo facts are cached in `.apex/config.json`; `apex verify` runs commands and records recipe/target-bound results in `.apex/work/verified.json`; a changed recipe is treated as unverified; `status --json` exposes facts for adapters | `apex discover`, `apex verify`, `apex status` |
+| **Leaked or tampered state** | State paths refuse symlinks; the checker writes temp Git objects to an isolated object store; unreadable paths fail closed; `--policy-from-base` requires a trusted base and ignores candidate waivers | `apex run`, `apex diff`, `apex secrets` |
+| **Late SDLC failures** | Triggered references cover planning/specs, context/delegation, security/threat modeling, delivery/migrations/flags/rollback, performance/accessibility oracles and unattended loops | Skill references |
 
 ---
 
 ## Modes and lifecycle
 
-Risk overrides size when choosing ceremony. Move up a mode whenever a risk trigger appears mid-task; never move down to finish.
+Risk overrides size when choosing ceremony. Move up a mode whenever a risk trigger appears mid-task; never move down to finish. Read-only work stays read-only.
 
 | Mode | When to use | Requirements |
 |---|---|---|
-| **Lightweight** | Single area, ~30 changed lines or fewer, no risk trigger, existing tests | State criteria in report, run targeted tests, run `apex diff` |
-| **Standard** | Normal features, bug fixes, refactors, and test work | `apex contract init`, record every oracle with `apex run`, run `apex diff` & `apex evidence`, self-review via [`code-review.md`](skills/apex/references/code-review.md) |
-| **Rigorous** | Any risk trigger, cross-cutting edits, > ~300 lines, or weak/missing tests in the area | Standard + proof new tests fail without the change + independent review (`apex review-brief` → `apex-reviewer`) |
+| **Lightweight** | Single area, ~30 changed lines or fewer, no risk trigger, existing tests | State criteria in the report, run targeted tests, run `apex diff` |
+| **Standard** | Normal features, bug fixes, refactors and test work | `apex contract init`, plan slices if multi-step, record every oracle with `apex run`, run `apex diff` and `apex evidence`, self-review via [`code-review.md`](skills/apex/references/code-review.md) |
+| **Rigorous** | Any risk trigger, cross-cutting edits, > ~300 lines, or weak/missing tests in the area | Standard + proof new tests fail without the change + independent review recorded with `apex review-record` + `apex check` |
 
-> **Risk triggers:** authentication or permissions, secrets or credentials, payments, personal data, data migrations or deletion, concurrency, public APIs, CI/CD or production config, and dependency changes.
+> **Risk triggers:** authentication or permissions, secrets or credentials, payments, personal data, data migrations or deletion, concurrency, public APIs, CI/CD or production config, dependency changes, and new tool/MCP/network capabilities.
 
 ### The loop
 
 ```mermaid
 flowchart TD
-    L["1. Load facts<br/>apex status / discover --write"] --> M["2. Pick mode<br/>Lightweight · Standard · Rigorous"]
-    M --> C["3. Write Done Contract<br/>.apex/work/contract.md"]
-    C --> B["4. Baseline<br/>apex run --expect-fail"]
-    B --> E["5. Change<br/>smallest fix, in repo style"]
-    E --> V["6. Verify<br/>apex run --label ID -- cmd"]
-    V --> D["7. Check<br/>apex diff"]
-    D --> R["8. Review<br/>self or apex-reviewer"]
-    R --> G{"apex evidence<br/>& verdict?"}
+    O["1. Orient<br/>apex status · rules · lessons"] --> M["2. Pick mode<br/>Lightweight · Standard · Rigorous"]
+    M --> P["3. Plan (risk-based)<br/>slices · assumptions · rulings"]
+    P --> C["4. Done Contract<br/>.apex/work/contract.md"]
+    C --> B["5. Baseline<br/>apex run --expect-fail --expect-match"]
+    B --> E["6. Change · smallest slice"]
+    E --> V["7. Verify<br/>apex run --label AC1 -- cmd"]
+    V --> D["8. Check<br/>apex diff · apex evidence"]
+    D --> R["9. Review<br/>self · apex review-brief → apex-reviewer → apex review-record"]
+    R --> G{"apex check<br/>& verdict?"}
     G -->|blocking finding| E
-    G -->|all must pass, clean| DONE(["DONE"])
+    G -->|all must fresh, clean, approved| DONE(["DONE"])
     G -->|2 rounds, no gain| CONV(["CONVERGED"])
     G -->|2 approaches + RCA failed| STUCK(["STUCK"])
     G -->|cap hit: 3 attempts / 5 rounds| BUD(["BUDGET"])
-    G -->|missing access or fork| BLK(["BLOCKED"])
+    G -->|hard boundary or fork| BLK(["BLOCKED"])
 ```
+
+Once the gate passes, stop: no unrequested cleanup, tests or polish. Record optional follow-ups instead.
 
 ### Exit states and report format
 
 | State | Meaning |
 |---|---|
-| `DONE` | Every `must` criterion passes with fresh evidence on the current working tree, `apex diff` has no blocking findings, and review approves. |
-| `CONVERGED` | Two rounds in a row produced no material improvement; lists what remains unmet. |
-| `STUCK` | Two materially different approaches failed and a root-cause pass ([`debugging.md`](skills/apex/references/debugging.md)) did not reveal a third. |
-| `BUDGET` | A cap was reached (`3` attempts per failure, `5` refine rounds, or a user-set limit). |
-| `BLOCKED` | Progress requires access, information, permission, or a product decision only someone else can supply; finishes everything independent first. |
+| `DONE` | Gate passes (`apex check` in Standard/Rigorous; clean `apex diff` in Lightweight): every `must` criterion has fresh evidence and no review finding blocks (Rigorous needs a fresh APPROVE). |
+| `CONVERGED` | Two rounds produced no material improvement; lists what remains unmet. |
+| `STUCK` | Two materially different approaches failed and a root-cause pass ([`debugging.md`](skills/apex/references/debugging.md)) found no third. |
+| `BUDGET` | A cap was reached (`3` attempts per failure, `5` refine rounds, or a user limit). |
+| `BLOCKED` | Progress needs access, information, permission, or a user-only decision; independent work is finished first and the question comes with options and a recommendation. |
 
 <details>
-<summary>Report block format (<code>SKILL.md</code> §7)</summary>
+<summary>Report block format (<code>SKILL.md</code> §6)</summary>
 
 ```text
-State: DONE | CONVERGED | STUCK | BUDGET | BLOCKED
+State: DONE | CONVERGED | STUCK | BUDGET | BLOCKED — <outcome or blocker>
 Changed: <one line per change>
 Criteria: <ID: PASS|FAIL|UNVERIFIED (evidence)>   (apex evidence --table)
 Checks run: <command → result>; not run: <command: why>
 Review: <verdict and findings, or "self-review">
+Rulings / deferred: <decisions with cost if wrong; optional follow-ups, or "none">
 Risks and open questions: <only if any>
 ```
 
@@ -123,37 +147,37 @@ Requirements: `git`, `bash` (3.2+ supported), Python `3.8+`.
 
 ### One-line install (recommended)
 
-Run inside your target git repository to clone (or update) Apex into `~/.local/share/apex` and install it into the current repository:
+Run inside your target git repository to clone (or update) Apex into `${XDG_DATA_HOME:-~/.local/share}/apex` and install it into the current repository:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/vskrch/apex/main/bootstrap.sh | bash
 curl -fsSL https://raw.githubusercontent.com/vskrch/apex/main/bootstrap.sh | bash -s -- --pointer  # also add pointer blocks
 ```
 
-Pass any [`install.sh`](install.sh) flag after `bash -s --` (`--pointer`, `--copy`, `--force`, `--dry-run`, `--uninstall`, `--purge`, `--repo PATH`). Environment overrides: `APEX_HOME` (checkout path, default `~/.local/share/apex`), `APEX_REF` (branch or tag, default `main`), `APEX_REPO` (git URL or fork).
+Pass any [`install.sh`](install.sh) flag after `bash -s --` (`--pointer`, `--copy`, `--force`, `--dry-run`, `--uninstall`, `--purge`, `--repo PATH`). Environment overrides: `APEX_HOME` (checkout path; default `${XDG_DATA_HOME:-~/.local/share}/apex`), `APEX_REF` (branch or tag, default `main`), `APEX_REPO` (git URL or fork).
 
 ### From a local clone
 
 ```sh
 git clone https://github.com/vskrch/apex.git ~/.local/share/apex
 cd /path/to/your/repo
-~/.local/share/apex/install.sh              # add --pointer to also add a block to AGENTS.md / CLAUDE.md
+~/.local/share/apex/install.sh              # add --pointer to add a block to AGENTS.md (and CLAUDE.md if present)
 ```
 
 What `install.sh` writes inside your repository (and nowhere else):
 
 | Path written | Purpose |
 |---|---|
-| `.agents/skills/apex/` | Skill files, references, templates, and `scripts/apex` (Codex, Gemini CLI, Cursor, opencode, and other Agent Skills hosts) |
+| `.agents/skills/apex/` | Skill files, references, templates, and `scripts/apex` (Codex, Gemini CLI, Cursor, opencode and other Agent Skills hosts) |
 | `.claude/skills/apex` | Relative symlink `../../.agents/skills/apex` for Claude Code (pass `--copy` for a real directory, e.g. on Windows) |
 | `.claude/agents/apex-reviewer.md` | Claude Code's read-only reviewer subagent |
 | `.apex/config.json`, `.apex/lessons.md`, `.apex/.gitignore` | Discovered commands and curated lessons (committed); `.apex/work/` is gitignored |
-| `AGENTS.md` / `CLAUDE.md` *(with `--pointer`)* | Marked block (`<!-- apex:start -->` … `<!-- apex:end -->`) pointing agents to the skill |
+| `AGENTS.md` *(with `--pointer`; and `CLAUDE.md` only if it already exists)* | Marked block (`<!-- apex:start -->` … `<!-- apex:end -->`) pointing agents to the skill |
 
 ### First-time setup
 
-1. Review `.apex/config.json` and run `python3 .agents/skills/apex/scripts/apex verify test lint` (matching your command names) to mark trusted commands verified.
-2. Add any `protected` globs that require explicit approval to change (deployment, infrastructure, production config).
+1. Review `.apex/config.json` and run `python3 .agents/skills/apex/scripts/apex verify test lint` (matching your command names) to record trusted commands as verified.
+2. Add any `protected` globs that require explicit approval to change (deployment, infrastructure, production config, agent config).
 3. Commit `.agents/`, `.claude/`, and `.apex/` so the whole team and CI share the same workflow and rules.
 
 ### Works with
@@ -174,7 +198,7 @@ usage: install.sh [--repo PATH] [--copy] [--pointer] [--force] [--dry-run]
 ```
 
 - **Target safety:** Defaults to `git rev-parse --show-toplevel` of the current directory. Refuses `$HOME`, `/`, non-top-level paths, or symlinks pointing outside the repository.
-- **Non-destructive by default:** Never overwrites or removes a differing file unless `--force` is passed; differing files are left alone and reported. Re-running is idempotent.
+- **Non-destructive by default:** Never overwrites or removes a differing file unless `--force` is passed; differing files are left alone and reported. Re-running is idempotent. Discovery always runs the package's checker, never a differing destination script.
 - **Personal-skill shadow detection:** Checks read-only for an existing personal `apex` skill under `~/.claude/skills/apex` (which shadows project skills in Claude Code) and prints a warning with the fix without touching `$HOME`.
 - **Upgrading:** Preview with `install.sh --dry-run --force`, then run `install.sh --force`. `.apex/config.json` and `.apex/lessons.md` are never overwritten.
 - **Uninstalling:** `install.sh --uninstall` removes the installed skill, link, unchanged agent file, and pointer blocks while keeping `.apex/`. Add `--force` if installed files differ from the package, and `--purge` to also remove `.apex/`.
@@ -185,44 +209,51 @@ usage: install.sh [--repo PATH] [--copy] [--pointer] [--force] [--dry-run]
 
 ## Use
 
-Ask normally in a session (*"Fix PROJ-123"*, *"The checkout test is flaky in CI"*) — the skill's description activates it for code changes, or invoke it directly with `use apex`.
+Ask normally in a session (*"Fix PROJ-123"*, *"The checkout test is flaky in CI"*) — the skill's description activates it for code changes, or invoke it directly with `use apex`. Pure Q&A with no repository change is out of scope.
 
 ### Running `apex` directly
 
 ```sh
 APEX="python3 .agents/skills/apex/scripts/apex"
 
-$APEX status                                                              # repo facts, verified commands, contract state
+$APEX status                                                              # repo facts, commands, contract, next, review, evidence
 $APEX discover --write                                                    # detect stack commands into .apex/config.json
-$APEX verify test lint                                                    # run & mark commands verified
-$APEX contract init --task "Reject expired tokens" --mode Standard \
+$APEX verify test lint                                                    # run & record verified commands (rejects zero tests/mutation)
+$APEX contract init --task "Reject expired tokens" --mode Rigorous \
   --scope "src/auth/**,tests/auth/**"                                     # create .apex/work/contract.md
-$APEX run --expect-fail -- pytest tests/auth/test_tokens.py -k expired    # capture failure before fixing
-$APEX run --label AC1 -- pytest tests/auth/test_tokens.py -k expired      # record passing evidence tied to tree SHA
-$APEX flaky -n 20 -- npx playwright test tests/checkout.spec.ts           # measure flake rate & failure signatures
-$APEX diff                                                                # check scope, tests, sleeps, secrets, leftovers
+$APEX run --expect-fail --expect-match 'AssertionError' -- pytest tests/auth/test_tokens.py -k expired
+$APEX run --label AC1 -- pytest tests/auth/test_tokens.py -k expired      # record fresh evidence tied to tree SHA
+$APEX flaky -n 20 -- npx playwright test tests/checkout.spec.ts           # measure flake rate & signatures
+$APEX diff                                                                # scope, tests, sleeps, secrets, config, leftovers
+$APEX secrets --all                                                       # whole-tree secret scan (path:line:rule only)
 $APEX evidence --table                                                    # verify criteria & print PR trace table
-$APEX review-brief                                                        # generate .apex/work/review-brief.md
+$APEX review-brief                                                        # generate .apex/work/review-brief.md (Snapshot: line)
+$APEX review-record --file .apex/work/verdict.md --reviewer codex         # bind verdict (with Snapshot) to tree/contract/base/scope
+$APEX check                                                               # final gate: fresh diff + evidence + review
+$APEX check --diff-only                                                   # contract-free diff scan (CI pre-check)
 ```
 
-Exit codes: `0` ok · `1` check failed or blocking finding · `2` usage or environment error.
+Exit codes: `0` ok · `1` check failed or blocking finding · `2` usage or environment error. `apex run` propagates the wrapped command's exit code (e.g. `124` on timeout), and interrupts return `130`.
 
 <details>
-<summary>Full CLI reference, 14 <code>apex diff</code> rules, discovery detectors, and file schemas</summary>
+<summary>Full CLI reference, 24 <code>apex diff</code> rules, discovery detectors and state</summary>
 
 #### Commands
 
 | Command | Summary |
 |---|---|
-| `status` | One-screen summary of root, branch, base, dirty count, verified/unverified commands, protected globs, lessons headings, and contract/evidence state |
-| `discover [--write]` | Scans repo manifests and prints JSON; `--write` creates `.apex/` and merges missing keys without overwriting or auto-verifying |
-| `verify <name>…` | Executes configured commands via `run`; exit `0` sets `verified` to today's ISO date (`test_one` accepts `--target`) |
+| `status [--json]` | One-screen summary of root, branch, base, dirty count, verified/unverified commands, protected globs, lessons, contract progress, next criterion, review state and evidence freshness |
+| `discover [--write]` | Scans repo manifests/CI/framework configs and prints JSON; `--write` creates `.apex/` and merges missing keys without overwriting or auto-verifying |
+| `verify <name>… [--target T] [--timeout S]` | Runs configured commands through `run`; records recipe/target-bound verification date or last exit in `.apex/work/verified.json`; rejects duplicate names, zero-test success and tree mutation |
 | `contract init [...]` | Writes `.apex/work/contract.md` from the template (`--task`, `--mode`, `--scope`, `--source`, `--base`, `--force`) |
-| `run [--label L] [--expect-fail] [--timeout S] [--tail N] -- CMD…` | Runs `CMD`, writes redacted output to `.apex/work/logs/E<n>.log`, and appends an entry to `evidence.jsonl` stamped with the working-tree SHA |
-| `flaky [-n N] [--timeout S] [--stop-after K] [--expect-flaky] -- CMD…` | Runs `CMD` `N` times (default `10`), prints pass/fail rate, min/median/max duration, and normalized failure signatures |
-| `diff [--base REF] [--scope G …] [--contract P] [--only R,R] [--json] [--no-record]` | Evaluates staged, unstaged, and untracked non-ignored changes against `base` (excluding `.apex/work/`) |
-| `evidence [--contract P] [--table] [--json]` | Verifies every `must` row has fresh, passing `E<n>` evidence (and fresh passing `diff` in Standard/Rigorous mode) |
-| `review-brief [--base REF] [--contract P]` | Builds `.apex/work/review-brief.md` with reviewer instructions, criteria (Status/Evidence stripped), Exceptions (Notes stripped), diff stat, and evidence facts |
+| `run [--label L] [--expect-fail] [--expect-match RE] [--timeout S] [--tail N] -- CMD…` | Runs `CMD`, writes redacted output to `.apex/work/logs/E<n>.log`, and appends an entry to `evidence.jsonl` stamped with the pre-run working-tree SHA; mutating runs are invalidated |
+| `flaky [-n N] [--timeout S] [--stop-after K] [--expect-flaky] [--json] -- CMD…` | Runs `CMD` `N` times (default `10`), prints pass/fail rate, min/median/max duration and normalized failure signatures; `--expect-flaky` requires a valid pass + real failure and no tree drift |
+| `diff [--base REF] [--scope G …] [--contract P] [--only R,R] [--json] [--no-record] [--policy-from-base]` | Evaluates staged, unstaged and untracked non-ignored changes against `base` (excluding `.apex/work/`); `--policy-from-base` requires explicit `--base`, enforces base-commit policy, fails closed and ignores candidate base/scope/exceptions/inline waivers |
+| `secrets [--base REF] [--all] [--contract P] [--json]` | Scans changed files (or all tracked/untracked non-ignored files) for credentials; prints only `path:line:rule`, never values |
+| `evidence [--contract P] [--table] [--json]` | Verifies `must` rows have fresh passing oracle-matching evidence, valid review in Rigorous, and a fresh passing full `diff` (contract exceptions and policy digest bound) in Standard/Rigorous |
+| `check [--base REF] [--contract P] [--json] [--no-record] [--diff-only] [--policy-from-base]` | Final gate: full diff + evidence (+ review) in one command; no contract exits `2` unless `--diff-only` is passed (which ignores any contract) |
+| `review-brief [--base REF] [--contract P]` | Builds `.apex/work/review-brief.md` with reviewer instructions, a `Snapshot:` id, criteria (Status/Evidence stripped), Slices/Rulings, Exceptions (Notes stripped), rules paths, diff stat and evidence facts |
+| `review-record --reviewer NAME [--verdict APPROVE\|REJECT] [--file PATH] [--summary TEXT] [--snapshot ID] [--base REF] [--contract P]` | Records a reviewer verdict bound to tree, contract SHA, base, scope and snapshot (requires matching `--snapshot` or a `Snapshot:` line in `--file`); exit `0` APPROVE / `1` REJECT |
 
 #### `apex diff` rules
 
@@ -230,20 +261,39 @@ Exit codes: `0` ok · `1` check failed or blocking finding · `2` usage or envir
 |---|---|---|---|
 | `scope` | `BLOCK` | changed files | Files outside `--scope` / contract `Scope:` (`.apex/config.json`, `.apex/lessons.md`, `.apex/.gitignore` always allowed) |
 | `protected` | `BLOCK` | changed files | Files matching `protected` globs in `.apex/config.json` |
-| `deleted-test` | `BLOCK` | deleted files | Deleted test files |
+| `deleted-test` | `BLOCK` | deleted/renamed/type-changed files | Deleted test files, tests renamed out of test paths, or tests replaced by symlinks |
 | `deleted-file` | `WARN` | deleted files | Other deleted files |
-| `assert-removed` | `BLOCK` | test files | Removed assertion lines outnumbering added assertions in the file |
-| `skip-added` | `BLOCK` | test files | `.skip(`, `xit(`, `xdescribe(`, `xtest(`, `.only(`, `test.fixme`, `@Disabled`, `@Ignore`, `pytest.mark.skip`, `pytest.mark.xfail`, `unittest.skip`, `t.Skip(`, `#[ignore]`, `enabled = false` |
-| `retry-added` | `BLOCK` | test files & config | `retries: N≥1`, `@Retry`, `retryAnalyzer`, `--reruns`, `pytest.mark.flaky`, `jest.retryTimes`, `this.retries(`, rerun flags |
-| `suppress-added` | `BLOCK` | all files | `eslint-disable`, `# noqa`, `# type: ignore`, `@ts-ignore`, `@ts-expect-error`, `@ts-nocheck`, `@SuppressWarnings`, `nolint`, `pylint: disable`, `pragma: no cover`, `\|\| true`, `continue-on-error: true`, `allow_failure: true`, `--no-verify` |
-| `sleep-added` | `BLOCK` | test files & `sleep_paths` | `time.sleep(`, `Thread.sleep(`, `waitForTimeout(`, `wait_for_timeout(`, `cy.wait(<digit>`, `browser.pause(`, `driver.sleep(`, `TimeUnit.*.sleep(`, `Task.Delay(`, `asyncio.sleep(<digit>`, `setTimeout` promise, shell `sleep <digit>` |
-| `secret` | `BLOCK` | all text files | AWS/GitHub/Slack/Google/Stripe keys, private keys, JWTs, literal credential assignments (≥ 8 chars, non-placeholder), `.env` / `*.pem` / `id_rsa*` / keystore files |
-| `debug-left` | `BLOCK` | all files | `debugger;`, `breakpoint()`, `pdb.set_trace`, `binding.pry`, `byebug` |
+| `assert-removed` | `BLOCK` | test files | Removed assertion lines outnumbering added assertions |
+| `assertion-changed` | `WARN` | test files | Equal number of assertion lines replaced one-for-one |
+| `skip-added` | `BLOCK` | test files | `.skip`, `xit`, `xdescribe`, `xtest`, `xcontext`, `.only`, `test.fixme`, `.todo`, `@Disabled`, `@Ignore`, `pytest.mark.skip/skipif/xfail`, `pytest.skip/xfail`, `unittest.skip`, `t.Skip`, `this.skip`, `.skipNow`, `#[ignore]`, `enabled = false` |
+| `retry-added` | `BLOCK` | test files & config | `retries`, `@Retry`, `retryAnalyzer`, `--reruns`, `pytest.mark.flaky`, `jest.retryTimes`, `this.retries`, `maxRetries`/`retryCount` ≥1, rerun flags |
+| `suppress-added` | `BLOCK` | all files (WARN in docs) | `eslint-disable`, `noqa`, `type: ignore`, `@ts-*`, `@SuppressWarnings`, `nolint`, `pylint: disable/skip-file`, `pyright: ignore`, `pragma: no cover`, `NOSONAR`, coverage ignores, `#[allow(`, `@SuppressLint`, `\|\| true`, `continue-on-error`, `allow_failure`, `--no-verify`, `--no-check` |
+| `sleep-added` | `BLOCK` | test files & `sleep_paths` | `time.sleep`, `Thread.sleep`, `sleep(n)`, `waitForTimeout`, `cy.wait(n)`, `browser.pause`, `driver.sleep`, `Task.Delay`, `implicitlyWait`, `asyncio.sleep(n)`, `setTimeout` promises/positive delays, shell `sleep n` |
+| `tautology-added` | `BLOCK` | test files | `assert True`, `assert 1 == 1`, `expect(true).toBe(true)`, `assertTrue(True)` |
+| `test-config-weakened` | `BLOCK` | test config files | `testPathIgnorePatterns`, `testIgnore`, `collect_ignore`, `--ignore`, `--deselect`, `--passWithNoTests`, `addopts` with `-k`/ignore, `-k "not ..."` |
+| `secret` | `BLOCK` | all text files | AWS/GitHub/GitLab/Slack/Google/Stripe/Anthropic/OpenAI/npm/PyPI/DigitalOcean/HuggingFace/SendGrid keys, private keys, JWTs, literal credential assignments/defaults/URL credentials, credential-bearing filenames |
+| `debug-left` | `BLOCK` | all files (WARN in docs) | `debugger;`, `breakpoint()`, `pdb.set_trace`, `binding.pry`, `byebug` |
 | `print-added` | `WARN` | non-test source | `console.log(`, `print(`, `System.out.println(`, `fmt.Println(` |
-| `mutation-left` | `BLOCK` | changed files | Leftover `APEX-MUTATION` marker anywhere in current file content |
+| `mutation-left` | `BLOCK` | changed files | Leftover `APEX-MUTATION` marker in current non-binary content |
+| `config-weakened` | `BLOCK` | `.apex/config.json` | Config deleted, renamed/moved, replaced or weakened relative to the trusted policy base: removed patterns, added protected exclusion, changed `base`, changed/removed command |
+| `dependency-changed` | `WARN` | manifests/lockfiles | Dependency manifest or lockfile changed; justify and audit |
+| `ignore-changed` | `WARN` | `.gitignore` | Gitignore changed; ignored files are not part of evidence tree |
+| `binary-added` | `WARN` | added binary files | Binary added; secrets not scanned |
+| `symlink-added` | `WARN` | symlinks | Symlink added or changed |
+| `symlink-escape` | `BLOCK` | symlinks | Symlink target is absolute or escapes the repo (including after renames) |
 | `format-only` | `WARN` | modified files | Empty diff under `git diff -w --ignore-blank-lines` |
+| `unscanned` | `WARN` | oversize/binary test files | File over 5 MB or containing NUL bytes not fully scanned |
 
-See [`DESIGN.md`](DESIGN.md) for the full schema of `.apex/config.json`, `contract.md`, `evidence.jsonl`, and discovery detectors.
+#### State files
+
+| Path | Committed | Purpose |
+|---|---|---|
+| `.apex/config.json` | yes | Verified command cache and repository policy/facts |
+| `.apex/lessons.md` | yes | Curated, reviewed repository lessons |
+| `.apex/.gitignore` | yes | Ignores `work/` |
+| `.apex/work/` | no | Contract, evidence log/logs, review brief, verified cache, optional notes |
+
+See [`DESIGN.md`](DESIGN.md) for full schemas of config, contract, evidence, discovery detectors and evidence/review rules.
 
 </details>
 
@@ -255,33 +305,65 @@ Legitimate cases can be downgraded from `BLOCK` to `WARN` with an explicit reaso
 time.sleep(1.0)  # apex-allow: sleep-added vendor sandbox rate limit is 1 req/s, documented in PAY-88
 ```
 
-For `scope` and `protected` paths, add `- <rule> <glob>: <reason> (approved by <who>)` under `## Exceptions` in `.apex/work/contract.md`.
+For `scope` and `protected` paths, add `- <rule> <glob>: <reason> (approved by <who>)` under `## Exceptions` in `.apex/work/contract.md`. Secrets are never inline-waivable; use an explicit contract exception only for a documented false positive. Review verdicts must include the `Snapshot:` line from `review-brief`; old verdict files cannot be imported onto a changed tree, contract, base or scope.
 
 ### In CI
 
-`apex` runs without a contract in pull-request workflows to block unambiguous shortcuts automatically:
+`apex` runs without a contract in pull-request workflows to block unambiguous shortcuts automatically. Run a pinned checker from outside the candidate worktree and enforce policy from the trusted base with `--policy-from-base` (requires explicit `--base`; fails closed if the base has no valid `.apex/config.json`; ignores candidate contract base/scope/exceptions and inline waivers). The base branch must already have `.apex/config.json`; if it does not, install and commit Apex first or pin a reviewed copy of the checker and config.
 
 ```yaml
 - uses: actions/checkout@v4
   with:
     fetch-depth: 0
-- run: >
-    python3 .agents/skills/apex/scripts/apex diff --no-record
-    --base "origin/${{ github.base_ref }}"
-    --only secret,skip-added,sleep-added,retry-added,suppress-added,debug-left,mutation-left
+    persist-credentials: false
+- name: Fetch pinned Apex checker (reviewed full commit SHA)
+  env:
+    APEX_REPO: https://github.com/vskrch/apex.git
+    APEX_SHA: <reviewed-full-sha>
+  run: |
+    git init -q "$RUNNER_TEMP/apex-checker"
+    git -C "$RUNNER_TEMP/apex-checker" fetch --depth 1 "$APEX_REPO" "$APEX_SHA"
+    git -C "$RUNNER_TEMP/apex-checker" checkout -q --detach FETCH_HEAD
+- name: Apex shortcut diff
+  env:
+    BASE_REF: ${{ github.base_ref }}
+  run: >
+    python3 "$RUNNER_TEMP/apex-checker/skills/apex/scripts/apex" diff --no-record
+    --base "origin/$BASE_REF" --policy-from-base
+    --only "secret,skip-added,sleep-added,retry-added,suppress-added,debug-left,mutation-left,tautology-added,test-config-weakened,config-weakened,symlink-escape,protected"
 ```
 
-Run `deleted-test` and `assert-removed` in a separate non-blocking step so a human reviewer judges intentional test removals.
+Run `deleted-test`, `assert-removed`, `assertion-changed` and dependency/ignore warnings in a separate review step so a human judges intentional changes. Pin third-party actions to full commit SHAs, keep tokens read-only/least-privilege, isolate untrusted PR code from secrets, and make the required aggregate check fail closed when a job is skipped. Local `apex check` is evidence discipline, not tamper-proof attestation; CI required checks remain the merge authority.
 
 ---
+
+## Skill references
+
+The orchestration skill loads only the reference that matches the task:
+
+| Trigger | Reference |
+|---|---|
+| Planning, spec, design, ambiguity, slices | [`references/planning.md`](skills/apex/references/planning.md) |
+| Large repo, compaction, handoff, delegation | [`references/context.md`](skills/apex/references/context.md) |
+| Ticket, criteria, commit, PR | [`references/requirements.md`](skills/apex/references/requirements.md) |
+| Bug, failing/flaky test, regression, incident | [`references/debugging.md`](skills/apex/references/debugging.md) |
+| Tests, oracles, proof, mutation, properties | [`references/verification.md`](skills/apex/references/verification.md) |
+| UI/API/e2e automation, Sauce Labs | [`references/test-automation.md`](skills/apex/references/test-automation.md) |
+| Auth, data, secrets, dependencies, tools/MCP | [`references/security.md`](skills/apex/references/security.md) |
+| Docs, CI, migration, rollout, release | [`references/delivery.md`](skills/apex/references/delivery.md) |
+| Unattended/scheduled/repeated loops | [`references/loops.md`](skills/apex/references/loops.md) |
+| Reviewing any change | [`references/code-review.md`](skills/apex/references/code-review.md) |
+| Config, discovery, lessons, state | [`references/repo-config.md`](skills/apex/references/repo-config.md) |
 
 ## Repository learning
 
-[`.apex/lessons.md`](skills/apex/templates/lessons.md) stores verified, reusable facts for a repository: recurring failures, infrastructure limits, framework pitfalls, and techniques that worked. Agents propose entries as part of the diff for review; it never stores secrets, personal data, or task history. See [`references/repo-config.md`](skills/apex/references/repo-config.md).
+[`.apex/lessons.md`](skills/apex/templates/lessons.md) stores verified, reusable facts for a repository: recurring failures, infrastructure limits, framework pitfalls, techniques that worked, decisions and conventions people get wrong. Agents propose entries as part of the diff before final verification; entries name their evidence, are removed when stale, and never include secrets, personal data or task history. Repeated rule violations should become a deterministic check or template over more prose. See [`references/repo-config.md`](skills/apex/references/repo-config.md).
 
 ---
 
-## Measuring whether it helps
+## Verification and results
+
+Deterministic verification is recorded in [`RESULTS.md`](RESULTS.md): exact commands, pass counts, a claim-to-test matrix, all 24 diff rules, all 12 CLI commands, discovery ecosystems, the Rigorous end-to-end flow and known limitations. A dedicated [`tests/test_promises.py`](tests/test_promises.py) test suite exercises those README promises through the real CLI.
 
 `evals/` tests whether Apex improves real engineering outcomes and whether its extra tokens pay for themselves. Eight small Python projects each plant a realistic trap; the same model runs every case with and without the skill under `claude plugin eval`, and [`evals/score.py`](evals/score.py) runs deterministic hidden checks against each locked workspace copy (plus raw-byte git object scans for leaked secrets).
 
@@ -310,47 +392,37 @@ claude plugin eval . --scaffold --trust-plugin --no-publish --keep-temp --allow-
 python3 evals/score.py <out>
 ```
 
-> **Status:** The deterministic checker (`tests/test_apex.py`), installer (`tests/install.test.sh`), and eval traps/scorer (`tests/test_evals.py`) are verified by the test suite; a live multi-run with/without model evaluation (`evals/RESULTS.md`) has not been published yet.
+> **Status:** Deterministic checker, installer/bootstrap, docs/package contracts, promise matrix and eval fixtures/scorer are verified by the test suite; see [`RESULTS.md`](RESULTS.md). A live multi-run with/without model evaluation has **not** been run yet because the Claude evaluation CLI is not available in this environment. Deterministic tests validate the checker, not model uplift.
 
 ---
 
-## Migrating from Apex v1
+## Design and research
 
-Apex v2 is a clean rewrite focused on single-repository engineering quality. No v1 text is reused; see [`AUDIT.md`](AUDIT.md) for what stayed, what changed, and what moved out.
+- [`DESIGN.md`](DESIGN.md) — interface contract: CLI, config, contract, evidence log, review binding, 24 diff rules, discovery detectors and installer.
+- [`RATIONALE.md`](RATIONALE.md) — why Apex is shaped this way, failure modes targeted, research sources and deliberate exclusions.
+- [`skills/apex/references/`](skills/apex/references) — planning, context/delegation, requirements, verification, test automation, debugging, code review, security, delivery, autonomous loops, repo config.
 
-| Apex v1 | Apex v2 |
-|---|---|
-| Global install into ~25 tools (`bootstrap.sh`, `$HOME`) | Repository-scoped install only (`install.sh`) |
-| `dist/apex.md` single-file prompt (~45 KB) | Progressive loading: `SKILL.md` (~6.9 KB) + 6 triggered references |
-| `Quick` / `Standard` / `Deep` | `Lightweight` / `Standard` / `Rigorous` |
-| `Frame` block in prose | Structured Done Contract (`.apex/work/contract.md`) |
-| `"evidence from this run"` (prompt rule) | `apex run` + `apex evidence` (working-tree SHA verified) |
-| Scope & test checks (prompt rule) | `apex diff` (14 deterministic rules, CI-runnable) |
-| `critic` subagent | `apex-reviewer` + `apex review-brief` |
-| `DONE`, `CONVERGED`, `STUCK`, `BUDGET` | Same four + `BLOCKED` |
-
-> **Coexistence note:** Because both versions use the skill name `apex`, a personal v1 skill at `~/.claude/skills/apex` takes precedence over `<repo>/.claude/skills/apex` in Claude Code. `install.sh` detects this read-only and warns you; remove or repoint the personal v1 link where you want v2 active.
+Key sources include Matt Pocock's skills, Anthropic engineering guidance and `anthropics/skills`, OpenAI Codex/harness practices, OpenSpec, GitHub Spec Kit, Kiro specs and AWS AI-DLC, `obra/superpowers`, `multica-ai/andrej-karpathy-skills`, `addyosmani/agent-skills`, `affaan-m/ECC`, behavior patterns from `ui-ux-pro-max-skill`/`caveman`/`taste-skill`/`i-have-adhd`, OWASP/MCP security guidance, and verification/reliability research. See [`RATIONALE.md`](RATIONALE.md) for URLs and what was adopted or rejected.
 
 ---
 
 ## Package layout
 
 ```text
-.claude-plugin/plugin.json      plugin manifest for `claude plugin validate` and `claude plugin eval`
+.claude-plugin/plugin.json      plugin manifest and unified package version
 skills/apex/
-  SKILL.md                      core orchestration protocol (86 lines)
-  references/                   code-review · debugging · repo-config · requirements · test-automation · verification
+  SKILL.md                      orchestration, autonomy, SDLC flow and reference map
+  references/                   planning · context · requirements · verification · test-automation
+                                debugging · code-review · security · delivery · loops · repo-config
   scripts/apex                  single-file Python 3.8+ deterministic checker
-  templates/                    done-contract.md · config.json · lessons.md
+  templates/                    done-contract.md · lessons.md
 agents/apex-reviewer.md         read-only independent reviewer subagent
 bootstrap.sh                    one-line curl installer: clones/updates Apex and runs install.sh
 install.sh                      repository-scoped installer
 evals/                          8 evaluation cases, evalcommon.py, score.py, METHOD.md
-tests/                          unittest suites (test_apex.py, test_evals.py), install.test.sh, bootstrap.test.sh
-docs/                           adaptive light/dark README banners
-.github/workflows/check.yml     CI: shellcheck, Python 3.8 & 3.12 on Linux & macOS, install & bootstrap tests
-DESIGN.md                       interfaces: config, contract, evidence log, apex CLI, diff rules, installer
-AUDIT.md                        v1 audit and v2 architectural changes
+tests/                          test_apex.py · test_promises.py · test_docs.py · test_evals.py · install/bootstrap shell tests
+docs/                           adaptive light/dark README banners and architecture
+README.md · RESULTS.md · DESIGN.md · RATIONALE.md
 ```
 
 ## Develop
@@ -369,13 +441,3 @@ On macOS, CI also verifies `/bin/bash tests/install.test.sh` and `/bin/bash test
 ## Licence
 
 MIT. See [LICENSE](LICENSE).
-
-## Sources
-
-Apex v2 builds on ideas from these projects and engineering write-ups (restated in original words):
-
-- Matt Pocock, [skills](https://github.com/mattpocock/skills) — TDD, diagnosing bugs, code review, requirements/specs, and tracer-bullet planning.
-- Dietrich Gebert, [ponytail](https://github.com/DietrichGebert/ponytail) — smallest complete change.
-- Addy Osmani, [agent-skills](https://github.com/addyosmani/agent-skills) — hardening and source-driven engineering workflows.
-- Anthropic engineering — [Effective harnesses for long-running agents](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents), [Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents), and separate-context rubric grading.
-- [Agent Skills specification](https://agentskills.io/specification) — the portable skill format Apex follows.
