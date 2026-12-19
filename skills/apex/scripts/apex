@@ -4759,7 +4759,7 @@ def _heal_plan(root, base_arg=None, contract_arg=None):
         elif rule == "secret":
             cmd = "remove literal secret in %s:%s and run apex secrets --all" % (fpath, fline)
         elif rule == "mutation-left":
-            cmd = "remove APEX-MUTATION marker in %s:%s" % (fpath, fline)
+            cmd = "remove %s marker in %s:%s" % (MARKER, fpath, fline)
         elif rule == "sleep-added":
             cmd = "replace fixed sleep in %s:%s with polling/event wait" % (fpath, fline)
         elif rule == "retry-added":
