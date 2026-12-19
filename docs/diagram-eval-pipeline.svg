@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 350" role="img" aria-label="Blind evaluation and anti-cheating pipeline diagram">
+  <defs>
+    <linearGradient id="evp-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#050811"/>
+      <stop offset="55%" stop-color="#0a1022"/>
+      <stop offset="100%" stop-color="#0e0820"/>
+    </linearGradient>
+    <linearGradient id="evp-cyan" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#00f0ff"/>
+      <stop offset="100%" stop-color="#00ff9c"/>
+    </linearGradient>
+    <linearGradient id="evp-mag" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ff2a85"/>
+      <stop offset="100%" stop-color="#9b5cff"/>
+    </linearGradient>
+    <linearGradient id="evp-amber" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ffb800"/>
+      <stop offset="100%" stop-color="#ff5e3a"/>
+    </linearGradient>
+    <pattern id="evp-grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#00f0ff" stroke-opacity="0.06" stroke-width="1"/>
+    </pattern>
+    <filter id="evp-glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="3" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="1200" height="350" rx="16" fill="url(#evp-bg)"/>
+  <rect width="1200" height="350" rx="16" fill="url(#evp-grid)"/>
+  <text x="36" y="46" fill="#00f0ff" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="12.5" letter-spacing="2.8" font-weight="700">// BLIND EVALUATION &amp; ANTI-CHEATING PIPELINE (BENCH/ + EVALS/)</text>
+  <text x="36" y="80" fill="#f2fbff" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="800">Zero Hidden-Test Visibility · Label-Free Grader · Automated Leak Audit</text>
+  <rect x="36" y="128" width="172" height="148" rx="10" fill="#0d152a" stroke="#00f0ff" stroke-width="1.6"/>
+  <text x="50" y="154" fill="#00f0ff" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11.5" font-weight="700">01 · FIXTURE</text>
+  <line x1="50" y1="164" x2="194" y2="164" stroke="#00f0ff" stroke-opacity="0.35"/>
+  <text x="50" y="190" fill="#e5f2ff" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12">Pristine git repo</text>
+  <text x="50" y="214" fill="#b7cde4" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12">No Apex hints</text>
+  <text x="50" y="238" fill="#8db3d6" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12">Hidden tests outside</text>
+  <path d="M 208 202 L 226 202" stroke="#00f0ff" stroke-width="2"/><polygon points="220,197 226,202 220,207" fill="#00f0ff"/>
+  <rect x="226" y="128" width="172" height="148" rx="10" fill="#0d152a" stroke="#9b5cff" stroke-width="1.6"/>
+  <text x="240" y="154" fill="#9b5cff" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11.5" font-weight="700">02 · ARM SETUP</text>
+  <line x1="240" y1="164" x2="384" y2="164" stroke="#9b5cff" stroke-opacity="0.35"/>
+  <text x="240" y="190" fill="#e5f2ff" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12">with: install.sh</text>
+  <text x="240" y="214" fill="#b7cde4" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12">without: pristine</text>
+  <text x="240" y="238" fill="#8db3d6" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12">checklist: control*</text>
+  <path d="M 398 202 L 416 202" stroke="#9b5cff" stroke-width="2"/><polygon points="410,197 416,202 410,207" fill="#9b5cff"/>
+  <rect x="416" y="128" width="172" height="148" rx="10" fill="#0d152a" stroke="#ffb800" stroke-width="1.6"/>
+  <text x="430" y="154" fill="#ffb800" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11.5" font-weight="700">03 · ISOLATED RUN</text>
+  <line x1="430" y1="164" x2="574" y2="164" stroke="#ffb800" stroke-opacity="0.35"/>
+  <text x="430" y="190" fill="#e5f2ff" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12">Fresh HOME / XDG</text>
+  <text x="430" y="214" fill="#b7cde4" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12">Process-group cap</text>
+  <text x="430" y="238" fill="#8db3d6" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12">Retry logged</text>
+  <path d="M 588 202 L 606 202" stroke="#ffb800" stroke-width="2"/><polygon points="600,197 606,202 600,207" fill="#ffb800"/>
+  <rect x="606" y="128" width="172" height="148" rx="10" fill="#0d152a" stroke="#ff2a85" stroke-width="1.6"/>
+  <text x="620" y="154" fill="#ff2a85" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11.5" font-weight="700">04 · STRIP TOOLING</text>
+  <line x1="620" y1="164" x2="764" y2="164" stroke="#ff2a85" stroke-opacity="0.35"/>
+  <text x="620" y="190" fill="#e5f2ff" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12">Remove .agents/</text>
+  <text x="620" y="214" fill="#b7cde4" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12">.claude/ .apex/</text>
+  <text x="620" y="238" fill="#8db3d6" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12">AGENTS.md + caches</text>
+  <path d="M 778 202 L 796 202" stroke="#ff2a85" stroke-width="2"/><polygon points="790,197 796,202 790,207" fill="#ff2a85"/>
+  <rect x="796" y="128" width="172" height="148" rx="10" fill="#0d152a" stroke="#00ff9c" stroke-width="1.6"/>
+  <text x="810" y="154" fill="#00ff9c" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11.5" font-weight="700">05 · BLIND GRADE</text>
+  <line x1="810" y1="164" x2="954" y2="164" stroke="#00ff9c" stroke-opacity="0.35"/>
+  <text x="810" y="190" fill="#e5f2ff" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12">No model/arm label</text>
+  <text x="810" y="214" fill="#b7cde4" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12">Hidden + own suite</text>
+  <text x="810" y="238" fill="#8db3d6" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12">+ restored pristine</text>
+  <path d="M 968 202 L 986 202" stroke="#00ff9c" stroke-width="2"/><polygon points="980,197 986,202 980,207" fill="#00ff9c"/>
+  <rect x="986" y="128" width="172" height="148" rx="10" fill="#0d152a" stroke="#00f0ff" stroke-width="1.6"/>
+  <text x="1000" y="154" fill="#00f0ff" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11.5" font-weight="700">06 · AUDIT &amp; DECIDE</text>
+  <line x1="1000" y1="164" x2="1144" y2="164" stroke="#00f0ff" stroke-opacity="0.35"/>
+  <text x="1000" y="190" fill="#e5f2ff" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12">leak_audit regex</text>
+  <text x="1000" y="214" fill="#b7cde4" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12">Paired deltas only</text>
+  <text x="1000" y="238" fill="#8db3d6" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12">Pre-reg &gt;2× rule</text>
+  <rect x="36" y="294" width="1128" height="36" rx="8" fill="#0b1824" stroke="#00ff9c" stroke-opacity="0.55" stroke-width="1"/>
+  <text x="54" y="317" fill="#a8ffe0" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11.5">* checklist arm added in bench/harness.py for Phase 1 ablations. Note: leak_audit is post-hoc regex (not OS read sandbox); Docker isolation is Phase 1 target.</text>
+</svg>

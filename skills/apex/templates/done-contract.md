@@ -28,4 +28,8 @@ Scope: {scope}
 
 - None.
 
+## Proof limits
+
+- None.
+
 ## Notes

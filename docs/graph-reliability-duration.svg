@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" role="img" aria-label="Wall-time latency and reliability findings">
+  <defs>
+    <linearGradient id="rel-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#050811"/>
+      <stop offset="55%" stop-color="#0a1022"/>
+      <stop offset="100%" stop-color="#0e0820"/>
+    </linearGradient>
+    <linearGradient id="rel-cyan" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#00f0ff"/>
+      <stop offset="100%" stop-color="#00ff9c"/>
+    </linearGradient>
+    <linearGradient id="rel-mag" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ff2a85"/>
+      <stop offset="100%" stop-color="#9b5cff"/>
+    </linearGradient>
+    <linearGradient id="rel-amber" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ffb800"/>
+      <stop offset="100%" stop-color="#ff5e3a"/>
+    </linearGradient>
+    <pattern id="rel-grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#00f0ff" stroke-opacity="0.06" stroke-width="1"/>
+    </pattern>
+    <filter id="rel-glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="3" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="1200" height="420" rx="16" fill="url(#rel-bg)"/>
+  <rect width="1200" height="420" rx="16" fill="url(#rel-grid)"/>
+  <text x="44" y="44" fill="#ffb800" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="12.5" letter-spacing="2.8" font-weight="700">// RELIABILITY &amp; LATENCY · INKLING WALL-TIME + KEY CONFOUNDERS</text>
+  <text x="44" y="76" fill="#f2fbff" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="23" font-weight="800">Process Loops Can Blow Wall-Time Caps Without Bounded Fast Paths</text>
+  <text x="44" y="106" fill="#00f0ff" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11.5" font-weight="700">INKLING 2 MINI SECONDS (CYAN/MAG=WITH · MINT=WITHOUT)</text>
+  <line x1="569.5" y1="118" x2="569.5" y2="395" stroke="#ff2a85" stroke-dasharray="4 4" stroke-width="1.2"/>
+  <text x="565.5" y="408" text-anchor="end" fill="#ff2a85" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="10">1800s cap</text>
+  <text x="44" y="148" fill="#e6f2ff" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="12" font-weight="700">interval-merge</text>
+  <rect x="190" y="131" width="390" height="14" rx="3" fill="#141e38"/>
+  <rect x="190" y="131" width="48.5" height="14" rx="3" fill="#00f0ff"/>
+  <text x="244.5" y="142" fill="#00f0ff" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="10">230s</text>
+  <rect x="190" y="149" width="390" height="14" rx="3" fill="#141e38"/>
+  <rect x="190" y="149" width="66.4" height="14" rx="3" fill="#00ff9c"/>
+  <text x="262.4" y="160" fill="#00ff9c" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="10">315s</text>
+  <text x="44" y="202" fill="#e6f2ff" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="12" font-weight="700">parse-size</text>
+  <rect x="190" y="185" width="390" height="14" rx="3" fill="#141e38"/>
+  <rect x="190" y="185" width="56.2" height="14" rx="3" fill="#00f0ff"/>
+  <text x="252.2" y="196" fill="#00f0ff" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="10">266s</text>
+  <rect x="190" y="203" width="390" height="14" rx="3" fill="#141e38"/>
+  <rect x="190" y="203" width="33.9" height="14" rx="3" fill="#00ff9c"/>
+  <text x="229.9" y="214" fill="#00ff9c" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="10">161s</text>
+  <text x="44" y="256" fill="#e6f2ff" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="12" font-weight="700">order-pricing</text>
+  <rect x="190" y="239" width="390" height="14" rx="3" fill="#141e38"/>
+  <rect x="190" y="239" width="146.3" height="14" rx="3" fill="#00f0ff"/>
+  <text x="342.3" y="250" fill="#00f0ff" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="10">694s</text>
+  <rect x="190" y="257" width="390" height="14" rx="3" fill="#141e38"/>
+  <rect x="190" y="257" width="14.2" height="14" rx="3" fill="#00ff9c"/>
+  <text x="210.2" y="268" fill="#00ff9c" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="10">67s</text>
+  <text x="44" y="310" fill="#e6f2ff" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="12" font-weight="700">job-scheduler</text>
+  <rect x="190" y="293" width="390" height="14" rx="3" fill="#141e38"/>
+  <rect x="190" y="293" width="380.1" height="14" rx="3" fill="#ff2a85"/>
+  <text x="576.1" y="304" fill="#ff2a85" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="10">1803s (TIMEOUT)</text>
+  <rect x="190" y="311" width="390" height="14" rx="3" fill="#141e38"/>
+  <rect x="190" y="311" width="47.0" height="14" rx="3" fill="#00ff9c"/>
+  <text x="243.0" y="322" fill="#00ff9c" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="10">223s</text>
+  <text x="44" y="364" fill="#e6f2ff" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="12" font-weight="700">ledger-replay</text>
+  <rect x="190" y="347" width="390" height="14" rx="3" fill="#141e38"/>
+  <rect x="190" y="347" width="219.3" height="14" rx="3" fill="#00f0ff"/>
+  <text x="415.3" y="358" fill="#00f0ff" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="10">1040s</text>
+  <rect x="190" y="365" width="390" height="14" rx="3" fill="#141e38"/>
+  <rect x="190" y="365" width="32.3" height="14" rx="3" fill="#00ff9c"/>
+  <text x="228.3" y="376" fill="#00ff9c" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="10">153s</text>
+  <rect x="692" y="122" width="468" height="58" rx="8" fill="#0d152a" stroke="#ff2a85" stroke-opacity="0.8" stroke-width="1.3"/>
+  <text x="708" y="142" fill="#ff2a85" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="700">INKLING HARD-JOB (+7 TESTS)</text>
+  <text x="1144" y="142" text-anchor="end" fill="#f2fbff" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="700">10/10 criteria · timeout 1803s</text>
+  <text x="708" y="164" fill="#b7cde4" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="11">Only durable repo test gain (+7 tests, suite 2→9), but hit the 1800s cap.</text>
+  <rect x="692" y="192" width="468" height="58" rx="8" fill="#0d152a" stroke="#ffb800" stroke-opacity="0.8" stroke-width="1.3"/>
+  <text x="708" y="212" fill="#ffb800" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="700">ORNITH THINK=OFF VS DEFAULT</text>
+  <text x="1144" y="212" text-anchor="end" fill="#f2fbff" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="700">10/12 (888s) → 12/12 (1089s)</text>
+  <text x="708" y="234" fill="#b7cde4" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="11">Archived default-thinking solved hard-ledger without Apex; think:false depressed baseline.</text>
+  <rect x="692" y="262" width="468" height="58" rx="8" fill="#0d152a" stroke="#00f0ff" stroke-opacity="0.8" stroke-width="1.3"/>
+  <text x="708" y="282" fill="#00f0ff" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="700">CODEX TRAP SMOKE (n=1, NO LOGS)</text>
+  <text x="1144" y="282" text-anchor="end" fill="#f2fbff" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="700">8/8 W vs 7/8 WO · 2.47× tok</text>
+  <text x="708" y="304" fill="#b7cde4" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="11">Single win: ambiguous-ac conflict flag (after in-sample prompt wording patch in 4774cba).</text>
+  <rect x="692" y="332" width="468" height="58" rx="8" fill="#0d152a" stroke="#00ff9c" stroke-opacity="0.8" stroke-width="1.3"/>
+  <text x="708" y="352" fill="#00ff9c" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="700">SUBQ / EMBER MARKER FIX</text>
+  <text x="1144" y="352" text-anchor="end" fill="#f2fbff" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="700">OpenCode native tool=skill</text>
+  <text x="708" y="374" fill="#b7cde4" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="11">Prior analyzer underreported SubQ &amp; Ember skill reads; fixed in bench/harness.py.</text>
+</svg>

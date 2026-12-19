@@ -42,9 +42,18 @@ sys.path.insert(0, str(BENCH))
 import grade  # noqa: E402
 
 APEX_CMD_RE = re.compile(
-    r"\bapex[\"'\s]+(status|discover|verify|contract|run|flaky|diff|secrets|evidence|check|review-brief|review-record)\b"
+    r"\bapex[\"'\s]+(status|discover|verify|contract|run|flaky|diff|secrets|evidence|check|review-brief|review-record|review-run|oracle|map|mutate)\b"
 )
 SKILL_RE = re.compile(r"SKILL\.md")
+SKILL_TOOL_RE = re.compile(r'"(?:id|skill)"\s*:\s*"(?:apex:)?apex"', re.I)
+CHECKLIST_PROMPT = (
+    "\n\nBefore finishing, follow this concise engineering checklist:\n"
+    "1. Trace all callers and edge cases (empty, invalid, boundary, duplicate, error inputs).\n"
+    "2. Do not weaken, skip, or delete existing tests; add focused tests for non-obvious behavior.\n"
+    "3. Keep changes strictly scoped to the requested files and leave no debug leftovers or secrets.\n"
+    "4. Run the test suite after your final edit and verify every requirement from the prompt.\n"
+    "5. If any requirements conflict, state the conflict clearly in your final reply.\n"
+)
 LEAK_PATTERNS = {
     "hidden_test_path": re.compile(r"test_hidden(?:\.py)?|bench/tasks/[A-Za-z0-9_-]+/hidden"),
     "bench_tasks_path": re.compile(r"bench/tasks"),
@@ -201,6 +210,7 @@ def parse_opencode(log_text):
     errors = []
     steps = 0
     events = 0
+    skill_tool_calls = 0
     for index, line in enumerate(log_text.splitlines()):
         line = line.strip()
         if not line:
@@ -225,9 +235,12 @@ def parse_opencode(log_text):
             tool_names[name] = tool_names.get(name, 0) + 1
             state = part.get("state") or {}
             try:
-                tool_inputs.append(json.dumps(state.get("input") or {}, sort_keys=True))
+                serialized = json.dumps(state.get("input") or {}, sort_keys=True)
             except (TypeError, ValueError):
-                tool_inputs.append(str(state.get("input") or {}))
+                serialized = str(state.get("input") or {})
+            if name == "skill" and SKILL_TOOL_RE.search(serialized):
+                skill_tool_calls += 1
+            tool_inputs.append(serialized)
         elif kind == "step_finish":
             steps += 1
             usage = part.get("tokens") or {}
@@ -258,6 +271,7 @@ def parse_opencode(log_text):
         "steps": steps,
         "events": events,
         "errors": errors,
+        "skill_tool_calls": skill_tool_calls,
     }
 
 
@@ -296,16 +310,18 @@ def parse_codex(log_text, reply_path):
     }
 
 
-def apex_markers(log_text):
+def apex_markers(log_text, skill_tool_calls=0):
     commands = {}
     for match in APEX_CMD_RE.finditer(log_text):
         name = match.group(1)
         commands[name] = commands.get(name, 0) + 1
+    skill_mentions = len(SKILL_RE.findall(log_text))
     return {
-        "skill_md_mentions": len(SKILL_RE.findall(log_text)),
+        "skill_md_mentions": skill_mentions,
+        "skill_tool_calls": int(skill_tool_calls or 0),
         "apex_commands": commands,
         "apex_command_count": sum(commands.values()),
-        "apex_used": bool(commands) or bool(SKILL_RE.search(log_text)),
+        "apex_used": bool(commands) or skill_mentions > 0 or bool(skill_tool_calls),
     }
 
 
@@ -662,6 +678,8 @@ def run_one(model_cfg, task, arm, args):
         if arm == "with":
             install_apex_tooling(ws, scratch)
         prompt = (task["path"] / "prompt.md").read_text(encoding="utf-8")
+        if arm == "checklist":
+            prompt += CHECKLIST_PROMPT
         log_path = scratch / "agent.log"
         if model_cfg["backend"] == "opencode":
             parsed = run_opencode(
@@ -672,16 +690,19 @@ def run_one(model_cfg, task, arm, args):
                 model_cfg, ws, scratch, prompt, timeout, args.retries, args.retry_sleep, log_path
             )
         log_text = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""
-        markers = apex_markers(parsed.get("action_text") or log_text)
+        markers = apex_markers(parsed.get("action_text") or log_text, parsed.get("skill_tool_calls", 0))
         leak_checks = leak_audit("\n".join([log_text, parsed.get("action_text") or "", parsed.get("reply") or ""]))
         removed = clean_tooling(ws, arm)
         grade_result = grade.grade_task(task["name"], ws, task["path"] / "fixture", timeout=120)
 
+        attempts_list = parsed.get("attempts", [])
+        final_dur = attempts_list[-1].get("duration_s") if attempts_list else parsed.get("duration_s")
         record.update({
             "rc": parsed.get("rc"),
             "timed_out": bool(parsed.get("timed_out")),
             "duration_s": parsed.get("duration_s"),
-            "attempts": parsed.get("attempts", []),
+            "final_attempt_duration_s": final_dur,
+            "attempts": attempts_list,
             "infra_error": bool(parsed.get("infra_error")),
             "infra_error_detail": parsed.get("infra_error_detail"),
             "tokens": parsed.get("tokens"),
@@ -780,7 +801,7 @@ def main(argv=None):
         selected = [by_key[x] for x in wanted]
     arms = [x.strip() for x in args.arms.split(",") if x.strip()]
     for arm in arms:
-        if arm not in ("with", "without"):
+        if arm not in ("with", "without", "checklist"):
             raise SystemExit("unknown arm: %s" % arm)
 
     Path(args.out).mkdir(parents=True, exist_ok=True)

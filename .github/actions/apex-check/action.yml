@@ -1,0 +1,52 @@
+name: Apex Check
+description: Run Apex's deterministic anti-shortcut diff gate and secret scan using trusted base-branch policy.
+author: vskrch
+inputs:
+  base-ref:
+    description: Base git ref to compare against (for example origin/main)
+    required: true
+  rules:
+    description: Comma-separated subset of diff rules to enforce in CI
+    required: false
+    default: secret,skip-added,sleep-added,retry-added,suppress-added,debug-left,mutation-left,tautology-added,test-config-weakened,config-weakened,symlink-escape,protected,oracle-tampered
+  python-version:
+    description: Python version (3.8+)
+    required: false
+    default: "3.12"
+  policy-from-base:
+    description: Enforce .apex/config.json from base-ref and ignore candidate waivers
+    required: false
+    default: "true"
+  run-secrets-all:
+    description: Also run whole-tree apex secrets --all
+    required: false
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+    - name: Run Apex diff gate
+      shell: bash
+      env:
+        APEX_BASE_REF: ${{ inputs.base-ref }}
+        APEX_RULES: ${{ inputs.rules }}
+        APEX_POLICY_FROM_BASE: ${{ inputs.policy-from-base }}
+        APEX_ACTION_PATH: ${{ github.action_path }}
+      run: |
+        args=(diff --no-record --base "$APEX_BASE_REF")
+        if [ "$APEX_POLICY_FROM_BASE" = "true" ]; then
+          args+=(--policy-from-base)
+        fi
+        if [ -n "$APEX_RULES" ]; then
+          args+=(--only "$APEX_RULES")
+        fi
+        python3 "$APEX_ACTION_PATH/../../../skills/apex/scripts/apex" "${args[@]}"
+    - name: Run whole-tree secret scan
+      if: ${{ inputs.run-secrets-all == 'true' }}
+      shell: bash
+      env:
+        APEX_ACTION_PATH: ${{ github.action_path }}
+      run: python3 "$APEX_ACTION_PATH/../../../skills/apex/scripts/apex" secrets --all

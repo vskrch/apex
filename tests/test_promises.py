@@ -102,7 +102,8 @@ class PromiseTests(unittest.TestCase):
 
     def test_documented_cli_commands_and_help(self):
         commands = ["status", "discover", "verify", "contract", "run", "flaky", "diff",
-                    "secrets", "evidence", "check", "review-brief", "review-record"]
+                    "secrets", "evidence", "check", "review-brief", "review-record",
+                    "review-run", "oracle", "map", "mutate"]
         repo = self.repo()
         top = repo.apex("--help")
         self.assertEqual(top.returncode, 0, top.stderr)
@@ -140,6 +141,13 @@ class PromiseTests(unittest.TestCase):
             r.commit("config")
             r.write("secret/a.txt", "x\n")
         check_rule("protected", "BLOCK", "secret/a.txt", protected)
+
+        def oracle_tampered(r):
+            r.write("tests/test_o.py", "def test_o(): assert 1 == 1\n")
+            r.commit("oracle")
+            assert r.apex("oracle", "lock", "--files", "tests/test_o.py").returncode == 0
+            r.write("tests/test_o.py", "def test_o(): assert 1 == 2\n")
+        check_rule("oracle-tampered", "BLOCK", "tests/test_o.py", oracle_tampered)
 
         def deleted_test(r):
             r.write("tests/test_a.py", "def test_a():\n    assert 1\n")

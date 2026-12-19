@@ -16,6 +16,7 @@ apex/                                   package root = Claude Code plugin root
 │   ├── scripts/apex                    deterministic checks (Python 3.8+, stdlib only, one file)
 │   └── templates/                      done-contract.md, lessons.md
 ├── agents/apex-reviewer.md             read-only reviewer subagent (Claude Code)
+├── agents/apex-oracle.md               fresh-context test-oracle author subagent (Claude Code)
 ├── install.sh                          repo-scoped installer; writes only inside the target repo
 ├── evals/                              plugin-eval cases + deterministic scorer
 ├── tests/                              tests for apex, docs/package invariants, install and bootstrap
@@ -40,6 +41,8 @@ All of it lives in the target repository, never in `$HOME`.
 | `.apex/work/logs/E<n>.log` | no | full output of each evidence run, redacted (mode 0600) |
 | `.apex/work/review-brief.md` | no | input for the independent reviewer |
 | `.apex/work/verified.json` | no | local `apex verify` results (`verified` date or `last_exit`), merged by `status` |
+| `.apex/work/start.json` | no | initial mode, source, scope and base saved by `contract init` (redacted) |
+| `.apex/work/oracle.json` | no | SHA-256 locks for independently authored frozen oracle test files (`apex oracle`) |
 | `.apex/work/notes.md` | no | optional resumable notes (Task, Tree, Contract, Base, Updated; Proven, Failed approaches with reason, Untried, Next exact step, Open questions) |
 
 All state paths are checked against symlinks before writes.
@@ -51,7 +54,7 @@ All state paths are checked against symlinks before writes.
   "version": 1,
   "base": "origin/main",
   "commands": {
-    "test": {"run": "python3 -m pytest -q", "source": "pyproject.toml [tool.pytest.ini_options]", "verified": "2026-12-17"},
+    "test": {"run": "python3 -m pytest -q", "source": "pyproject.toml [tool.pytest.ini_options]", "verified": false},
     "test_one": {"run": "python3 -m pytest -q {target}", "source": "derived from test", "verified": false}
   },
   "test_globs": ["tests/**"],
@@ -86,7 +89,7 @@ Parsing rules
 - Exactly one Markdown table whose header contains `ID`, `Criterion`, `Oracle`, `Req`, `Status`, `Evidence` (case-insensitive, any order) is the criteria table. The separator row must contain valid `:?-+:?` cells matching the header width; duplicate column names and rows with the wrong cell count are errors (exit 2).
 - `Req`: `must | should | could`. `Status`: `TODO | PASS | FAIL | BLOCKED | SKIP`. At least one `must` row is required; IDs must be unique; unknown req/status values are problems.
 - `Evidence` cell: comma- or space-separated tokens. `E<n>` refers to the evidence log; `manual:<text>` and `review:<text>` are accepted as non-tool evidence; any other text is a note. Manual/review-only evidence satisfies a `must` row only in Lightweight mode (with a warning); Standard/Rigorous require a fresh passing tool run.
-- The contract is read through the safe regular-file reader; symlinks, special files and files over 5 MB fail closed (exit 2). Optional `## Slices` (verifiable slices: outcome, AC IDs, files, oracle) and `## Rulings` (`Ruling: <what decided> — <why> — <cost if wrong>`). The review brief carries a `Snapshot:` id derived from tree, contract SHA-256, base SHA and scope. `## Ambiguities` records repo facts resolved, assumptions and user decisions. `## Exceptions` bullets `- <rule> <glob>: <reason> (approved by <who>)` downgrade a matching rule+path from BLOCK to WARN. `## Notes` holds implementer reasoning and is stripped from the review brief.
+- The contract is read through the safe regular-file reader; symlinks, special files and files over 5 MB fail closed (exit 2). Optional `## Slices` (verifiable slices: outcome, AC IDs, files, oracle) and `## Rulings` (`Ruling: <what decided> — <why> — <cost if wrong>`). The review brief carries a `Snapshot:` id derived from tree, contract SHA-256, base SHA and scope. `## Ambiguities` records repo facts resolved, assumptions and user decisions. `## Exceptions` bullets `- <rule> <glob>: <reason> (approved by <who>)` downgrade a matching rule+path from BLOCK to WARN. `## Proof limits` records concrete justified exceptions (≥ 12 non-bullet characters) when a Rigorous test change cannot show a prior failure. `## Notes` holds implementer reasoning and is stripped from the review brief.
 - Inline `apex-allow: <rule> <reason>` on a line or the line above downgrades a line-level BLOCK finding to WARN with the reason, except `secret` (never inline-waived). Use an explicit contract exception only for a documented secret false positive.
 
 ## Evidence log (`.apex/work/evidence.jsonl`)
@@ -123,7 +126,11 @@ One JSON object per line:
 | `evidence [--contract P] [--table] [--json]` | Checks the contract against the log (rules below). Prints one line per row and `evidence: ok` or `evidence: N problem(s)`. `--table` prints a markdown trace table (ID, criterion, status, evidence as `cmd → exit, fresh\|stale`) for a PR description. Exit 1 on any problem. |
 | `check [--base REF] [--contract P] [--json] [--no-record] [--diff-only] [--policy-from-base]` | Final local gate: runs the full diff analysis (records a full diff entry unless `--no-record`), evaluates the contract against the current scan and recorded evidence, prints concise findings/evidence and `check: PASS\|FAIL (diff: B block, W warn; evidence: N problem(s))`. With no contract it exits 2 unless `--diff-only` is passed; `--diff-only` ignores any contract and runs a contract-free scan. Exit 1 if any block or evidence problem. |
 | `review-brief [--base REF] [--contract P]` | Writes `.apex/work/review-brief.md`: fixed reviewer instructions, Task/Source/Mode/Scope/Base, a `Snapshot: <id>` line, the criteria table (Status/Evidence removed), Slices/Plan/Rulings if present, Ambiguities/Exceptions (Notes stripped), repository rules paths, `git diff --stat`, changed files, fresh diff findings, and the evidence log excluding previous review verdicts. Prints the path and line count. |
-| `review-record --reviewer NAME [--verdict APPROVE\|REJECT] [--file PATH] [--summary TEXT] [--snapshot ID] [--base REF] [--contract P]` | Records a reviewer verdict bound to the current tree, contract digest, base, scope and snapshot; Rigorous approval requires a verdict file. Other verdicts accept either the matching `--snapshot` or a `--file` containing `Snapshot: <id>` and `Verdict: APPROVE\|REJECT`; missing/mismatched/conflicting values exit 2. Exit 0 for APPROVE, 1 for REJECT (the rejection is still recorded). |
+| `review-record --reviewer NAME [--verdict APPROVE\|REJECT] [--file PATH] [--summary TEXT] [--snapshot ID] [--base REF] [--contract P]` | Records a reviewer verdict bound to the current tree, contract digest, base, scope and snapshot; Rigorous approval requires a verdict file and rejects `self`/`implementer`/`author` (case-insensitive tracking). Other verdicts accept either the matching `--snapshot` or a `--file` containing `Snapshot: <id>` and `Verdict: APPROVE\|REJECT`; missing/mismatched/conflicting values exit 2. Exit 0 for APPROVE, 1 for REJECT (the rejection is still recorded). |
+| `review-run --reviewer NAME [--base REF] [--contract P] [--timeout S] [--json] -- CMD…` | Regenerates `.apex/work/review-brief.md`, runs an independent read-only reviewer command directly (stdin or unquoted `{brief}`), validates unique `Snapshot:`/`Verdict:` lines, and records verbatim stdout with `via: "review-run"` and `runner_sha`. Exit 0 for APPROVE, 1 for REJECT. |
+| `oracle lock\|status\|clear [--files F1,F2] [--globs G] [--force] [--json]` | Freezes SHA-256 hashes of independently authored oracle test files into `.apex/work/oracle.json`. `lock` refuses to overwrite without `--force`; `status` exits 1 if any file drifted or turned into a symlink. |
+| `map [--query TEXT] [--budget N] [--json]` | Builds a ranked Python AST (plus regex fallback for JS/TS/Go/Rust/Java) symbol, reverse-caller, test-file, and monorepo sub-package map for fast localization. |
+| `mutate [--base REF] [--files A,B] [--max N] [--timeout S] [--no-record] [--json] -- CMD…` | Runs diff-scoped Python AST mutants in an isolated temporary copy (never mutating the working tree), verifies a passing non-zero-test baseline first, records a `mutate` evidence entry, and exits 1 if any mutant survives or baseline fails. |
 
 ### Discovery detectors
 
@@ -154,6 +161,7 @@ Lines considered are **added** lines unless stated. A line, or the line directly
 |---|---|---|---|
 | `scope` | BLOCK | changed files | file matches no scope glob (scope from `--scope` or contract `Scope:`; skipped when unset). `.apex/config.json`, `.apex/lessons.md` and `.apex/.gitignore` are always in scope. |
 | `protected` | BLOCK | changed files | file matches a `protected` glob |
+| `oracle-tampered` | BLOCK | locked oracle files | frozen oracle file modified, deleted, missing or replaced by a symlink (never inline- or exception-waivable) |
 | `deleted-test` | BLOCK | deleted/renamed/type-changed files | a test file deleted, renamed out of test paths, or replaced by a symlink |
 | `deleted-file` | WARN | deleted files | any other file deleted |
 | `assert-removed` | BLOCK | test files | removed assertion lines outnumber added ones in the file; lists the removed lines |
@@ -167,7 +175,7 @@ Lines considered are **added** lines unless stated. A line, or the line directly
 | `secret` | BLOCK | all text files | AWS `AKIA…`; GitHub `gh[pousrs]_…`/`github_pat_…`; GitLab `glpat-…`; Slack `xox[abprse]-…`; private-key headers; Google `AIza…`; Stripe `[sr]k_live_…`; Anthropic `sk-ant-…`; OpenAI `sk-…`; npm `npm_…`; PyPI `pypi-…`; DigitalOcean `dop_v1_…`; Hugging Face `hf_…`; SendGrid `SG.…`; JWTs; literal credential assignments/defaults/URL credentials to credential-like names (≥8 chars, letter+digit, non-placeholder); added files named `.env`, `*.pem`, `id_rsa*`, `id_ed25519*`, `id_ecdsa*`, `*.p12`, `*.pfx`, `*.keystore`, `*.key`, `*.jks`, `.netrc`, `.htpasswd`, `credentials.json`, `*service-account*.json`. Messages show at most the first 4 characters then `<REDACTED>`. |
 | `debug-left` | BLOCK | all files | `debugger;`, `breakpoint()`, `pdb.set_trace`, `binding.pry`, `byebug` |
 | `print-added` | WARN | non-test source | `console.log(`, `print(`, `System.out.println(`, `fmt.Println(` |
-| `mutation-left` | BLOCK | changed files (current content) | the marker `APEX-` followed immediately by `MUTATION` anywhere in non-binary content |
+| `mutation-left` | BLOCK | changed files (current content) | the marker `APEX-` followed immediately by `MUTATION` anywhere in non-binary content (WARN in `.md`/`.rst`/`.txt`) |
 | `config-weakened` | BLOCK | `.apex/config.json` | deleting, renaming/moving or replacing the config, or changing it relative to the trusted policy base so protection weakens (removed protected/test/sleep entries, added protected exclusion, changed `base`, removed/changed command) |
 | `dependency-changed` | WARN | dependency manifests/lockfiles | manifest or lockfile changed; justify it and run its audit |
 | `ignore-changed` | WARN | `.gitignore` | gitignore changed; ignored files are not part of the evidence tree |
@@ -175,9 +183,9 @@ Lines considered are **added** lines unless stated. A line, or the line directly
 | `symlink-added` | WARN | symlinks | symlink added or changed |
 | `symlink-escape` | BLOCK | symlinks | symlink target is absolute or escapes the repository; target is read from the link for renames too |
 | `format-only` | WARN | modified files | the file's diff is empty under `git diff -w --ignore-blank-lines` |
-| `unscanned` | WARN | oversize/binary test files | file was not or only partially scanned (over 5 MB or NUL bytes) |
+| `unscanned` | WARN | oversize/binary test and source files | file was not or only partially scanned (over 5 MB or NUL bytes in test or `SOURCE_EXT` files) |
 
-Assertion line patterns: `\bassert`, `expect\(`, `\.should\(`, `assertThat`, `assert[A-Z]\w*\(`, `\bverify\(`, `\.to(Be|Equal|Have|Contain|Match|Throw)`, `pytest\.raises`, `t\.(Error|Errorf|Fatal|Fatalf|Fail)\(`, `require\.\w+\(`. Comment-only lines, allow lines and tautologies are not counted. `suppress-added` and `debug-left` are downgraded to WARN in documentation-like files (`.md`, `.rst`, `.txt`); code files remain BLOCK.
+Assertion line patterns: `\bassert`, `expect\(`, `\.should\(`, `assertThat`, `assert[A-Z]\w*\(`, `\bverify\(`, `\.to(Be|Equal|Have|Contain|Match|Throw)`, `pytest\.raises`, `t\.(Error|Errorf|Fatal|Fatalf|Fail)\(`, `require\.\w+\(`. Comment-only lines, allow lines and tautologies are not counted. `suppress-added`, `debug-left` and `mutation-left` are downgraded to WARN in documentation-like files (`.md`, `.rst`, `.txt`); code files remain BLOCK.
 
 Redaction (logs, printed tails, messages) uses the secret patterns plus values of secret-looking environment variables and URL credentials.
 
@@ -209,7 +217,7 @@ Oracle commands may declare their execution mode inside the backticks: `shell: <
 
 - Default repo: the git top-level of the current directory. Writes only inside it. Refuses `$HOME` itself as the repo.
 - Copies `skills/apex/` to `<repo>/.agents/skills/apex/` (read by Codex, Gemini CLI, Cursor and other Agent Skills hosts) and links `<repo>/.claude/skills/apex` → `../../.agents/skills/apex` (`--copy` copies instead, for Windows checkouts).
-- Copies `agents/apex-reviewer.md` to `<repo>/.claude/agents/apex-reviewer.md`.
+- Copies `agents/apex-reviewer.md` and `agents/apex-oracle.md` to `<repo>/.claude/agents/`.
 - Runs `discover --write` using **the package's** `skills/apex/scripts/apex` (never a differing destination script left alone), with the target repo as cwd.
 - An existing different file at a target path is left alone and reported unless `--force`. Re-running is idempotent.
 - `--pointer` adds a marked block (`<!-- apex:start -->` … `end`) to `AGENTS.md` (created if missing) and to `CLAUDE.md` if it exists.

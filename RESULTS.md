@@ -53,12 +53,12 @@ Module counts in the full run: `test_apex` 306, `test_evals` 69, `test_docs` 9, 
 | Stale, zero-test or mutating runs are rejected | `RunTests`, `OracleIntegrityTests`, `SnapshotAndSecretHardeningTests`, `VerifyTests`, promise gate/flow tests | PASS |
 | `--expect-match` verifies the expected failure signature | `OracleIntegrityTests::test_expect_match_*`, `test_invalid_expect_match_regex_is_rejected_before_running` | PASS |
 | Flaky runs need a valid pass plus a real failure; drift/timeouts/runner errors do not qualify | `FlakyTests`, `OracleIntegrityTests`, `SnapshotAndSecretHardeningTests::test_flaky_*` | PASS |
-| Weakened tests/assertions/skips/retries/sleeps/tautologies/test-config/suppressions block | 24-rule matrix below; `DeletionAndAssertionTests`, `SkipRetrySuppressTests`, `SleepTests`, `NewDiffRulesTests` | PASS |
+| Weakened tests/assertions/skips/retries/sleeps/tautologies/test-config/suppressions block | 25-rule matrix below; `DeletionAndAssertionTests`, `SkipRetrySuppressTests`, `SleepTests`, `NewDiffRulesTests` | PASS |
 | Credential patterns, literal assignments, URL credentials and secret filenames block; logs redact and files are `0600` | `SecretTests`, `SecretRuleRefinementTests`, `SecretsScanTests`, `RedactionTests`, `test_secret_redaction_and_owner_only_evidence_files`, rule matrix | PASS |
 | `apex secrets --all` scans the tree and prints only `path:line:rule` | `SecretsScanTests`, promise end-to-end flow | PASS |
 | Gate weakening (`config-weakened`) blocks deletion/rename/move/replacement and weakening vs trusted policy | `NewDiffRulesTests`, `PolicyBaseTests`, `LoopCorrectionTests`, rule matrix | PASS |
 | `--policy-from-base` requires explicit trusted `--base`, fails closed, ignores candidate waivers, binds policy digest | `PolicyBaseTests`, `LoopCorrectionTests` | PASS |
-| Scope, protected paths, dependency/ignore/binary/symlink/format warnings and escaping-symlink blocks | 24-rule matrix below | PASS |
+| Scope, protected paths, dependency/ignore/binary/symlink/format warnings and escaping-symlink blocks | 25-rule matrix below | PASS |
 | Tests that cannot fail: failure-first baseline, controlled mutation, leftover `APEX-MUTATION` blocks | `OracleIntegrityTests`, `RunTests`, mutation rule test; reference guidance is documented not automatically proven | PASS (deterministic checks) |
 | Self-review bias/stale review: brief strips maker notes, review bound to tree/contract/base/scope/snapshot, later reject wins, Rigorous requires APPROVE | `ReviewBriefTests`, `ReviewAndCheckTests`, `ReviewLogIntegrityTests`, promise end-to-end flow | PASS |
 | Repo fact cache, discovery, verification recipe/target binding, `status --json` | `DiscoverTests`, `DiscoveryHardeningTests`, `VerifyTests`, `StatusTests`, `StatusRegressionTests`, promise discovery matrix | PASS |
@@ -68,12 +68,12 @@ Module counts in the full run: `test_apex` 306, `test_evals` 69, `test_docs` 9, 
 | Bootstrap clones/updates and delegates safely; no git fails safely | `tests/bootstrap.test.sh` | PASS |
 | Host integration layout (`.agents/skills`, `.claude/skills`, reviewer file) | `tests/install.test.sh` | PASS (layout); external host CLIs not run |
 | Skill reference loading and document contracts | `test_docs.py` (frontmatter, size budgets, reference map, links, README/RESULTS coverage) | PASS |
-| 12 CLI commands exist and expose help | `test_promises.py::test_documented_cli_commands_and_help` | PASS |
+| 16 CLI commands exist and expose help | `test_promises.py::test_documented_cli_commands_and_help` | PASS |
 | 15 discovery ecosystems detect expected test commands | `test_promises.py::test_documented_discovery_matrix` | PASS |
 | End-to-end Rigorous flow (discover → verify → contract → run → diff → evidence → review-brief → review-record → check → status) | `test_promises.py::test_rigorous_end_to_end_flow_and_negative_checks` | PASS |
 | 8 evaluation trap cases + deterministic scorer/fixtures/cheats | `test_evals.py` | PASS (deterministic); **live paired model eval NOT run** |
 
-## CLI command matrix (12/12)
+## CLI command matrix (16/16)
 
 Verified by `test_promises.py::test_documented_cli_commands_and_help` and the cited suites:
 
@@ -85,14 +85,18 @@ Verified by `test_promises.py::test_documented_cli_commands_and_help` and the ci
 | `contract` (`init`) | help tests, `ContractInitTests`, promise end-to-end flow | PASS |
 | `run` | help test, `RunTests`, `OracleIntegrityTests`, `SnapshotAndSecretHardeningTests` | PASS |
 | `flaky` | help test, `FlakyTests`, `OracleIntegrityTests`, `SnapshotAndSecretHardeningTests` | PASS |
-| `diff` | help test, 24-rule matrix, `NewDiffRulesTests`, `PolicyBaseTests`, `LoopCorrectionTests` | PASS |
+| `diff` | help test, 25-rule matrix, `NewDiffRulesTests`, `PolicyBaseTests`, `LoopCorrectionTests` | PASS |
 | `secrets` | help test, `SecretsScanTests`, promise flow and redaction test | PASS |
 | `evidence` | help test, `EvidenceTests`, `EvidenceGateTests`, `EvidenceHardeningTests`, promise gate matrix | PASS |
 | `check` | help test, `ReviewAndCheckTests`, promise flow, `LoopCorrectionTests` | PASS |
 | `review-brief` | help test, `ReviewBriefTests`, promise flow | PASS |
 | `review-record` | help test, `ReviewAndCheckTests`, `ReviewLogIntegrityTests`, promise flow | PASS |
+| `review-run` | help test, `FrontierUpgradeTests` | PASS |
+| `oracle` | help test, `FrontierUpgradeTests` | PASS |
+| `map` | help test, `FrontierUpgradeTests` | PASS |
+| `mutate` | help test, `FrontierUpgradeTests` | PASS |
 
-## Diff-rule matrix (24/24)
+## Diff-rule matrix (25/25)
 
 Each rule is triggered through the real CLI against a fresh git repository by `test_promises.py::test_documented_diff_rules_matrix` and additionally covered by dedicated unit tests.
 
@@ -100,6 +104,7 @@ Each rule is triggered through the real CLI against a fresh git repository by `t
 |---|---|---|
 | `scope` | BLOCK outside `--scope` | PASS |
 | `protected` | BLOCK protected path | PASS |
+| `oracle-tampered` | BLOCK locked oracle edited/deleted/symlinked (unwaivable) | PASS |
 | `deleted-test` | BLOCK deleted/renamed/type-changed test | PASS |
 | `deleted-file` | WARN other deletion | PASS |
 | `assert-removed` | BLOCK net-removed assertions | PASS |
@@ -113,7 +118,7 @@ Each rule is triggered through the real CLI against a fresh git repository by `t
 | `secret` | BLOCK token/literal/URL secret | PASS |
 | `debug-left` | BLOCK debug statement (WARN in docs) | PASS |
 | `print-added` | WARN print/log in source | PASS |
-| `mutation-left` | BLOCK leftover `APEX-MUTATION` | PASS |
+| `mutation-left` | BLOCK leftover `APEX-MUTATION` (WARN in docs) | PASS |
 | `config-weakened` | BLOCK config deletion/rename/weakening | PASS |
 | `dependency-changed` | WARN manifest/lockfile change | PASS |
 | `ignore-changed` | WARN `.gitignore` change | PASS |

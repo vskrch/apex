@@ -77,7 +77,7 @@ class SkillContractTests(unittest.TestCase):
         commands_section = readme.split("#### Commands")[1].split("#### `apex diff` rules")[0]
         documented_commands = set(re.findall(r"^\|\s*`([a-z0-9-]+)", commands_section, re.M))
         self.assertEqual(documented_commands, commands)
-        self.assertIn("12 commands", readme)
+        self.assertIn("%d commands" % len(commands), readme)
 
     def test_readme_links_exist(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")

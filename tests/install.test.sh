@@ -46,6 +46,9 @@ make_pkg() {
   else
     printf -- '---\nname: apex-reviewer\n---\nplaceholder\n' >"$dir/agents/apex-reviewer.md"
   fi
+  if [ -f "$ROOT/agents/apex-oracle.md" ]; then
+    cp "$ROOT/agents/apex-oracle.md" "$dir/agents/apex-oracle.md"
+  fi
   cp "$ROOT/install.sh" "$dir/install.sh"
   mkdir -p "$dir/skills/apex/scripts"
   case $mode in
@@ -776,6 +779,21 @@ t_shadow() {
   [ "$RC" = 0 ] && ! contains 'shadows this repository'
 }
 check 'a personal apex skill in HOME gives one warning and HOME is not changed' t_shadow
+
+t_agent_in_repo_symlink_force() {
+  local repo="$TMP/agent-symlink"
+  make_repo "$repo"
+  printf 'KEEP_ME\n' > "$repo/README.md"
+  mkdir -p "$repo/.claude/agents"
+  ln -s "../../README.md" "$repo/.claude/agents/apex-reviewer.md"
+  run_install "$PKG" "$repo" --force
+  [ "$RC" = 0 ] && [ ! -L "$repo/.claude/agents/apex-reviewer.md" ] &&
+    cmp -s "$PKG/agents/apex-reviewer.md" "$repo/.claude/agents/apex-reviewer.md" &&
+    [ -f "$repo/.claude/agents/apex-oracle.md" ] &&
+    cmp -s "$PKG/agents/apex-oracle.md" "$repo/.claude/agents/apex-oracle.md" &&
+    [ "$(cat "$repo/README.md")" = "KEEP_ME" ]
+}
+check 'install --force replaces symlinked agent file without overwriting its target and installs apex-oracle' t_agent_in_repo_symlink_force
 
 # ---- 10. syntax and lint --------------------------------------------------
 

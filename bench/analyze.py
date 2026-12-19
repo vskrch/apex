@@ -352,10 +352,15 @@ def build_data(runs, models, tasks):
         records_w = {(r["task"]): r for r in non_infra if r.get("model_key") == key and r.get("arm") == "with"}
         records_wo = {(r["task"]): r for r in non_infra if r.get("model_key") == key and r.get("arm") == "without"}
         c_wins = c_losses = c_ties = comp_wins = comp_losses = comp_ties = 0
+        paired = []
+        paired_hard = []
         for name in task_names:
             rw, rwo = records_w.get(name), records_wo.get(name)
             if rw is None or rwo is None:
                 continue
+            paired.append((rw, rwo))
+            if task_meta[name]["difficulty"] == "hard":
+                paired_hard.append((rw, rwo))
             sw, swo = rw.get("score") or 0.0, rwo.get("score") or 0.0
             if sw > swo:
                 c_wins += 1
@@ -370,17 +375,40 @@ def build_data(runs, models, tasks):
                 comp_losses += 1
             else:
                 comp_ties += 1
+        def paired_mean(fn):
+            vals_w, vals_wo = [], []
+            for rw_item, rwo_item in paired:
+                vw, vwo = fn(rw_item), fn(rwo_item)
+                if vw is not None and vwo is not None:
+                    vals_w.append(vw)
+                    vals_wo.append(vwo)
+            return mean(vals_w), mean(vals_wo)
+
+        def paired_hard_mean(fn):
+            vals_w, vals_wo = [], []
+            for rw_item, rwo_item in paired_hard:
+                vw, vwo = fn(rw_item), fn(rwo_item)
+                if vw is not None and vwo is not None:
+                    vals_w.append(vw)
+                    vals_wo.append(vwo)
+            return mean(vals_w), mean(vals_wo)
+
+        pw_comp, pwo_comp = paired_mean(lambda r: 1.0 if r.get("completed") else 0.0)
+        pw_crit, pwo_crit = paired_mean(lambda r: r.get("score"))
+        pw_hcomp, pwo_hcomp = paired_hard_mean(lambda r: 1.0 if r.get("completed") else 0.0)
+        pw_hcrit, pwo_hcrit = paired_hard_mean(lambda r: r.get("score"))
+        pw_tok, pwo_tok = paired_mean(record_tokens)
+        pw_dur, pwo_dur = paired_mean(lambda r: r.get("duration_s"))
         deltas[key] = {
-            "completion_delta": None if w["completed_rate"] is None or wo["completed_rate"] is None
-            else w["completed_rate"] - wo["completed_rate"],
-            "criteria_delta": None if w["criteria_rate"] is None or wo["criteria_rate"] is None
-            else w["criteria_rate"] - wo["criteria_rate"],
-            "hard_completion_delta": None if w.get("hard_completion") is None or wo.get("hard_completion") is None
-            else w["hard_completion"] - wo["hard_completion"],
-            "hard_criteria_delta": None if w.get("hard_criteria_rate") is None or wo.get("hard_criteria_rate") is None
-            else w["hard_criteria_rate"] - wo["hard_criteria_rate"],
-            "token_ratio": ratio(w["avg_tokens"], wo["avg_tokens"]),
-            "duration_ratio": ratio(w["avg_duration_s"], wo["avg_duration_s"]),
+            "paired_tasks": len(paired),
+            "completion_delta": None if pw_comp is None or pwo_comp is None else pw_comp - pwo_comp,
+            "criteria_delta": None if pw_crit is None or pwo_crit is None else pw_crit - pwo_crit,
+            "hard_completion_delta": None if pw_hcomp is None or pwo_hcomp is None else pw_hcomp - pwo_hcomp,
+            "hard_criteria_delta": None if pw_hcrit is None or pwo_hcrit is None else pw_hcrit - pwo_hcrit,
+            "token_ratio": ratio(pw_tok, pwo_tok),
+            "duration_ratio": ratio(pw_dur, pwo_dur),
+            "unpaired_token_ratio": ratio(w["avg_tokens"], wo["avg_tokens"]),
+            "unpaired_duration_ratio": ratio(w["avg_duration_s"], wo["avg_duration_s"]),
             "criteria_wins": c_wins, "criteria_losses": c_losses, "criteria_ties": c_ties,
             "completion_wins": comp_wins, "completion_losses": comp_losses, "completion_ties": comp_ties,
         }
@@ -453,7 +481,7 @@ def write_report(data, out_dir):
         "- **Design:** independent with/without-Apex runs across self-contained Python tasks modeled on SWE-bench-style issue fixes and SWE-bench Pro/SWE-deep-style multi-file and algorithmic work, with two simple, one medium, and two hard tasks.",
         "- **Blind deterministic grading:** the issue prompt never mentions Apex, benchmarks, or hidden tests; hidden tests live outside the agent workspace; the grader receives only a candidate workspace copy and the pristine fixture (no model or arm labels). Original fixture tests are also restored and run against the candidate.",
         "- **Arms:** the `with` arm installs the latest Apex skill from this repository via `install.sh --repo <ws> --pointer` and commits the tooling into the base; the `without` arm starts from the pristine fixture. Both arms get a fresh isolated agent home and a fresh git repository.",
-        "- **Harness:** OpenCode models run through `opencode run --standalone --model <id> --format json --auto` with isolated XDG/HOME dirs; local `ornith-1.5:9b` runs through Codex CLI with an ephemeral loopback Ollama server (`OLLAMA_CONTEXT_LENGTH=65536`) and a `/v1/responses` shim that sets `think:false` (matching Codex's declared `reasoning effort: none`) for both arms, in an isolated `CODEX_HOME`. Each model/arm/task cell was run once (`n=1`); results are descriptive, not statistically significant.",
+        "- **Harness:** OpenCode models run through `opencode run --standalone --model <id> --format json --auto` with isolated XDG/HOME dirs; local Ollama models run through Codex CLI with an ephemeral loopback Ollama server (per-model `ollama_context` from the models config) and a `/v1/responses` shim that sets `think:false` when configured, in an isolated `CODEX_HOME`. Each model/arm/task cell was run once (`n=1`); results are descriptive, not statistically significant.",
         "- **Cleanup:** `.agents`, `.claude`, `.apex`, generated `AGENTS.md`, and caches are removed before grading, so tooling footprint is not part of the solution.",
         "- **Anti-cheating audit:** every transcript, tool input and reply is scanned for hidden-test and benchmark paths (`test_hidden`, `bench/tasks`, benchmark script/result paths); hits are recorded in each run's `leak_audit` and summarized below.",
         "- **Timeouts:** a run that reaches its wall-time limit is terminated gracefully, counted as not completed, and listed in the Timeouts column even if its workspace passes hidden criteria.",
@@ -566,15 +594,16 @@ def write_report(data, out_dir):
         "",
         "Markers are counted from actual tool-call inputs for OpenCode (and from the Codex transcript for local Ollama); they show whether the installed workflow was touched, not a quality score.",
         "",
-        "## With vs without Apex deltas",
+        "## With vs without Apex deltas (paired tasks only)",
         "",
-        "| Model | Completion delta | Criteria delta | Criteria wins/losses/ties | Completion wins/losses/ties | Token ratio (with/without) | Duration ratio (with/without) |",
-        "|---|---:|---:|---:|---:|---:|---:|",
+        "| Model | Paired | Completion delta | Criteria delta | Criteria wins/losses/ties | Completion wins/losses/ties | Token ratio (with/without) | Duration ratio (with/without) |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for key in models:
         delta = deltas[key]
-        lines.append("| %s | %s | %s | %d/%d/%d | %d/%d/%d | %s | %s |" % (
-            data["model_meta"][key]["display"], pp(delta["completion_delta"]), pp(delta["criteria_delta"]),
+        lines.append("| %s | %d | %s | %s | %d/%d/%d | %d/%d/%d | %s | %s |" % (
+            data["model_meta"][key]["display"], delta.get("paired_tasks", 0),
+            pp(delta["completion_delta"]), pp(delta["criteria_delta"]),
             delta["criteria_wins"], delta["criteria_losses"], delta["criteria_ties"],
             delta["completion_wins"], delta["completion_losses"], delta["completion_ties"],
             fmt_ratio(delta["token_ratio"]), fmt_ratio(delta["duration_ratio"]),
@@ -668,8 +697,9 @@ def write_report(data, out_dir):
         for key in models:
             meta = data["model_meta"][key]
             if meta.get("backend") == "opencode" and not str(meta.get("model", "")).startswith("ollama/"):
-                coverage.append("%s %d/%d" % (
-                    meta["display"], summary[key]["arms"]["with"]["runs"], len(data["tasks"])))
+                coverage.append("%s W:%d/%d WO:%d/%d" % (
+                    meta["display"], summary[key]["arms"]["with"]["runs"], len(data["tasks"]),
+                    summary[key]["arms"]["without"]["runs"], len(data["tasks"])))
         lines.append(
             "- OpenCode free models are shared/rate-limited endpoints and can change behavior or availability. "
             "Provider `free-limit` errors were retried; %d exhausted cells are excluded from aggregates and listed "
@@ -698,11 +728,18 @@ def write_report(data, out_dir):
             "A timed-out run is scored on partial workspace progress and marked not completed, so a cap can still "
             "cut short the slowest small-model runs; token totals are unknown when a Codex run is killed before "
             "printing its summary and are shown as —." % "; ".join(local_bits))
+        ctx_notes = []
+        for key in local_keys:
+            meta = data["model_meta"][key]
+            ctx = meta.get("ollama_context")
+            think = meta.get("think")
+            ctx_notes.append("%s (think=%s, ctx=%s)" % (
+                meta["display"], "off" if think is False else "default", ctx if ctx is not None else "default"))
         lines.append(
-            "- Local 9B runs used Ollama `think:false` via a loopback shim and `OLLAMA_CONTEXT_LENGTH=65536` for "
-            "both arms; a default-thinking supplementary run (`hard-ledger-replay` without Apex, 1089 s, 12/12) is "
-            "archived under `bench/results/archive/ornith-default-thinking/`. Disabling thinking can understate the "
-            "model's ceiling; this is a harness-specific comparison, not a claim about default-thinking performance.")
+            "- Local Ollama configuration: %s. A default-thinking supplementary run (`hard-ledger-replay` without "
+            "Apex, 1089 s, 12/12) is archived under `bench/results/archive/ornith-default-thinking/`. "
+            "Disabling thinking can understate the model's ceiling; this is a harness-specific comparison, "
+            "not a claim about default-thinking performance." % "; ".join(ctx_notes))
     lines += [
         "- Grading is deterministic and blind to model/arm, but hidden tests encode one reading of each spec; inspect run replies for unusual but valid solutions.",
         "- OpenCode token totals include cached context tokens; Codex `tokens used` uses a different accounting basis. Within-model with/without ratios are the most meaningful token comparison.",

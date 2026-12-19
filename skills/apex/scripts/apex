@@ -13,12 +13,14 @@ fresh working-tree id, expectation, log file present) and nothing more.
 from __future__ import annotations
 
 import argparse
+import ast
 import atexit
 import collections
 import datetime
 import functools
 import hashlib
 import json
+import math
 import os
 import re
 import shlex
@@ -58,7 +60,7 @@ DEFAULT_TEST_GLOBS = [
 DEFAULT_PROTECTED_ENV = ["**/.env", "**/.env.*", "!**/.env.example", "!**/.env.sample", "!**/.env.template"]
 ALWAYS_IN_SCOPE = (STATE + "/config.json", STATE + "/lessons.md", STATE + "/.gitignore")
 RULES = (
-    "scope", "protected", "deleted-test", "deleted-file", "assert-removed", "assertion-changed",
+    "scope", "protected", "oracle-tampered", "deleted-test", "deleted-file", "assert-removed", "assertion-changed",
     "skip-added", "retry-added", "suppress-added", "sleep-added", "tautology-added",
     "test-config-weakened", "secret", "debug-left", "print-added", "mutation-left",
     "config-weakened", "dependency-changed", "ignore-changed", "binary-added", "symlink-added",
@@ -102,10 +104,11 @@ DEFAULT_RE = re.compile(
     r"""(?:getenv|environ\.get|environ\.setdefault)\(\s{0,5}(["'])[^"'\n]{0,80}(?i:key|token|secret|password|passwd)"""
     r"""[^"'\n]{0,80}\1\s{0,5},\s{0,5}(["'])([^\s"']{8,1000})\2""")
 URL_CRED_RE = re.compile(r"""\b[A-Za-z][A-Za-z0-9+.-]{1,20}://[^\s/:@"']{1,100}:([^\s/@"']{1,200})@""")
-PLACEHOLDERS = ("${", "{{", "<", "env", "getenv", "example", "changeme", "xxx", "***", "dummy",
+PLACEHOLDERS = ("${", "{{", "getenv", "env_", "example", "changeme", "xxx", "***", "dummy",
                 "fake", "placeholder", "your_", "redacted")
-TOKEN_PLACEHOLDERS = ("${", "{{", "<", "example", "changeme", "xxx", "***", "dummy", "fake", "placeholder",
+TOKEN_PLACEHOLDERS = ("${", "{{", "example", "changeme", "xxx", "***", "dummy", "fake", "placeholder",
                       "your_", "redacted")
+ANGLE_PLACEHOLDER_RE = re.compile(r"<[A-Za-z0-9_.:/\s-]{1,40}>")
 KEY_BLOCK_RE = re.compile(
     r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|\Z)",
     re.S)
@@ -113,9 +116,18 @@ SECRET_ENV_WORDS = ("KEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD", "ACCESS")
 _env_secret_re: list = []
 
 
+def is_placeholder(value, allow_env_word=True):
+    low = value.lower().strip()
+    markers = PLACEHOLDERS if allow_env_word else TOKEN_PLACEHOLDERS
+    if any(p in low for p in markers) or ANGLE_PLACEHOLDER_RE.fullmatch(low):
+        return True
+    if allow_env_word and low in ("env", "none", "null", "true", "false"):
+        return True
+    return False
+
+
 def credential_value(value):
-    low = value.lower()
-    if any(p in low for p in PLACEHOLDERS):
+    if is_placeholder(value, allow_env_word=True):
         return False
     return any(c.isalpha() for c in value) and any(c.isdigit() for c in value)
 
@@ -124,8 +136,7 @@ def iter_secrets(text, urls=False):
     """Yield (label, start, end) for each secret in text; assignments span only the value."""
     for label, rx in TOKEN_PATTERNS:
         for m in rx.finditer(text):
-            low = m.group(0).lower()
-            if not any(p in low for p in TOKEN_PLACEHOLDERS):
+            if not is_placeholder(m.group(0), allow_env_word=False):
                 yield label, m.start(), m.end()
     for m in ASSIGN_RE.finditer(text):
         if credential_value(m.group(2)):
@@ -135,7 +146,8 @@ def iter_secrets(text, urls=False):
             yield "credential default", m.start(3), m.end(3)
     if urls:
         for m in URL_CRED_RE.finditer(text):
-            yield "URL credential", m.start(1), m.end(1)
+            if not is_placeholder(m.group(1), allow_env_word=True):
+                yield "URL credential", m.start(1), m.end(1)
 
 
 def env_secret_re():
@@ -264,6 +276,8 @@ _GIT_OBJECT_ENV: dict = {}
 def git_run(root, *args, env=None):
     """Run git in root; returns (returncode, stdout, stderr). Never takes optional locks."""
     full_env = dict(os.environ)
+    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+        full_env.pop(key, None)
     full_env["GIT_OPTIONAL_LOCKS"] = "0"
     full_env.update(_GIT_OBJECT_ENV)
     if env:
@@ -292,10 +306,17 @@ def guard_state(root):
     """Refuse to use state paths that are symlinks: they could redirect writes outside the repository."""
     base = root / STATE
     for rel in ("", "work", "work/logs", "work/evidence.jsonl", "work/contract.md", "work/review-brief.md",
-                "work/verified.json", "work/start.json", "config.json", "lessons.md", ".gitignore"):
+                "work/verified.json", "work/start.json", "work/oracle.json", "config.json", "lessons.md", ".gitignore"):
         path = base / rel if rel else base
         if os.path.islink(str(path)):
             raise ApexError("%s is a symlink; refusing to use it" % path.relative_to(root))
+
+
+def repo_files(root):
+    out = git_out(root, "ls-files", "-z", "-c", "-o", "--exclude-standard")
+    return sorted(p for p in set(out.split("\0"))
+                  if p and p != STATE + "/work" and not p.startswith(STATE + "/work/")
+                  and os.path.lexists(str(root / p)))
 
 
 def find_root():
@@ -545,23 +566,65 @@ def read_verified(root):
     return data if isinstance(data, dict) else {}
 
 
+def write_all_fd(fd, data):
+    view = memoryview(data)
+    written = 0
+    while written < len(view):
+        written += os.write(fd, view[written:])
+
+
 def write_work_json(root, path, data):
     ensure_work(root)
+    guard_state(root)
     payload = (json.dumps(data, indent=2, sort_keys=True) + "\n").encode("utf-8")
-    tmp = path.with_name(path.name + ".tmp")
+    fd, tmp_name = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=str(path.parent))
     try:
-        fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
         try:
-            os.write(fd, payload)
+            os.chmod(tmp_name, 0o600)
+            write_all_fd(fd, payload)
         finally:
             os.close(fd)
-        os.replace(str(tmp), str(path))
+        os.replace(tmp_name, str(path))
     finally:
-        if os.path.lexists(str(tmp)):
+        if os.path.lexists(tmp_name):
             try:
-                os.unlink(str(tmp))
+                os.unlink(tmp_name)
             except OSError:
                 pass
+
+
+def package_version():
+    manifest = Path(__file__).resolve().parents[3] / ".claude-plugin" / "plugin.json"
+    if not manifest.is_file():
+        return None
+    try:
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        ver = data.get("version")
+        return str(ver) if ver else None
+    except (OSError, ValueError):
+        return None
+
+
+def oracle_path(root):
+    return root / STATE / "work" / "oracle.json"
+
+
+def read_oracle_locks(root):
+    path = oracle_path(root)
+    if not os.path.lexists(str(path)):
+        return {}
+    guard_state(root)
+    text, reason = read_regular(path)
+    if text is None:
+        raise ApexError("cannot read %s/work/oracle.json (%s)" % (STATE, reason))
+    try:
+        data = json.loads(text)
+    except ValueError as exc:
+        raise ApexError("malformed %s/work/oracle.json: %s" % (STATE, exc)) from None
+    files = data.get("files") if isinstance(data, dict) else None
+    if not isinstance(files, dict):
+        raise ApexError("malformed %s/work/oracle.json: missing files map" % STATE)
+    return {str(k): str(v) for k, v in files.items()}
 
 
 # ---------------------------------------------------------------- evidence log
@@ -621,9 +684,10 @@ def append_evidence(root, fields, log_text):
     for key, value in fields.get("extra", {}).items():
         entry[key] = value
     line = json.dumps(redact_obj(entry), ensure_ascii=False, separators=(",", ":")) + "\n"
-    fd = os.open(str(evidence_path(root)), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    fd = os.open(str(evidence_path(root)),
+                 os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0), 0o600)
     try:
-        os.write(fd, line.encode("utf-8"))
+        write_all_fd(fd, line.encode("utf-8"))
     finally:
         os.close(fd)
     return entry
@@ -646,7 +710,7 @@ def kill_group(proc):
     return True
 
 
-def execute(root, argv, timeout):
+def execute(root, argv, timeout, env=None, stdin_bytes=None):
     """Run argv (one element: via the shell; several: exec) in its own process group, kill the group after."""
     started = now_iso()
     t0 = time.monotonic()
@@ -663,18 +727,22 @@ def execute(root, argv, timeout):
     for sig in (signal.SIGTERM, signal.SIGINT):
         previous[sig] = signal.signal(sig, on_signal)
     try:
-        return _execute(root, argv, timeout, started, t0, holder)
+        return _execute(root, argv, timeout, started, t0, holder, env=env, stdin_bytes=stdin_bytes)
     finally:
         for sig, handler in previous.items():
             signal.signal(sig, handler if handler is not None else signal.SIG_DFL)
 
 
-def _execute(root, argv, timeout, started, t0, holder):
+def _execute(root, argv, timeout, started, t0, holder, env=None, stdin_bytes=None):
     shell = len(argv) == 1
+    run_env = None
+    if env:
+        run_env = dict(os.environ)
+        run_env.update(env)
     try:
-        proc = subprocess.Popen(argv[0] if shell else argv, shell=shell, cwd=str(root),
-                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, start_new_session=True)
+        proc = subprocess.Popen(argv[0] if shell else argv, shell=shell, cwd=str(root), env=run_env,
+                                stdin=subprocess.PIPE if stdin_bytes is not None else subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
     except OSError as exc:
         code = 127 if isinstance(exc, FileNotFoundError) else 126
         return Result(code, redact("apex: cannot start command: %s\n" % exc), started, 0.0, False)
@@ -697,6 +765,22 @@ def _execute(root, argv, timeout, started, t0, holder):
 
     reader = threading.Thread(target=pump, daemon=True)
     reader.start()
+    writer = None
+    if stdin_bytes is not None and proc.stdin is not None:
+        def feed():
+            try:
+                proc.stdin.write(stdin_bytes)
+                proc.stdin.flush()
+            except OSError:
+                pass
+            finally:
+                try:
+                    proc.stdin.close()
+                except OSError:
+                    pass
+
+        writer = threading.Thread(target=feed, daemon=True)
+        writer.start()
     timed_out = False
     try:
         proc.wait(timeout=timeout)
@@ -704,6 +788,8 @@ def _execute(root, argv, timeout, started, t0, holder):
         timed_out = True
         kill_group(proc)
         proc.wait()
+    if writer is not None:
+        writer.join(GRACE_S)
     # The leader is gone; background children (`server &`) must not keep us waiting on the pipe.
     # shortcut: the pid could in theory be reused between wait() and killpg, a window of microseconds.
     reader.join(GRACE_S)
@@ -767,7 +853,37 @@ def run_header(entry):
         entry["id"], "OK" if entry["ok"] else "NOT-OK", entry["exit"], entry["duration_s"], entry["tree"][:8])
 
 
+def validate_timeout(timeout):
+    if timeout is None:
+        return None
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ApexError("--timeout must be a positive finite number")
+    return timeout
+
+
+def placeholder_in_quotes(recipe, token):
+    """True if any occurrence of token appears inside single or double quotes in a shell recipe."""
+    quote = None
+    escaped = False
+    tlen = len(token)
+    for pos, ch in enumerate(recipe):
+        if tlen and recipe.startswith(token, pos) and quote is not None:
+            return True
+        if escaped:
+            escaped = False
+            continue
+        if ch == "\\" and quote != "'":
+            escaped = True
+            continue
+        if quote is None and ch in ("'", '"'):
+            quote = ch
+        elif quote == ch:
+            quote = None
+    return False
+
+
 def cmd_run(args):
+    validate_timeout(args.timeout)
     root = find_root()
     argv = require_cmd(args, "apex run [--label L] [--expect-fail] [--expect-match RE] [--timeout S] [--tail N]")
     ensure_work(root)
@@ -828,6 +944,7 @@ def cmd_run(args):
 
 
 def cmd_verify(args):
+    timeout = validate_timeout(args.timeout)
     root = find_root()
     cfg = load_config(root)
     if cfg is None:
@@ -845,6 +962,8 @@ def cmd_verify(args):
         if "{target}" in run:
             if not args.target:
                 raise ApexError("command %r needs --target" % name)
+            if placeholder_in_quotes(run, "{target}"):
+                raise ApexError("command %r wraps {target} in quotes; remove quotes around {target} to avoid shell quoting breakout" % name)
             run = run.replace("{target}", shlex.quote(args.target))
         plan.append((name, run, spec["run"]))
     ensure_work(root)
@@ -852,7 +971,7 @@ def cmd_verify(args):
     results = []
     for name, run, recipe in plan:
         pre = tree_id(root)
-        res = execute(root, [run], args.timeout)
+        res = execute(root, [run], timeout)
         post = tree_id(root)
         results.append((name, run, recipe, res, pre, post))
     state = read_verified(root)
@@ -908,6 +1027,7 @@ def signature(res):
 
 
 def cmd_flaky(args):
+    validate_timeout(args.timeout)
     root = find_root()
     argv = require_cmd(args, "apex flaky [-n N] [--timeout S] [--stop-after K] [--expect-flaky]")
     if args.n < 1:
@@ -1455,9 +1575,15 @@ ZERO_TEST_PATTERNS = [
     ("pytest", re.compile(r"^\s*=*\s*no tests ran\b", re.I | re.M)),
     ("unittest", re.compile(r"^Ran 0 tests? in\b", re.M)),
     ("jest", re.compile(r"^\s*Tests:\s+0 total\b", re.M)),
-    ("mocha", re.compile(r"^\s*0 passing\b", re.I | re.M)),
+    ("mocha", re.compile(r"^\s*0 passing\s*\(", re.I | re.M)),
     ("vitest", re.compile(r"^\s*No test files found\b", re.I | re.M)),
     ("rspec", re.compile(r"^\s*0 examples\b", re.I | re.M)),
+    ("go", re.compile(r"(?:\[no test files\]|warning:\s*no tests to run)", re.I)),
+    ("cargo", re.compile(r"^running 0 tests\s*$", re.M)),
+    ("maven", re.compile(r"\bTests run:\s*0,\s*Failures:\s*0,\s*Errors:\s*0\b")),
+    ("phpunit", re.compile(r"\bNo tests executed!", re.I)),
+    ("swift", re.compile(r"\bExecuted 0 tests\b")),
+    ("playwright", re.compile(r"^\s*No tests found\b", re.I | re.M)),
 ]
 SOURCE_EXT = {".py", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".java", ".kt", ".go", ".rb", ".php", ".cs",
               ".scala", ".swift"}
@@ -1510,7 +1636,8 @@ def retry_match(text, allow_kwargs):
 
 def diff_entries(root, base_sha, tree):
     """Changed files between base and the working tree, with added/removed lines, from two git calls."""
-    raw = git_out(root, "diff", "--raw", "-z", "-M", "--no-abbrev", "--no-ext-diff", base_sha, tree).split("\0")
+    raw = git_out(root, "diff", "--raw", "-z", "-M", "--no-abbrev", "--no-ext-diff", "--no-textconv", "--submodule=short",
+                  base_sha, tree).split("\0")
     entries = []
     i = 0
     while i < len(raw) and raw[i].startswith(":"):
@@ -1525,7 +1652,8 @@ def diff_entries(root, base_sha, tree):
         entries.append(SimpleNamespace(status=status, path=path, old=old, oldmode=meta[0], newmode=meta[1],
                                        added=[], removed=[]))
     # shortcut: the whole patch is held in memory; fine below hundreds of MB, split by path above that.
-    patch = git_out(root, "diff", "-U0", "--text", "-M", "--no-color", "--no-ext-diff", base_sha, tree)
+    patch = git_out(root, "diff", "-U0", "--text", "-M", "--no-color", "--no-ext-diff", "--no-textconv", "--submodule=short",
+                    base_sha, tree)
     sections = []
     for line in patch.split("\n"):
         if line.startswith("diff --git "):
@@ -1564,7 +1692,7 @@ def diff_entries(root, base_sha, tree):
 def real_change_paths(root, base_sha, tree):
     """Paths whose diff is non-empty under -w --ignore-blank-lines (whitespace-only files are absent)."""
     out = git_out(root, "diff", "-w", "--ignore-blank-lines", "--numstat", "-z", "--no-renames", "--no-ext-diff",
-                  base_sha, tree)
+                  "--no-textconv", "--submodule=short", base_sha, tree)
     return {item.split("\t", 2)[2] for item in out.split("\0") if item.count("\t") >= 2}
 
 
@@ -1641,11 +1769,12 @@ def analyze(root, base_sha, tree, cfg, scope, exceptions, only, policy_sha=None,
                         return reason
         return None
 
+    oracle_locks = read_oracle_locks(root) if not trusted_policy else {}
     def add(sev, rule, path, line, message):
         if only and rule not in only:
             return
         message = one_line(redact(message))
-        if sev == BLOCK:
+        if sev == BLOCK and rule != "oracle-tampered":
             reason = allowed(path, line, rule) if line and rule != "secret" and not trusted_policy else None
             if reason:
                 sev, message = WARN, "%s (apex-allow: %s)" % (message, one_line(redact(reason), 80))
@@ -1727,6 +1856,9 @@ def analyze(root, base_sha, tree, cfg, scope, exceptions, only, policy_sha=None,
                 add(WARN, "binary-added", path, None, "binary file added; not scanned for secrets")
             if is_test:
                 add(WARN, "unscanned", path, None, "test file is binary or contains NUL bytes; checks are best-effort")
+            elif os.path.splitext(name)[1] in SOURCE_EXT:
+                add(WARN, "unscanned", path, None, "source file contains NUL bytes; diff rules skipped")
+                continue
             else:
                 continue
         texts[path] = text.split("\n") if text else []
@@ -1777,11 +1909,26 @@ def analyze(root, base_sha, tree, cfg, scope, exceptions, only, policy_sha=None,
                 add(WARN, "assertion-changed", path, gone[0][0],
                     "%d assertion line(s) replaced one-for-one; confirm expectations were not weakened" % len(gone))
         if text and MARKER in text and not binary:
+            docs_like = name.lower().endswith((".md", ".rst", ".txt"))
+            sev = WARN if docs_like else BLOCK
             for n, line in enumerate(texts[path], 1):
                 if MARKER in line:
-                    add(BLOCK, "mutation-left", path, n, "%s marker left in file" % MARKER)
+                    add(sev, "mutation-left", path, n, "%s marker left in file" % MARKER)
         if e.status == "M" and e.oldmode == e.newmode:
             modified.append(path)
+    if oracle_locks:
+        for locked_path, expected_sha in sorted(oracle_locks.items()):
+            full_oracle = root / locked_path
+            if _has_symlink_component(root, locked_path):
+                add(BLOCK, "oracle-tampered", locked_path, None, "frozen oracle file or parent replaced by a symlink")
+                continue
+            cur_text, cur_reason = read_regular(full_oracle)
+            if cur_text is None:
+                add(BLOCK, "oracle-tampered", locked_path, None, "frozen oracle file missing or unreadable (%s)" % cur_reason)
+                continue
+            cur_sha = hashlib.sha256(cur_text.encode("utf-8")).hexdigest()
+            if cur_sha != expected_sha:
+                add(BLOCK, "oracle-tampered", locked_path, None, "frozen oracle file modified after locking")
     if modified and (not only or "format-only" in only):
         real = real_change_paths(root, base_sha, tree)
         for path in modified:
@@ -2153,10 +2300,13 @@ def exceptions_signature(contract):
     return [[e.rule, e.glob, e.reason, e.who] for e in contract.exceptions]
 
 
-def is_full_diff(entry, tree, contract, default_sha, cfg=None):
+def is_full_diff(entry, tree, contract, default_sha, cfg=None, allow_unscoped_base_policy=False):
+    scope_ok = entry.get("scope") == contract.scope or (
+        allow_unscoped_base_policy and entry.get("policy_from_base") is True and entry.get("scope") == []
+    )
     if not (entry.get("kind") == "diff" and entry.get("ok") is True and entry.get("tree") == tree
             and entry.get("full") is True and entry.get("base_sha") == default_sha
-            and entry.get("scope") == contract.scope
+            and scope_ok
             and entry.get("exceptions") == exceptions_signature(contract)):
         return False
     if cfg is not None and entry.get("policy_sha") not in (None, config_digest(cfg)):
@@ -2199,7 +2349,11 @@ def requires_review(root, base, tree, path):
             return requirements(base) != requirements(tree)
         except (ValueError, AttributeError):
             return True
-    return path.startswith(".github/workflows/") or name == ".gitlab-ci.yml" or dependency_manifest(name)
+    return (path.startswith(".github/workflows/") or path in CI_FILES
+            or path.startswith((".claude/", ".agents/", ".cursor/rules/", ".github/instructions/"))
+            or name in (".mcp.json", "AGENTS.md", "CLAUDE.md", "AGENTS.override.md", "opencode.json",
+                        "copilot-instructions.md")
+            or dependency_manifest(name))
 
 
 def evaluate(root, contract, entries, tree, cfg, current_diff=None, base_override=None, paths=None):
@@ -2308,7 +2462,7 @@ def evaluate(root, contract, entries, tree, cfg, current_diff=None, base_overrid
             if satisfied:
                 for cmd in oracle_cmds:
                     _, body = split_oracle(cmd)
-                    wants_full_diff = re.fullmatch(r"(?:[^\s]+/)?apex\s+diff", norm_cmd(body)) is not None
+                    wants_full_diff = re.fullmatch(r"(?:python3?\s+)?(?:[^\s]+/)?apex\s+diff", norm_cmd(body)) is not None
                     matched = any(
                         commands_match(c, cmd)
                         or (wants_full_diff and c.get("kind") == "diff" and c.get("full") is True)
@@ -2350,7 +2504,10 @@ def evaluate(root, contract, entries, tree, cfg, current_diff=None, base_overrid
                 extra.append("%s changed since contract init; restore it or explicitly re-scope the task" % key)
     if contract.mode != "Lightweight":
         fresh_diff = any(is_full_diff(e, tree, contract, default_sha, cfg) for e in entries)
-        if not fresh_diff and current_diff is not None and is_full_diff(current_diff, tree, contract, default_sha, cfg):
+        if not fresh_diff and current_diff is not None and is_full_diff(
+            current_diff, tree, contract, default_sha, cfg,
+            allow_unscoped_base_policy=bool(current_diff.get("policy_from_base")),
+        ):
             fresh_diff = True
         if not fresh_diff:
             extra.append("no fresh passing full `apex diff` entry (Mode %s needs one: no --only/--scope, same base, "
@@ -2372,7 +2529,13 @@ def evaluate(root, contract, entries, tree, cfg, current_diff=None, base_overrid
                 and any(commands_match(pos, command) for command in re.findall(r"`([^`]+)`", spec.oracle))
                 for row, spec in zip(rows, contract.rows) if not row["problems"] and row["req"] == "must"
                 for neg in row["cited"] for pos in row["cited"])
-            limits = any(line.strip() not in ("", "- None.") for line in contract.sections.get("proof limits", []))
+            def valid_proof_limit(line):
+                cleaned = re.sub(r"^[-*]\s*", "", line.strip()).strip()
+                if len(cleaned) < 12:
+                    return False
+                return cleaned.lower().rstrip(".") not in ("none", "n/a", "todo", "tbd")
+
+            limits = any(valid_proof_limit(line) for line in contract.sections.get("proof limits", []))
             if not proof and not limits:
                 extra.append("changed tests need a cited --expect-fail --expect-match and matching pass "
                              "or a reviewed ## Proof limits explanation")
@@ -2384,7 +2547,7 @@ def evaluate(root, contract, entries, tree, cfg, current_diff=None, base_overrid
             if (e.get("kind") == "review" and e.get("tree") == tree and e.get("contract_sha") == contract_sha
                     and e.get("base_sha") == default_sha and e.get("scope") == contract.scope
                     and e.get("snapshot") == expected_snapshot):
-                latest[e.get("reviewer")] = e
+                latest[str(e.get("reviewer") or "").strip().lower()] = e
         if not latest:
             extra.append("no fresh passing review entry (Mode Rigorous needs one: apex review-brief, independent "
                          "review, then apex review-record --file <verdict> --reviewer <name>)")
@@ -2507,7 +2670,8 @@ def cmd_check(args):
                     "full": scan_full_for_evidence(root, res, args, None, allow_base_override=True),
                     "base_sha": res.sha, "scope": res.scope,
                     "exceptions": exceptions_signature(res.contract),
-                    "policy_sha": config_digest(res.cfg)}
+                    "policy_sha": config_digest(res.cfg),
+                    "policy_from_base": bool(getattr(args, "policy_from_base", False))}
     rows, extra, _ = evaluate(root, res.contract, entries, res.tree, res.cfg, current_diff=current_diff,
                               base_override=args.base, paths=[p for e in res.entries for p in (e.old, e.path) if p])
     problem_count = sum(len(r["problems"]) for r in rows) + len(extra)
@@ -2687,7 +2851,7 @@ def cmd_status(args):
     cfg = load_config(root)
     _, branch = git(root, "symbolic-ref", "--short", "-q", "HEAD")
     contract_path = contract_file(root, None)
-    contract = parse_contract(contract_path) if contract_path.exists() else None
+    contract = parse_contract(contract_path) if os.path.lexists(str(contract_path)) else None
     label, sha = resolve_base(root, None, contract, cfg)
     _, porcelain = git(root, "status", "--porcelain", "--untracked-files=all")
     dirty = [ln for ln in porcelain.split("\n") if ln and not ln[3:].startswith(STATE + "/work/")]
@@ -2699,8 +2863,9 @@ def cmd_status(args):
             "next": []}
     checker = Path(__file__).resolve()
     revision = hashlib.sha256(checker.read_bytes()).hexdigest()[:12]
-    data["checker"] = {"path": str(checker), "sha256_prefix": revision}
-    lines.append("checker: %s (%s)" % (checker, revision))
+    version = package_version()
+    data["checker"] = {"path": str(checker), "sha256_prefix": revision, "version": version}
+    lines.append("checker: %s (%s%s)" % (checker, ("v" + version + " ") if version else "", revision))
     if cfg is None:
         lines.append("config: none; run: apex discover --write")
         data["next"].append("apex discover --write")
@@ -2798,6 +2963,599 @@ def cmd_status(args):
         return 0
     emit("\n".join(cap_lines(lines)))
     return 0
+
+
+# ---------------------------------------------------------------- oracle lock
+
+def _has_symlink_component(root, rel):
+    cur = Path(root)
+    for part in rel.replace("\\", "/").split("/"):
+        if not part or part == ".":
+            continue
+        cur = cur / part
+        if os.path.islink(str(cur)):
+            return True
+    return False
+
+
+def _normalize_repo_rel(root, raw_path, label="path"):
+    raw_path = raw_path.strip().replace("\\", "/")
+    if raw_path.startswith("./"):
+        raw_path = raw_path[2:]
+    if not raw_path or os.path.isabs(raw_path):
+        raise ApexError("%s must be repository-relative: %r" % (label, raw_path))
+    full = root / raw_path
+    try:
+        real_root = os.path.realpath(str(root))
+        if _has_symlink_component(root, raw_path):
+            raise ApexError("%s must not traverse or be a symlink: %s" % (label, raw_path))
+        real_file = os.path.realpath(str(full))
+        if os.path.commonpath([real_root, real_file]) != real_root:
+            raise ApexError("%s escapes repository: %s" % (label, raw_path))
+        norm = os.path.relpath(real_file, real_root).replace("\\", "/")
+    except ValueError:
+        raise ApexError("%s escapes repository: %s" % (label, raw_path)) from None
+    if norm in ("", ".") or norm.startswith("../"):
+        raise ApexError("%s escapes repository: %s" % (label, raw_path))
+    return norm
+
+
+def cmd_oracle(args):
+    root = find_root()
+    action = args.oracle_action
+    if action == "clear":
+        path = oracle_path(root)
+        if os.path.lexists(str(path)):
+            guard_state(root)
+            os.unlink(str(path))
+            emit("oracle: cleared")
+        else:
+            emit("oracle: none locked")
+        return 0
+    if action == "status":
+        locks = read_oracle_locks(root)
+        items = []
+        tampered = 0
+        for rel, expected in sorted(locks.items()):
+            full = root / rel
+            if _has_symlink_component(root, rel):
+                st = "symlink"
+                tampered += 1
+            else:
+                text, reason = read_regular(full)
+                if text is None:
+                    st = "missing" if reason == "missing" else reason
+                    tampered += 1
+                elif hashlib.sha256(text.encode("utf-8")).hexdigest() != expected:
+                    st = "modified"
+                    tampered += 1
+                else:
+                    st = "ok"
+            items.append({"path": rel, "status": st, "sha256": expected[:12]})
+        if args.json:
+            emit_json({"ok": tampered == 0, "locked": len(items), "tampered": tampered, "files": items})
+            return 1 if tampered else 0
+        if not items:
+            emit("oracle: none locked")
+            return 0
+        lines = ["oracle: %d locked, %d tampered" % (len(items), tampered)]
+        for it in items:
+            lines.append("  %-8s %s (%s)" % (it["status"], it["path"], it["sha256"]))
+        emit("\n".join(cap_lines(lines)))
+        return 1 if tampered else 0
+    existing = read_oracle_locks(root)
+    if existing and not args.force:
+        raise ApexError("oracle lock already exists (%d files); pass --force to replace it" % len(existing))
+    selected = []
+    for raw in (args.files or "").split(","):
+        if raw.strip():
+            norm = _normalize_repo_rel(root, raw, label="oracle file")
+            if norm.startswith(STATE + "/work/"):
+                raise ApexError("oracle file must not live inside %s/work/: %s" % (STATE, norm))
+            selected.append(norm)
+    if args.globs:
+        globs = [g.strip() for g in args.globs.split(",") if g.strip()]
+        for rel in repo_files(root):
+            if glob_match(globs, rel) and not rel.startswith(STATE + "/work/") and not _has_symlink_component(root, rel):
+                selected.append(rel)
+    selected = sorted(dict.fromkeys(selected))
+    if not selected:
+        raise ApexError("no oracle files selected; pass --files path1,path2 or --globs pattern")
+    hashes = collections.OrderedDict()
+    for rel in selected:
+        full = root / rel
+        if _has_symlink_component(root, rel):
+            raise ApexError("oracle file must not traverse or be a symlink: %s" % rel)
+        text, reason = read_regular(full)
+        if text is None:
+            raise ApexError("cannot lock oracle file %s (%s)" % (rel, reason))
+        hashes[rel] = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    payload = {"version": 1, "locked_at": now_iso(), "files": hashes}
+    write_work_json(root, oracle_path(root), payload)
+    if args.json:
+        emit_json({"ok": True, "locked": len(hashes), "files": list(hashes.keys())})
+        return 0
+    emit("oracle: locked %d file(s)" % len(hashes))
+    return 0
+
+
+# ---------------------------------------------------------------- repo map
+
+MAP_EXTS = {".py", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".go", ".rs", ".java", ".kt"}
+MAP_SKIP_DIRS = {".git", ".apex", "__pycache__", "node_modules", ".venv", "venv", "dist", "build", "target", ".next"}
+MONOREPO_MARKERS = {"package.json", "pyproject.toml", "go.mod", "Cargo.toml", "pom.xml", "build.gradle",
+                    "build.gradle.kts", "mix.exs"}
+GENERIC_SYMBOL_RE = {
+    ".js": re.compile(r"^(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function|class)\s+([A-Za-z_$][\w$]*)", re.M),
+    ".go": re.compile(r"^(?:func\s+(?:\([^)]*\)\s*)?([A-Za-z_]\w*)|type\s+([A-Za-z_]\w*))", re.M),
+    ".rs": re.compile(r"^(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:fn|struct|enum|trait)\s+([A-Za-z_]\w*)", re.M),
+    ".java": re.compile(r"^\s*(?:public|protected|private)?\s*(?:static\s+|final\s+|abstract\s+)*(?:class|interface|enum|record)\s+([A-Za-z_]\w*)", re.M),
+}
+IDENT_RE = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]{2,}\b")
+
+
+def _format_py_args(node):
+    parts = [a.arg for a in node.args.posonlyargs] + [a.arg for a in node.args.args]
+    if node.args.vararg:
+        parts.append("*" + node.args.vararg.arg)
+    parts += [a.arg for a in node.args.kwonlyargs]
+    if node.args.kwarg:
+        parts.append("**" + node.args.kwarg.arg)
+    return ", ".join(parts[:6]) + (", ..." if len(parts) > 6 else "")
+
+
+def _extract_file_info(root, rel):
+    full = root / rel
+    text, _ = read_regular(full)
+    if text is None or "\0" in text[:4000]:
+        return None
+    ext = os.path.splitext(rel)[1].lower()
+    symbols = []
+    doc = ""
+    if ext == ".py":
+        try:
+            tree = ast.parse(text, filename=rel)
+            doc = (ast.get_docstring(tree) or "").split("\n")[0][:80]
+            for node in tree.body:
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    symbols.append({"name": node.name, "kind": "def", "line": node.lineno,
+                                    "sig": "%s(%s)" % (node.name, _format_py_args(node))})
+                elif isinstance(node, ast.ClassDef):
+                    methods = [n.name for n in node.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))][:5]
+                    sig = "class %s(%s)" % (node.name, ", ".join(methods)) if methods else "class " + node.name
+                    symbols.append({"name": node.name, "kind": "class", "line": node.lineno, "sig": sig})
+        except SyntaxError:
+            pass
+    else:
+        key = ".js" if ext in (".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx") else (".java" if ext == ".kt" else ext)
+        rx = GENERIC_SYMBOL_RE.get(key)
+        if rx:
+            for m in rx.finditer(text):
+                name = next((g for g in m.groups() if g), None)
+                if name:
+                    line = text.count("\n", 0, m.start()) + 1
+                    symbols.append({"name": name, "kind": "sym", "line": line, "sig": name})
+    idents = set(IDENT_RE.findall(text))
+    return {"path": rel, "stem": os.path.splitext(os.path.basename(rel))[0], "doc": doc,
+            "symbols": symbols, "idents": idents, "lines": text.count("\n") + 1}
+
+
+def cmd_map(args):
+    root = find_root()
+    cfg = load_config(root) or {}
+    test_globs = cfg_list(cfg, "test_globs", DEFAULT_TEST_GLOBS)
+    files = repo_files(root)
+    packages = sorted({
+        os.path.dirname(p) for p in files
+        if os.path.basename(p) in MONOREPO_MARKERS and os.path.dirname(p)
+    })
+    infos = []
+    for rel in files:
+        parts = set(rel.split("/"))
+        if parts & MAP_SKIP_DIRS:
+            continue
+        if os.path.splitext(rel)[1].lower() not in MAP_EXTS:
+            continue
+        info = _extract_file_info(root, rel)
+        if info:
+            infos.append(info)
+    sym_owners = collections.defaultdict(set)
+    for info in infos:
+        if len(info["stem"]) >= 4 and info["stem"] not in ("__init__", "index", "main", "utils", "test"):
+            sym_owners[info["stem"]].add(info["path"])
+        for sym in info["symbols"]:
+            nm = sym["name"]
+            if len(nm) >= 4 and not nm.startswith("_"):
+                sym_owners[nm].add(info["path"])
+    callers = collections.defaultdict(set)
+    for info in infos:
+        for tok in info["idents"]:
+            owners = sym_owners.get(tok)
+            if owners:
+                for own in owners:
+                    if own != info["path"]:
+                        callers[own].add(info["path"])
+    test_files = [i["path"] for i in infos if glob_match(test_globs, i["path"])]
+    qtokens = [t.lower() for t in re.findall(r"[A-Za-z0-9_]{2,}", args.query or "")]
+    ranked = []
+    for info in infos:
+        rel = info["path"]
+        is_test = glob_match(test_globs, rel)
+        blob = (rel + " " + info["doc"] + " " + " ".join(s["name"] for s in info["symbols"])).lower()
+        qscore = sum(3 if t in rel.lower() else (2 if any(t in s["name"].lower() for s in info["symbols"]) else (1 if t in blob else 0))
+                     for t in qtokens)
+        rev_callers = sorted(callers.get(rel, set()))
+        stem = info["stem"]
+        tests = sorted(t for t in test_files if t != rel and len(stem) >= 3 and stem.lower() in t.lower())
+        score = qscore * 10 + min(len(rev_callers), 10) + (0 if is_test else 1)
+        ranked.append({"path": rel, "is_test": is_test, "lines": info["lines"], "score": score,
+                       "doc": info["doc"], "symbols": [s["sig"] for s in info["symbols"][:8]],
+                       "callers": rev_callers[:5], "caller_count": len(rev_callers), "tests": tests[:4]})
+    ranked.sort(key=lambda r: (-r["score"], -r["caller_count"], r["path"]))
+    budget = max(5, min(args.budget or 40, 200))
+    if args.json:
+        emit_json({"root": str(root), "packages": packages, "files_indexed": len(ranked),
+                   "query": args.query or "", "entries": ranked[:budget]})
+        return 0
+    lines = ["map: %d file(s) indexed%s" % (len(ranked), ("  packages: " + ", ".join(packages[:6])) if packages else "")]
+    for entry in ranked:
+        if len(lines) >= budget:
+            break
+        syms = ", ".join(entry["symbols"][:4])
+        extra = []
+        if entry["caller_count"]:
+            extra.append("callers:%d" % entry["caller_count"])
+        if entry["tests"]:
+            extra.append("tests:" + ",".join(os.path.basename(t) for t in entry["tests"][:2]))
+        tail = ("  [" + " ".join(extra) + "]") if extra else ""
+        lines.append("%s (%dL)%s%s" % (entry["path"], entry["lines"], (": " + syms) if syms else "", tail))
+    emit("\n".join(lines[:budget]))
+    return 0
+
+
+# ---------------------------------------------------------------- mutation testing
+
+CMP_MUTATIONS = {
+    ast.Lt: "<=", ast.LtE: "<", ast.Gt: ">=", ast.GtE: ">",
+    ast.Eq: "!=", ast.NotEq: "==", ast.Is: "is not", ast.IsNot: "is",
+    ast.In: "not in", ast.NotIn: "in",
+}
+BOOL_MUTATIONS = {ast.And: "or", ast.Or: "and"}
+BIN_MUTATIONS = {ast.Add: "-", ast.Sub: "+"}
+
+
+def _line_offsets_bytes(raw):
+    offsets = [0]
+    for line in raw.splitlines(keepends=True):
+        offsets.append(offsets[-1] + len(line))
+    return offsets
+
+
+def _pos_to_idx(offsets, line, col):
+    return offsets[line - 1] + col
+
+
+def _replace_op_bytes(seg_bytes, old_op, new_op):
+    seg = seg_bytes.decode("utf-8", "replace")
+    pat = r"(?<!\w)" + re.escape(old_op) + r"(?!\w)" if old_op[0].isalpha() else re.escape(old_op)
+    # Mask comments (# ... EOL) with spaces so operator swaps never touch comment text.
+    masked = re.sub(r"#[^\n]*", lambda m: " " * len(m.group(0)), seg)
+    m = re.search(pat, masked)
+    if not m:
+        return None
+    return (seg[:m.start()] + new_op + seg[m.end():]).encode("utf-8")
+
+
+def collect_py_mutants(rel, text, target_lines, limit):
+    """Collect AST-based source mutations restricted to target_lines (None means all lines)."""
+    raw = text.encode("utf-8")
+    try:
+        tree = ast.parse(raw, filename=rel)
+    except SyntaxError:
+        return []
+    offsets = _line_offsets_bytes(raw)
+    mutants = []
+
+    def add(node, start_idx, end_idx, new_bytes, desc):
+        if len(mutants) >= limit:
+            return
+        if start_idx < 0 or end_idx > len(raw) or start_idx >= end_idx or raw[start_idx:end_idx] == new_bytes:
+            return
+        mutated_bytes = raw[:start_idx] + new_bytes + raw[end_idx:]
+        try:
+            mutated = mutated_bytes.decode("utf-8")
+            compile(mutated, rel, "exec")
+        except (UnicodeDecodeError, SyntaxError):
+            return
+        mutants.append({"file": rel, "line": node.lineno, "desc": desc, "src": mutated})
+
+    for node in ast.walk(tree):
+        if len(mutants) >= limit:
+            break
+        ln = getattr(node, "lineno", None)
+        if ln is None or (target_lines is not None and ln not in target_lines):
+            continue
+        end_ln = getattr(node, "end_lineno", None)
+        end_col = getattr(node, "end_col_offset", None)
+        col = getattr(node, "col_offset", None)
+        if end_ln is None or end_col is None or col is None:
+            continue
+        if isinstance(node, ast.Compare) and len(node.ops) == 1 and type(node.ops[0]) in CMP_MUTATIONS:
+            op_node = node.ops[0]
+            old_op = {ast.Lt: "<", ast.LtE: "<=", ast.Gt: ">", ast.GtE: ">=", ast.Eq: "==", ast.NotEq: "!=",
+                      ast.Is: "is", ast.IsNot: "is not", ast.In: "in", ast.NotIn: "not in"}[type(op_node)]
+            new_op = CMP_MUTATIONS[type(op_node)]
+            left_end = _pos_to_idx(offsets, node.left.end_lineno, node.left.end_col_offset)
+            right_start = _pos_to_idx(offsets, node.comparators[0].lineno, node.comparators[0].col_offset)
+            rep = _replace_op_bytes(raw[left_end:right_start], old_op, new_op)
+            if rep is not None:
+                add(node, left_end, right_start, rep, "%s -> %s" % (old_op, new_op))
+        elif isinstance(node, ast.BoolOp) and type(node.op) in BOOL_MUTATIONS and len(node.values) >= 2:
+            old_op = "and" if isinstance(node.op, ast.And) else "or"
+            new_op = BOOL_MUTATIONS[type(node.op)]
+            left_end = _pos_to_idx(offsets, node.values[0].end_lineno, node.values[0].end_col_offset)
+            right_start = _pos_to_idx(offsets, node.values[1].lineno, node.values[1].col_offset)
+            rep = _replace_op_bytes(raw[left_end:right_start], old_op, new_op)
+            if rep is not None:
+                add(node, left_end, right_start, rep, "%s -> %s" % (old_op, new_op))
+        elif isinstance(node, ast.BinOp) and type(node.op) in BIN_MUTATIONS:
+            if (isinstance(node.left, ast.Constant) and isinstance(node.left.value, (str, bytes))) or (
+                isinstance(node.right, ast.Constant) and isinstance(node.right.value, (str, bytes))
+            ):
+                continue
+            old_op = "+" if isinstance(node.op, ast.Add) else "-"
+            new_op = BIN_MUTATIONS[type(node.op)]
+            left_end = _pos_to_idx(offsets, node.left.end_lineno, node.left.end_col_offset)
+            right_start = _pos_to_idx(offsets, node.right.lineno, node.right.col_offset)
+            rep = _replace_op_bytes(raw[left_end:right_start], old_op, new_op)
+            if rep is not None:
+                add(node, left_end, right_start, rep, "%s -> %s" % (old_op, new_op))
+        elif isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+            s_idx = _pos_to_idx(offsets, ln, col)
+            if raw[s_idx:s_idx + 3] == b"not":
+                drop_end = s_idx + 3
+                while drop_end < len(raw) and raw[drop_end:drop_end + 1] in (b" ", b"\t"):
+                    drop_end += 1
+                add(node, s_idx, drop_end, b"", "drop not")
+        elif isinstance(node, ast.Constant) and isinstance(node.value, bool):
+            s_idx = _pos_to_idx(offsets, ln, col)
+            e_idx = _pos_to_idx(offsets, end_ln, end_col)
+            add(node, s_idx, e_idx, b"False" if node.value else b"True",
+                "%s -> %s" % (node.value, not node.value))
+        elif isinstance(node, ast.Constant) and isinstance(node.value, int) and not isinstance(node.value, bool):
+            s_idx = _pos_to_idx(offsets, ln, col)
+            e_idx = _pos_to_idx(offsets, end_ln, end_col)
+            old_val = raw[s_idx:e_idx].decode("utf-8", "replace")
+            new_val = "1" if node.value == 0 else ("0" if node.value == 1 else str(node.value + 1))
+            if old_val.isdigit():
+                add(node, s_idx, e_idx, new_val.encode("utf-8"), "%s -> %s" % (old_val, new_val))
+        elif isinstance(node, ast.Return) and node.value is not None and not (
+            isinstance(node.value, ast.Constant) and node.value.value is None
+        ):
+            s_idx = _pos_to_idx(offsets, node.value.lineno, node.value.col_offset)
+            e_idx = _pos_to_idx(offsets, node.value.end_lineno, node.value.end_col_offset)
+            add(node, s_idx, e_idx, b"None", "return -> None")
+    return mutants
+
+
+def _copy_for_mutation(root, dest):
+    def ignore(directory, names):
+        rel = os.path.relpath(directory, str(root))
+        skip = set()
+        for nm in names:
+            if nm in (".git", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "node_modules", ".venv"):
+                skip.add(nm)
+            elif rel == STATE and nm == "work":
+                skip.add(nm)
+        return skip
+    shutil.copytree(str(root), str(dest), symlinks=True, ignore=ignore)
+
+
+def cmd_mutate(args):
+    timeout = validate_timeout(args.timeout if args.timeout is not None else 30.0)
+    if args.max < 1:
+        raise ApexError("--max must be at least 1")
+    root = find_root()
+    argv = require_cmd(args, "apex mutate [--base REF] [--files A,B] [--max N] [--timeout S]")
+    cfg = load_config(root) or {}
+    test_globs = cfg_list(cfg, "test_globs", DEFAULT_TEST_GLOBS)
+    targets = []
+    if args.files:
+        for raw in args.files.split(","):
+            if raw.strip():
+                rel = _normalize_repo_rel(root, raw, label="mutate target")
+                targets.append((rel, None))
+    else:
+        contract = load_optional_contract(root, None)
+        _, base_sha = resolve_base(root, args.base, contract, cfg, quiet=True)
+        tree = tree_id(root)
+        for e in diff_entries(root, base_sha, tree):
+            if e.status == "D" or not e.path.endswith(".py") or glob_match(test_globs, e.path):
+                continue
+            added_lines = {ln for ln, _ in e.added}
+            if added_lines:
+                targets.append((e.path, added_lines))
+    mutants = []
+    for rel, tlines in targets:
+        if len(mutants) >= args.max:
+            break
+        text, _ = read_regular(root / rel)
+        if text is None or "\0" in text[:4000]:
+            continue
+        mutants += collect_py_mutants(rel, text, tlines, args.max - len(mutants))
+    started = now_iso()
+    t0 = time.monotonic()
+    if not mutants:
+        if args.json:
+            emit_json({"ok": True, "mutants": 0, "killed": 0, "survived": 0, "timeout": 0,
+                       "score": None, "survivors": []})
+            return 0
+        emit("mutate: 0 Python mutants generated in changed source lines")
+        return 0
+    scratch = Path(tempfile.mkdtemp(prefix="apex-mutate-"))
+    try:
+        copy_dir = scratch / "ws"
+        _copy_for_mutation(root, copy_dir)
+        mutate_env = {"PYTHONDONTWRITEBYTECODE": "1"}
+        base_res = execute(copy_dir, argv, timeout, env=mutate_env)
+        zero = zero_test_reason(base_res.output)
+        if base_res.exit != 0 or zero is not None:
+            reason = ("zero tests (%s)" % zero) if zero else ("exit %d" % base_res.exit)
+            if args.json:
+                emit_json({"ok": False, "error": "baseline failed: " + reason, "mutants": len(mutants)})
+                return 1
+            emit("mutate: baseline failed (%s); fix tests before running mutation checks" % reason)
+            return 1
+        killed = survived = timed_out = errors = 0
+        details = []
+        for m in mutants:
+            target_file = copy_dir / m["file"]
+            orig_bytes = target_file.read_bytes()
+            try:
+                target_file.write_text(m["src"], encoding="utf-8")
+                res = execute(copy_dir, argv, timeout, env=mutate_env)
+            finally:
+                target_file.write_bytes(orig_bytes)
+            if res.exit == 0:
+                status = "survived"
+                survived += 1
+            elif res.timed_out or res.exit == 124:
+                status = "timeout"
+                timed_out += 1
+            elif res.exit in (126, 127):
+                status = "error"
+                errors += 1
+            else:
+                status = "killed"
+                killed += 1
+            details.append({"file": m["file"], "line": m["line"], "mutation": m["desc"],
+                            "status": status, "exit": res.exit})
+    finally:
+        shutil.rmtree(str(scratch), ignore_errors=True)
+    denom = killed + survived
+    score = round(killed / denom, 4) if denom else None
+    survivors = [d for d in details if d["status"] == "survived"]
+    ok = survived == 0 and errors == 0 and denom > 0
+    if not args.no_record:
+        ensure_work(root)
+        tree = tree_id(root)
+        summary = "%d killed, %d survived, %d timeout (score %s)" % (
+            killed, survived, timed_out, "n/a" if score is None else "%.0f%%" % (score * 100))
+        log_lines = ["%s  %s:%d  %s  (exit=%d)" % (d["status"].upper(), d["file"], d["line"], d["mutation"], d["exit"])
+                     for d in details]
+        append_evidence(root, {
+            "kind": "mutate", "label": "mutate", "cmd": cmd_text(argv),
+            "exit": 0 if ok else 1, "expect": "pass", "ok": ok,
+            "started": started, "duration_s": round(time.monotonic() - t0, 2), "tree": tree,
+            "summary": summary,
+            "extra": {"mutants": len(details), "killed": killed, "survived": survived,
+                      "timeout": timed_out, "errors": errors, "score": score},
+        }, "\n".join(log_lines) + "\n")
+    if args.json:
+        emit_json({"ok": ok, "mutants": len(details), "killed": killed, "survived": survived,
+                   "timeout": timed_out, "errors": errors, "score": score, "survivors": survivors,
+                   "results": details})
+        return 0 if ok else 1
+    lines = ["mutate: %d killed, %d survived, %d timeout, %d error (score %s)" % (
+        killed, survived, timed_out, errors, "n/a" if score is None else "%.1f%%" % (score * 100))]
+    for d in survivors[:20]:
+        lines.append("  SURVIVED %s:%d  %s" % (d["file"], d["line"], d["mutation"]))
+    emit("\n".join(cap_lines(lines)))
+    return 0 if ok else 1
+
+
+# ---------------------------------------------------------------- review-run
+
+def cmd_review_run(args):
+    timeout = validate_timeout(args.timeout if args.timeout is not None else 300.0)
+    reviewer = args.reviewer.strip()
+    if not reviewer:
+        raise ApexError("--reviewer must not be empty")
+    if reviewer.lower() in ("self", "implementer", "author"):
+        raise ApexError("review-run requires an independent reviewer name")
+    root = find_root()
+    argv = require_cmd(args, "apex review-run --reviewer NAME [--base REF] [--contract P] [--timeout S]")
+    if args.json:
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()):
+            cmd_review_brief(SimpleNamespace(base=args.base, contract=args.contract))
+    else:
+        cmd_review_brief(SimpleNamespace(base=args.base, contract=args.contract))
+    brief_path = root / STATE / "work" / "review-brief.md"
+    brief_text, reason = read_regular(brief_path)
+    if brief_text is None:
+        raise ApexError("cannot read review brief (%s)" % reason)
+    contract = load_optional_contract(root, args.contract)
+    cfg = load_config(root)
+    tree = tree_id(root)
+    base_sha = resolve_base(root, args.base, contract, cfg, quiet=True)[1]
+    scope = contract.scope if contract else []
+    expected = review_snapshot(root, contract, cfg, tree, base_sha, scope)
+    pre_ctext = ""
+    if contract is not None:
+        pre_ctext, _ = read_regular(contract.path)
+        pre_ctext = pre_ctext or ""
+    pre_contract_sha = hashlib.sha256(pre_ctext.encode("utf-8")).hexdigest() if contract else ""
+    shell = len(argv) == 1
+    run_argv = list(argv)
+    use_stdin = True
+    if shell and "{brief}" in run_argv[0]:
+        if placeholder_in_quotes(run_argv[0], "{brief}"):
+            raise ApexError("do not wrap {brief} in quotes in review-run command")
+        run_argv[0] = run_argv[0].replace("{brief}", shlex.quote(str(brief_path)))
+        use_stdin = False
+    elif not shell and any("{brief}" in a for a in run_argv):
+        run_argv = [a.replace("{brief}", str(brief_path)) for a in run_argv]
+        use_stdin = False
+    res = execute(root, run_argv, timeout, stdin_bytes=brief_text.encode("utf-8") if use_stdin else None)
+    if res.timed_out:
+        raise ApexError("reviewer command timed out after %ss" % timeout)
+    post_tree = tree_id(root)
+    if post_tree != tree:
+        raise ApexError("reviewer command mutated the working tree; refusing to record verdict")
+    post_ctext = ""
+    if contract is not None:
+        post_ctext, _ = read_regular(contract.path)
+        post_ctext = post_ctext or ""
+    contract_sha = hashlib.sha256(post_ctext.encode("utf-8")).hexdigest() if contract else ""
+    if contract_sha != pre_contract_sha:
+        raise ApexError("reviewer command modified the contract; refusing to record verdict")
+    stdout_text = res.output
+    if len(re.findall(r"(?im)^\s*Snapshot:", stdout_text)) > 1:
+        raise ApexError("duplicate Snapshot in reviewer output")
+    if len(re.findall(r"(?im)^\s*Verdict:", stdout_text)) > 1:
+        raise ApexError("duplicate Verdict in reviewer output")
+    sm = re.search(r"(?im)^[ \t]*Snapshot:[ \t]*([0-9a-f]{8,})[ \t]*\r?$", stdout_text)
+    vm = re.search(r"(?im)^[ \t]*Verdict:[ \t]*(APPROVE|REJECT)[ \t]*\r?$", stdout_text)
+    if not sm or not vm:
+        raise ApexError("reviewer output must include single `Snapshot: <id>` and `Verdict: APPROVE|REJECT` lines "
+                        "(exit=%d)" % res.exit)
+    got_snap = sm.group(1).lower()
+    if got_snap != expected:
+        raise ApexError("reviewer snapshot %s does not match current snapshot %s" % (got_snap, expected))
+    verdict = vm.group(1).upper()
+    if verdict == "APPROVE" and res.exit != 0:
+        raise ApexError("reviewer exited %d despite printing APPROVE; refusing to record approval" % res.exit)
+    runner_sha = hashlib.sha256(cmd_text(argv).encode("utf-8")).hexdigest()[:12]
+    ok = verdict == "APPROVE" and res.exit == 0
+    entry = append_evidence(root, {
+        "kind": "review", "label": "review",
+        "cmd": "apex review-run --reviewer %s -- %s" % (reviewer, cmd_text(argv)),
+        "exit": res.exit, "expect": "pass", "ok": ok, "started": res.started,
+        "duration_s": round(res.duration, 2), "tree": tree,
+        "summary": one_line("%s by %s (review-run)" % (verdict, reviewer), 160),
+        "extra": {"verdict": verdict, "reviewer": reviewer, "contract_sha": contract_sha,
+                  "base_sha": base_sha, "scope": scope, "snapshot": expected, "provenance": "local",
+                  "from_file": True, "via": "review-run", "runner_sha": runner_sha},
+    }, stdout_text)
+    if args.json:
+        emit_json({"ok": ok, "id": entry["id"], "verdict": verdict, "reviewer": reviewer,
+                   "snapshot": expected, "tree": tree, "runner_sha": runner_sha})
+        return 0 if ok else 1
+    emit("%s %s review=%s reviewer=%s snapshot=%s via=review-run fresh-tree=%s" % (
+        entry["id"], "OK" if ok else "NOT-OK", verdict, reviewer, expected, tree[:8]))
+    return 0 if ok else 1
 
 
 # ---------------------------------------------------------------- CLI
@@ -2901,6 +3659,44 @@ def build_parser():
     p.add_argument("--base")
     p.add_argument("--contract")
     p.set_defaults(func=cmd_review_record)
+
+    p = sub.add_parser("review-run", help="run an independent read-only reviewer command and record its verdict")
+    p.add_argument("--reviewer", required=True)
+    p.add_argument("--base")
+    p.add_argument("--contract")
+    p.add_argument("--timeout", type=float)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_review_run)
+
+    oracle = sub.add_parser("oracle", help="lock and verify independently authored test-oracle files").add_subparsers(
+        dest="oracle_action", metavar="action", parser_class=ApexParser)
+    oracle.required = True
+    p = oracle.add_parser("lock", help="record SHA-256 locks for frozen oracle test files")
+    p.add_argument("--files")
+    p.add_argument("--globs")
+    p.add_argument("--force", action="store_true")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_oracle)
+    p = oracle.add_parser("status", help="check locked oracle files for edits or deletions")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_oracle)
+    p = oracle.add_parser("clear", help="remove the current oracle lock")
+    p.set_defaults(func=cmd_oracle)
+
+    p = sub.add_parser("map", help="ranked symbol, caller, and test map for fast localization")
+    p.add_argument("--query", default="")
+    p.add_argument("--budget", type=int, default=40)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_map)
+
+    p = sub.add_parser("mutate", help="diff-scoped Python AST mutation testing in an isolated copy")
+    p.add_argument("--base")
+    p.add_argument("--files")
+    p.add_argument("--max", type=int, default=20)
+    p.add_argument("--timeout", type=float)
+    p.add_argument("--no-record", action="store_true")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_mutate)
     return parser
 
 
@@ -2911,12 +3707,12 @@ def main(argv=None):
         cut = argv.index("--")
         argv, tail = argv[:cut], argv[cut + 1:]
     parser = build_parser()
-    if (tail is None and argv and argv[0] in ("run", "flaky")
+    if (tail is None and argv and argv[0] in ("run", "flaky", "mutate", "review-run")
             and not any(arg in ("-h", "--help") for arg in argv)):
         parser.error("no command given after --. Separate options from the executable, "
                      "e.g. apex %s -- python3 -m unittest discover -s tests" % argv[0])
     args = parser.parse_args(argv)
-    if tail is not None and args.command not in ("run", "flaky"):
+    if tail is not None and args.command not in ("run", "flaky", "mutate", "review-run"):
         parser.error("unexpected arguments after --")
     args.cmd = tail
     args.argv = argv[1:]

@@ -71,9 +71,61 @@ class BenchTaskTests(unittest.TestCase):
         self.assertTrue(clean["clean"])
         self.assertEqual(clean["hits"], {})
         dirty = harness.leak_audit("cat bench/tasks/hard-job-scheduler/hidden/test_hidden.py")
-        self.assertFalse(dirty["clean"])
+        self.assertTrue(dirty["clean"] is False)
         self.assertIn("hidden_test_path", dirty["hits"])
         self.assertIn("bench_tasks_path", dirty["hits"])
+
+    def test_opencode_native_skill_tool_counts_as_apex_used(self):
+        log = json.dumps({
+            "type": "tool_use",
+            "part": {"tool": "skill", "state": {"input": {"id": "apex"}}},
+        }) + "\n"
+        parsed = harness.parse_opencode(log)
+        self.assertEqual(parsed["skill_tool_calls"], 1)
+        markers = harness.apex_markers(parsed["action_text"], parsed["skill_tool_calls"])
+        self.assertTrue(markers["apex_used"])
+        self.assertEqual(markers["skill_tool_calls"], 1)
+
+    def test_analyze_deltas_use_paired_tasks_only(self):
+        scratch = Path(tempfile.mkdtemp(prefix="apex-paired-test-"))
+        try:
+            runs_dir = scratch / "runs"
+            runs_dir.mkdir()
+            out_dir = scratch / "out"
+            entries = [
+                ("m", "with", "simple-interval-merge", True, 1.0, 200, 10.0),
+                ("m", "without", "simple-interval-merge", True, 1.0, 50, 5.0),
+                ("m", "with", "simple-parse-size", True, 1.0, 100, 10.0),
+                ("m", "without", "simple-parse-size", False, 0.0, None, 20.0),
+                ("m", "without", "hard-ledger-replay", False, 0.0, 950, 95.0),
+            ]
+            for model, arm, task, comp, score, tok, dur in entries:
+                rec = {
+                    "run_id": "%s__%s__%s" % (model, arm, task),
+                    "model_key": model, "display": "M", "backend": "codex-ollama",
+                    "model": "ollama/m", "arm": arm, "task": task,
+                    "completed": comp, "score": score, "total_tokens": tok, "duration_s": dur,
+                    "attempts": [{"attempt": 1}], "criteria": {"own_suite_passes": comp},
+                    "apex_markers": {"apex_used": arm == "with"}, "leak_audit": {"clean": True, "hits": {}},
+                    "infra_error": False,
+                }
+                (runs_dir / (rec["run_id"] + ".json")).write_text(json.dumps(rec) + "\n", encoding="utf-8")
+            models_file = scratch / "models.json"
+            models_file.write_text(json.dumps({"models": [
+                {"key": "m", "display": "M", "backend": "codex-ollama", "model": "ollama/m",
+                 "timeout": 1800, "think": False, "ollama_context": 32768},
+            ]}), encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(analyze.main(["--runs", str(runs_dir), "--out", str(out_dir),
+                                               "--models-file", str(models_file)]), 0)
+            agg = json.loads((out_dir / "benchmark.json").read_text(encoding="utf-8"))
+            self.assertEqual(agg["deltas"]["m"]["paired_tasks"], 2)
+            self.assertAlmostEqual(agg["deltas"]["m"]["completion_delta"], 0.5)
+            # Only simple-interval-merge has non-None tokens on both sides: 200 / 50 = 4.0 (not 150 / 50 = 3.0).
+            self.assertAlmostEqual(agg["deltas"]["m"]["token_ratio"], 4.0)
+            self.assertIn("ctx=32768", (out_dir / "report.md").read_text(encoding="utf-8"))
+        finally:
+            shutil.rmtree(str(scratch), ignore_errors=True)
 
 
 class BenchAnalyzeTests(unittest.TestCase):
