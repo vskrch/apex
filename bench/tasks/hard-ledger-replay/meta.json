@@ -1,0 +1,5 @@
+{
+  "title": "Idempotent event-sourced ledger replay",
+  "difficulty": "hard",
+  "description": "Implement deterministic sorting, duplicate handling, overdraft rules and atomic reversals."
+}

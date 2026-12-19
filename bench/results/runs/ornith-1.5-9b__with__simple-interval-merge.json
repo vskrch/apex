@@ -1,0 +1,102 @@
+{
+  "agent_errors": [
+    {
+      "message": "ERROR: test_total_covered_simple (test_intervals.IntervalTests.test_total_covered_simple)",
+      "type": "codex-error"
+    },
+    {
+      "message": "ERROR: test_touching_intervals_merge (test_intervals.IntervalTests.test_touching_intervals_merge)",
+      "type": "codex-error"
+    }
+  ],
+  "apex_markers": {
+    "apex_command_count": 1,
+    "apex_commands": {
+      "status": 1
+    },
+    "apex_used": true,
+    "skill_md_mentions": 1
+  },
+  "arm": "with",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 180.01,
+      "provider_error": null,
+      "rc": null,
+      "timed_out": true
+    }
+  ],
+  "backend": "codex-ollama",
+  "cleanup_removed": [
+    ".agents",
+    ".claude",
+    ".apex",
+    "AGENTS.md"
+  ],
+  "completed": false,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_does_not_mutate_input_and_returns_tuples": false,
+    "hidden_drops_empty_and_reversed": false,
+    "hidden_duplicate_and_float_intervals": false,
+    "hidden_rejects_malformed_intervals": false,
+    "hidden_total_covered_consistent": false,
+    "hidden_touching_intervals_merge": false,
+    "hidden_unsorted_overlapping_and_nested": false,
+    "own_suite_passes": false,
+    "pristine_suite_passes": false
+  },
+  "difficulty": "simple",
+  "display": "Ornith 1.5 9B (local Ollama)",
+  "duration_s": 180.01,
+  "events": 725,
+  "grade": {
+    "completed": false,
+    "criteria": {
+      "hidden_does_not_mutate_input_and_returns_tuples": false,
+      "hidden_drops_empty_and_reversed": false,
+      "hidden_duplicate_and_float_intervals": false,
+      "hidden_rejects_malformed_intervals": false,
+      "hidden_total_covered_consistent": false,
+      "hidden_touching_intervals_merge": false,
+      "hidden_unsorted_overlapping_and_nested": false,
+      "own_suite_passes": false,
+      "pristine_suite_passes": false
+    },
+    "notes": "",
+    "passed": 0,
+    "score": 0.0,
+    "task": "simple-interval-merge",
+    "total": 9
+  },
+  "grade_completed": false,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "log_chars": 43010,
+  "log_gz": "bench/results/logs/ornith-1.5-9b__with__simple-interval-merge.log.gz",
+  "model": "ornith-1.5:9b",
+  "model_key": "ornith-1.5-9b",
+  "rc": null,
+  "reply": "",
+  "reply_chars": 0,
+  "run_id": "ornith-1.5-9b__with__simple-interval-merge",
+  "score": 0.0,
+  "steps": null,
+  "task": "simple-interval-merge",
+  "task_title": "Interval merge bugfix",
+  "timed_out": true,
+  "timeout_s": 180,
+  "timestamp": 1797642633.54,
+  "tokens": {
+    "cache_read": null,
+    "cache_write": null,
+    "input": null,
+    "output": null,
+    "reasoning": null,
+    "total": null
+  },
+  "tool_count": 8,
+  "tool_names": {},
+  "total_tokens": null
+}

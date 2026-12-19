@@ -1,0 +1,118 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 1,
+    "apex_commands": {
+      "diff": 1
+    },
+    "apex_used": true,
+    "skill_md_mentions": 1
+  },
+  "arm": "with",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 1.1,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 2,
+      "duration_s": 0.82,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 3,
+      "duration_s": 0.97,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 4,
+      "duration_s": 19.57,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "opencode",
+  "cleanup_removed": [
+    ".agents",
+    ".claude",
+    ".apex",
+    "AGENTS.md"
+  ],
+  "completed": true,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_binary_units": true,
+    "hidden_decimal_units": true,
+    "hidden_exact_fraction_required": true,
+    "hidden_format_size_unchanged": true,
+    "hidden_invalid_strings": true,
+    "hidden_non_strings_raise_type_error": true,
+    "hidden_plain_and_bytes": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "simple",
+  "display": "DeepSeek V4.1 Flash (free)",
+  "duration_s": 28.48,
+  "events": 28,
+  "grade": {
+    "completed": true,
+    "criteria": {
+      "hidden_binary_units": true,
+      "hidden_decimal_units": true,
+      "hidden_exact_fraction_required": true,
+      "hidden_format_size_unchanged": true,
+      "hidden_invalid_strings": true,
+      "hidden_non_strings_raise_type_error": true,
+      "hidden_plain_and_bytes": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 9,
+    "score": 1.0,
+    "task": "simple-parse-size",
+    "total": 9
+  },
+  "grade_completed": true,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "log_chars": 62565,
+  "log_gz": "bench/results/logs/deepseek-v4.1-flash-free__with__simple-parse-size.log.gz",
+  "model": "opencode/deepseek-v4.1-flash-free",
+  "model_key": "deepseek-v4.1-flash-free",
+  "rc": 0,
+  "reply": "Implemented `parse_size` in `sizeof.py`; `format_size` is unchanged.\n\n- `TypeError` for non-`str` values.\n- Strips surrounding whitespace and allows zero or more spaces before the suffix.\n- Accepts `B`, decimal `KB`\u2013`TB`, binary `KiB`\u2013`TiB`, case-insensitively; bare numbers mean bytes.\n- Uses `Decimal` for exact arithmetic and raises `ValueError` for non-integral results or any invalid input.\n\nVerification:\n- `python3 -m unittest discover -s tests -v` \u2192 3 tests passed\n- Manual edge-case checks for valid suffixes, whitespace, invalid forms, fractional bytes, and wrong types \u2192 all passed\n- `apex diff` \u2192 1 file, 0 blocks, 0 warnings\n\nState: DONE \u2014 `parse_size` implemented and verified.",
+  "reply_chars": 691,
+  "run_id": "deepseek-v4.1-flash-free__with__simple-parse-size",
+  "score": 1.0,
+  "steps": 8,
+  "task": "simple-parse-size",
+  "task_title": "Byte size parser feature",
+  "timed_out": false,
+  "timeout_s": 300,
+  "timestamp": 1797642532.311,
+  "tokens": {
+    "cache_read": 91520,
+    "cache_write": 0,
+    "input": 9737,
+    "output": 2436,
+    "reasoning": 1091,
+    "total": 104784
+  },
+  "tool_count": 11,
+  "tool_names": {
+    "edit": 1,
+    "read": 4,
+    "shell": 6
+  },
+  "total_tokens": 104784
+}

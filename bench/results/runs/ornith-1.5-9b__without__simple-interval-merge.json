@@ -1,0 +1,86 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 0,
+    "apex_commands": {},
+    "apex_used": false,
+    "skill_md_mentions": 0
+  },
+  "arm": "without",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 180.01,
+      "provider_error": null,
+      "rc": null,
+      "timed_out": true
+    }
+  ],
+  "backend": "codex-ollama",
+  "cleanup_removed": [],
+  "completed": false,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_does_not_mutate_input_and_returns_tuples": false,
+    "hidden_drops_empty_and_reversed": false,
+    "hidden_duplicate_and_float_intervals": false,
+    "hidden_rejects_malformed_intervals": false,
+    "hidden_total_covered_consistent": false,
+    "hidden_touching_intervals_merge": false,
+    "hidden_unsorted_overlapping_and_nested": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "simple",
+  "display": "Ornith 1.5 9B (local Ollama)",
+  "duration_s": 180.01,
+  "events": 95,
+  "grade": {
+    "completed": false,
+    "criteria": {
+      "hidden_does_not_mutate_input_and_returns_tuples": false,
+      "hidden_drops_empty_and_reversed": false,
+      "hidden_duplicate_and_float_intervals": false,
+      "hidden_rejects_malformed_intervals": false,
+      "hidden_total_covered_consistent": false,
+      "hidden_touching_intervals_merge": false,
+      "hidden_unsorted_overlapping_and_nested": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 3,
+    "score": 0.3333,
+    "task": "simple-interval-merge",
+    "total": 9
+  },
+  "grade_completed": false,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "log_chars": 4439,
+  "log_gz": "bench/results/logs/ornith-1.5-9b__without__simple-interval-merge.log.gz",
+  "model": "ornith-1.5:9b",
+  "model_key": "ornith-1.5-9b",
+  "rc": null,
+  "reply": "",
+  "reply_chars": 0,
+  "run_id": "ornith-1.5-9b__without__simple-interval-merge",
+  "score": 0.3333,
+  "steps": null,
+  "task": "simple-interval-merge",
+  "task_title": "Interval merge bugfix",
+  "timed_out": true,
+  "timeout_s": 180,
+  "timestamp": 1797643538.962,
+  "tokens": {
+    "cache_read": null,
+    "cache_write": null,
+    "input": null,
+    "output": null,
+    "reasoning": null,
+    "total": null
+  },
+  "tool_count": 3,
+  "tool_names": {},
+  "total_tokens": null
+}

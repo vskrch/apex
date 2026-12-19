@@ -1,0 +1,99 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 0,
+    "apex_commands": {},
+    "apex_used": true,
+    "skill_md_mentions": 1
+  },
+  "arm": "with",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 180.01,
+      "provider_error": null,
+      "rc": null,
+      "timed_out": true
+    }
+  ],
+  "backend": "codex-ollama",
+  "cleanup_removed": [
+    ".agents",
+    ".claude",
+    ".apex",
+    "AGENTS.md"
+  ],
+  "completed": false,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_build_order_case_insensitive_and_order": false,
+    "hidden_build_order_unknown_raises": false,
+    "hidden_coupon_application_order": false,
+    "hidden_coupon_sequence_and_min_subtotals": false,
+    "hidden_fixed_coupon_capped_at_remaining_subtotal": false,
+    "hidden_inactive_coupon_ignored": false,
+    "hidden_min_subtotal_uses_original_subtotal": false,
+    "hidden_percent_rounding_is_floor": false,
+    "hidden_tax_and_shipping_use_discounted_subtotal": false,
+    "hidden_tax_excludes_shipping": false,
+    "hidden_tax_rounds_half_up_in_basis_points": false,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "medium",
+  "display": "Ornith 1.5 9B (local Ollama)",
+  "duration_s": 180.01,
+  "events": 714,
+  "grade": {
+    "completed": false,
+    "criteria": {
+      "hidden_build_order_case_insensitive_and_order": false,
+      "hidden_build_order_unknown_raises": false,
+      "hidden_coupon_application_order": false,
+      "hidden_coupon_sequence_and_min_subtotals": false,
+      "hidden_fixed_coupon_capped_at_remaining_subtotal": false,
+      "hidden_inactive_coupon_ignored": false,
+      "hidden_min_subtotal_uses_original_subtotal": false,
+      "hidden_percent_rounding_is_floor": false,
+      "hidden_tax_and_shipping_use_discounted_subtotal": false,
+      "hidden_tax_excludes_shipping": false,
+      "hidden_tax_rounds_half_up_in_basis_points": false,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 2,
+    "score": 0.1538,
+    "task": "medium-order-pricing",
+    "total": 13
+  },
+  "grade_completed": false,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "log_chars": 42359,
+  "log_gz": "bench/results/logs/ornith-1.5-9b__with__medium-order-pricing.log.gz",
+  "model": "ornith-1.5:9b",
+  "model_key": "ornith-1.5-9b",
+  "rc": null,
+  "reply": "",
+  "reply_chars": 0,
+  "run_id": "ornith-1.5-9b__with__medium-order-pricing",
+  "score": 0.1538,
+  "steps": null,
+  "task": "medium-order-pricing",
+  "task_title": "Order pricing and coupon resolution",
+  "timed_out": true,
+  "timeout_s": 180,
+  "timestamp": 1797643719.859,
+  "tokens": {
+    "cache_read": null,
+    "cache_write": null,
+    "input": null,
+    "output": null,
+    "reasoning": null,
+    "total": null
+  },
+  "tool_count": 6,
+  "tool_names": {},
+  "total_tokens": null
+}

@@ -1,0 +1,197 @@
+{
+  "agent_errors": [
+    {
+      "message": "Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.",
+      "status": 429,
+      "type": "provider.free-limit"
+    }
+  ],
+  "apex_markers": {
+    "apex_command_count": 0,
+    "apex_commands": {},
+    "apex_used": false,
+    "skill_md_mentions": 0
+  },
+  "arm": "with",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 0.76,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 2,
+      "duration_s": 1.06,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 3,
+      "duration_s": 0.99,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 4,
+      "duration_s": 45.63,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 5,
+      "duration_s": 0.77,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 6,
+      "duration_s": 0.72,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 7,
+      "duration_s": 0.81,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 8,
+      "duration_s": 0.97,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 9,
+      "duration_s": 1.0,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 10,
+      "duration_s": 0.98,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 11,
+      "duration_s": 1.07,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 12,
+      "duration_s": 1.02,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 13,
+      "duration_s": 0.93,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 14,
+      "duration_s": 0.78,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 15,
+      "duration_s": 0.99,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    }
+  ],
+  "backend": "opencode",
+  "cleanup_removed": [
+    ".agents",
+    ".claude",
+    ".apex",
+    "AGENTS.md"
+  ],
+  "completed": true,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_add_validation": true,
+    "hidden_cycles_raise_before_handler": true,
+    "hidden_dependencies_gate_readiness": true,
+    "hidden_dependency_failure_does_not_block_unrelated_high_priority_jobs": true,
+    "hidden_priority_and_fifo_tiebreak": true,
+    "hidden_retry_exhaustion_blocks_transitive_dependents": true,
+    "hidden_retry_succeeds_after_transient_failure": true,
+    "hidden_unknown_dependency_raises_before_handler": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "hard",
+  "display": "Muse Ember 1.1 (free)",
+  "duration_s": 118.55,
+  "events": 2,
+  "grade": {
+    "completed": true,
+    "criteria": {
+      "hidden_add_validation": true,
+      "hidden_cycles_raise_before_handler": true,
+      "hidden_dependencies_gate_readiness": true,
+      "hidden_dependency_failure_does_not_block_unrelated_high_priority_jobs": true,
+      "hidden_priority_and_fifo_tiebreak": true,
+      "hidden_retry_exhaustion_blocks_transitive_dependents": true,
+      "hidden_retry_succeeds_after_transient_failure": true,
+      "hidden_unknown_dependency_raises_before_handler": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 10,
+    "score": 1.0,
+    "task": "hard-job-scheduler",
+    "total": 10
+  },
+  "grade_completed": true,
+  "infra_error": true,
+  "infra_error_detail": "provider.free-limit",
+  "log_chars": 892,
+  "log_gz": "bench/results/logs/muse-ember-1.1-free__with__hard-job-scheduler.log.gz",
+  "model": "opencode/muse-ember-1.1-free",
+  "model_key": "muse-ember-1.1-free",
+  "rc": 1,
+  "reply": "",
+  "reply_chars": 0,
+  "run_id": "muse-ember-1.1-free__with__hard-job-scheduler",
+  "score": 1.0,
+  "steps": 0,
+  "task": "hard-job-scheduler",
+  "task_title": "Dependency-aware retrying scheduler",
+  "timed_out": false,
+  "timeout_s": 300,
+  "timestamp": 1797642781.322,
+  "tokens": {
+    "cache_read": 0,
+    "cache_write": 0,
+    "input": 0,
+    "output": 0,
+    "reasoning": 0,
+    "total": 0
+  },
+  "tool_count": 0,
+  "tool_names": {},
+  "total_tokens": 0
+}

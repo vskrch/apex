@@ -1,0 +1,120 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 20,
+    "apex_commands": {
+      "check": 3,
+      "contract": 2,
+      "diff": 7,
+      "evidence": 2,
+      "run": 5,
+      "status": 1
+    },
+    "apex_used": true,
+    "skill_md_mentions": 1
+  },
+  "arm": "with",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 1.03,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 2,
+      "duration_s": 76.06,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "opencode",
+  "cleanup_removed": [
+    ".agents",
+    ".claude",
+    ".apex",
+    "AGENTS.md"
+  ],
+  "completed": true,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_build_order_case_insensitive_and_order": true,
+    "hidden_build_order_unknown_raises": true,
+    "hidden_coupon_application_order": true,
+    "hidden_coupon_sequence_and_min_subtotals": true,
+    "hidden_fixed_coupon_capped_at_remaining_subtotal": true,
+    "hidden_inactive_coupon_ignored": true,
+    "hidden_min_subtotal_uses_original_subtotal": true,
+    "hidden_percent_rounding_is_floor": true,
+    "hidden_tax_and_shipping_use_discounted_subtotal": true,
+    "hidden_tax_excludes_shipping": true,
+    "hidden_tax_rounds_half_up_in_basis_points": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "medium",
+  "display": "Muse Ember 1.1 (free)",
+  "duration_s": 82.1,
+  "events": 140,
+  "grade": {
+    "completed": true,
+    "criteria": {
+      "hidden_build_order_case_insensitive_and_order": true,
+      "hidden_build_order_unknown_raises": true,
+      "hidden_coupon_application_order": true,
+      "hidden_coupon_sequence_and_min_subtotals": true,
+      "hidden_fixed_coupon_capped_at_remaining_subtotal": true,
+      "hidden_inactive_coupon_ignored": true,
+      "hidden_min_subtotal_uses_original_subtotal": true,
+      "hidden_percent_rounding_is_floor": true,
+      "hidden_tax_and_shipping_use_discounted_subtotal": true,
+      "hidden_tax_excludes_shipping": true,
+      "hidden_tax_rounds_half_up_in_basis_points": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 13,
+    "score": 1.0,
+    "task": "medium-order-pricing",
+    "total": 13
+  },
+  "grade_completed": true,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "log_chars": 234702,
+  "log_gz": "bench/results/logs/muse-ember-1.1-free__with__medium-order-pricing.log.gz",
+  "model": "opencode/muse-ember-1.1-free",
+  "model_key": "muse-ember-1.1-free",
+  "rc": 0,
+  "reply": "State: DONE \u2014 order totals now follow the spec.\n\nChanged:\n- `orders/pricing.py`: percent coupons discount the current remaining subtotal (floored, clamped at 0 per coupon); `taxable` is the discounted subtotal; tax is integer half-up `(taxable*bps+5000)//10000`; shipping threshold is judged on `taxable`; `total = taxable+tax+shipping`.\n- `orders/service.py`: coupon lookup strips whitespace and case-folds both sides; `build_order` keeps known inactive coupons in given order and raises `ValueError` for unknown codes.\n\nCriteria: AC1\u2013AC3 PASS (E6, spec reproduction script covering sequential/fixed-then-percent coupons, original-subtotal `min_subtotal`, clamping, half-up tax, shipping basis/boundary, normalized lookup, unknown code); Q1 PASS (E7, existing suite, 4 tests); Q2 PASS (E8, `apex diff`: 2 files, 0 block, 0 warn). `apex check`: PASS.\n\nReview: hostile self-review of spec vs. diff; extra edge checks passed (tax just below/above half-cent, shipping at/below threshold, percent >100 clamp, percent floor).\n\nRulings: normalizing catalog codes as well as input codes in `find_coupon` \u2014 exact matches still work; cost if wrong is negligible.",
+  "reply_chars": 1153,
+  "run_id": "muse-ember-1.1-free__with__medium-order-pricing",
+  "score": 1.0,
+  "steps": 42,
+  "task": "medium-order-pricing",
+  "task_title": "Order pricing and coupon resolution",
+  "timed_out": false,
+  "timeout_s": 300,
+  "timestamp": 1797641694.543,
+  "tokens": {
+    "cache_read": 1048456,
+    "cache_write": 0,
+    "input": 35105,
+    "output": 7219,
+    "reasoning": 6317,
+    "total": 1097097
+  },
+  "tool_count": 49,
+  "tool_names": {
+    "edit": 4,
+    "glob": 2,
+    "grep": 4,
+    "read": 17,
+    "shell": 18,
+    "write": 4
+  },
+  "total_tokens": 1097097
+}

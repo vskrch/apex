@@ -1,0 +1,5 @@
+{
+  "title": "Order pricing and coupon resolution",
+  "difficulty": "medium",
+  "description": "Fix multi-module coupon ordering, tax rounding, discounted thresholds and case-insensitive code lookup."
+}

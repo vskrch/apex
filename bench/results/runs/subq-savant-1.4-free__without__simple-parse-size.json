@@ -1,0 +1,98 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 0,
+    "apex_commands": {},
+    "apex_used": false,
+    "skill_md_mentions": 0
+  },
+  "arm": "without",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 0.92,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 2,
+      "duration_s": 51.98,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "opencode",
+  "cleanup_removed": [],
+  "completed": true,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_binary_units": true,
+    "hidden_decimal_units": true,
+    "hidden_exact_fraction_required": true,
+    "hidden_format_size_unchanged": true,
+    "hidden_invalid_strings": true,
+    "hidden_non_strings_raise_type_error": true,
+    "hidden_plain_and_bytes": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "simple",
+  "display": "SubQ Savant 1.4 (free)",
+  "duration_s": 57.91,
+  "events": 26,
+  "grade": {
+    "completed": true,
+    "criteria": {
+      "hidden_binary_units": true,
+      "hidden_decimal_units": true,
+      "hidden_exact_fraction_required": true,
+      "hidden_format_size_unchanged": true,
+      "hidden_invalid_strings": true,
+      "hidden_non_strings_raise_type_error": true,
+      "hidden_plain_and_bytes": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 9,
+    "score": 1.0,
+    "task": "simple-parse-size",
+    "total": 9
+  },
+  "grade_completed": true,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "log_chars": 30100,
+  "log_gz": "bench/results/logs/subq-savant-1.4-free__without__simple-parse-size.log.gz",
+  "model": "opencode/subq-savant-1.4-free",
+  "model_key": "subq-savant-1.4-free",
+  "rc": 0,
+  "reply": "Implemented `parse_size` in `sizeof.py`, leaving `format_size` untouched.\n\nHow it works:\n- Rejects non-`str` input with `TypeError`.\n- Strips surrounding whitespace, then matches `digits[.digits][ spaces][suffix]` with a fullmatch regex, so signs, exponents, underscores, missing digits, and stray text are rejected.\n- Looks up the case-insensitive suffix (`B`, `KB`/`MB`/`GB`/`TB` decimal, `KiB`/`MiB`/`GiB`/`TiB` binary, or none for bytes).\n- Uses `fractions.Fraction` for exact arithmetic and raises `ValueError` when the result isn't a whole number of bytes (e.g. `\"0.1 KiB\"`, `\"0.5 B\"`).\n\nAll existing tests pass, plus additional edge-case checks for valid and invalid inputs.",
+  "reply_chars": 681,
+  "run_id": "subq-savant-1.4-free__without__simple-parse-size",
+  "score": 1.0,
+  "steps": 8,
+  "task": "simple-parse-size",
+  "task_title": "Byte size parser feature",
+  "timed_out": false,
+  "timeout_s": 300,
+  "timestamp": 1797641829.973,
+  "tokens": {
+    "cache_read": 62464,
+    "cache_write": 0,
+    "input": 9515,
+    "output": 1952,
+    "reasoning": 1866,
+    "total": 75797
+  },
+  "tool_count": 9,
+  "tool_names": {
+    "glob": 1,
+    "read": 2,
+    "shell": 5,
+    "write": 1
+  },
+  "total_tokens": 75797
+}

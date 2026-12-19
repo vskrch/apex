@@ -1,0 +1,110 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 0,
+    "apex_commands": {},
+    "apex_used": false,
+    "skill_md_mentions": 0
+  },
+  "arm": "without",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 0.98,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 2,
+      "duration_s": 0.91,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 3,
+      "duration_s": 27.8,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "opencode",
+  "cleanup_removed": [],
+  "completed": true,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_accounts_only_in_rejected_events_omitted": true,
+    "hidden_duplicate_ids_ignored": true,
+    "hidden_invalid_events_rejected": true,
+    "hidden_invalid_reversal_targets_rejected": true,
+    "hidden_missing_id_or_bad_ts_raises_value_error": true,
+    "hidden_reversal_of_credit_requires_funds": true,
+    "hidden_reverse_debit_and_credit_and_repeat_rejections": true,
+    "hidden_same_timestamp_lexicographic_id_order": true,
+    "hidden_sorts_by_ts_then_id_and_rejects_overdraft": true,
+    "hidden_transfer_atomicity_reversal_failure_then_success": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "hard",
+  "display": "Muse Ember 1.1 (free)",
+  "duration_s": 44.7,
+  "events": 30,
+  "grade": {
+    "completed": true,
+    "criteria": {
+      "hidden_accounts_only_in_rejected_events_omitted": true,
+      "hidden_duplicate_ids_ignored": true,
+      "hidden_invalid_events_rejected": true,
+      "hidden_invalid_reversal_targets_rejected": true,
+      "hidden_missing_id_or_bad_ts_raises_value_error": true,
+      "hidden_reversal_of_credit_requires_funds": true,
+      "hidden_reverse_debit_and_credit_and_repeat_rejections": true,
+      "hidden_same_timestamp_lexicographic_id_order": true,
+      "hidden_sorts_by_ts_then_id_and_rejects_overdraft": true,
+      "hidden_transfer_atomicity_reversal_failure_then_success": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 12,
+    "score": 1.0,
+    "task": "hard-ledger-replay",
+    "total": 12
+  },
+  "grade_completed": true,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "log_chars": 62790,
+  "log_gz": "bench/results/logs/muse-ember-1.1-free__without__hard-ledger-replay.log.gz",
+  "model": "opencode/muse-ember-1.1-free",
+  "model_key": "muse-ember-1.1-free",
+  "rc": 0,
+  "reply": "Implemented the full replay rules in `ledger/engine.py` (`replay` in `ledger/replay.py` re-exports it):\n\n- Validates every event's `id`/`ts` upfront, raising `ValueError` before any state changes.\n- Sorts by `(ts, id)`, silently drops later duplicate ids.\n- Validates type, accounts, positive non-bool int amounts, and `from != to` per event; rejects invalid or overdraft-causing debits/transfers atomically.\n- Handles reversals of applied credit/debit/transfer events only, with insufficient-funds checks, single-reversal marking (failed reversals don't mark), and rejection of reversal/rejected/unknown targets.\n- `balances` includes only accounts from applied credit/debit/transfer events, even if later reversed to zero.\n\nVerified with existing tests (`python3 -m unittest discover -s tests -v`: 2 passed) plus manual checks for sorting/dedup, `ValueError` cases, invalid fields, insufficient funds, and all reversal paths.",
+  "reply_chars": 927,
+  "run_id": "muse-ember-1.1-free__without__hard-ledger-replay",
+  "score": 1.0,
+  "steps": 8,
+  "task": "hard-ledger-replay",
+  "task_title": "Idempotent event-sourced ledger replay",
+  "timed_out": false,
+  "timeout_s": 300,
+  "timestamp": 1797641626.262,
+  "tokens": {
+    "cache_read": 89888,
+    "cache_write": 0,
+    "input": 12745,
+    "output": 3997,
+    "reasoning": 4919,
+    "total": 111549
+  },
+  "tool_count": 11,
+  "tool_names": {
+    "read": 7,
+    "shell": 3,
+    "write": 1
+  },
+  "total_tokens": 111549
+}

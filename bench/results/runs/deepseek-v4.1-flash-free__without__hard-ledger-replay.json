@@ -1,0 +1,125 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 0,
+    "apex_commands": {},
+    "apex_used": false,
+    "skill_md_mentions": 0
+  },
+  "arm": "without",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 0.76,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 2,
+      "duration_s": 0.78,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 3,
+      "duration_s": 0.77,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 4,
+      "duration_s": 1.0,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 5,
+      "duration_s": 65.13,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "opencode",
+  "cleanup_removed": [],
+  "completed": true,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_accounts_only_in_rejected_events_omitted": true,
+    "hidden_duplicate_ids_ignored": true,
+    "hidden_invalid_events_rejected": true,
+    "hidden_invalid_reversal_targets_rejected": true,
+    "hidden_missing_id_or_bad_ts_raises_value_error": true,
+    "hidden_reversal_of_credit_requires_funds": true,
+    "hidden_reverse_debit_and_credit_and_repeat_rejections": true,
+    "hidden_same_timestamp_lexicographic_id_order": true,
+    "hidden_sorts_by_ts_then_id_and_rejects_overdraft": true,
+    "hidden_transfer_atomicity_reversal_failure_then_success": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "hard",
+  "display": "DeepSeek V4.1 Flash (free)",
+  "duration_s": 78.45,
+  "events": 30,
+  "grade": {
+    "completed": true,
+    "criteria": {
+      "hidden_accounts_only_in_rejected_events_omitted": true,
+      "hidden_duplicate_ids_ignored": true,
+      "hidden_invalid_events_rejected": true,
+      "hidden_invalid_reversal_targets_rejected": true,
+      "hidden_missing_id_or_bad_ts_raises_value_error": true,
+      "hidden_reversal_of_credit_requires_funds": true,
+      "hidden_reverse_debit_and_credit_and_repeat_rejections": true,
+      "hidden_same_timestamp_lexicographic_id_order": true,
+      "hidden_sorts_by_ts_then_id_and_rejects_overdraft": true,
+      "hidden_transfer_atomicity_reversal_failure_then_success": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 12,
+    "score": 1.0,
+    "task": "hard-ledger-replay",
+    "total": 12
+  },
+  "grade_completed": true,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "log_chars": 55511,
+  "log_gz": "bench/results/logs/deepseek-v4.1-flash-free__without__hard-ledger-replay.log.gz",
+  "model": "opencode/deepseek-v4.1-flash-free",
+  "model_key": "deepseek-v4.1-flash-free",
+  "rc": 0,
+  "reply": "Implemented the full replay rules in `ledger/engine.py`:\n\n- Validates every event\u2019s `id` and `ts` before processing, raising `ValueError` atomically.\n- Sorts by `(ts, id)` and ignores later duplicate IDs.\n- Validates event types and fields, including bool rejection, positive integer amounts, non-empty account names, and self-transfer rejection.\n- Applies credits, debits, and transfers atomically with insufficient-funds checks.\n- Supports reversals with target tracking, reversal-of-reversal rejection, already-reversed rejection, and rollback on insufficient funds.\n- Tracks balances only for accounts in applied credit/debit/transfer events.\n- Returns `balances`, `applied`, and `rejected` in processing order.\n\nAll existing tests pass, and additional edge-case checks were run.",
+  "reply_chars": 783,
+  "run_id": "deepseek-v4.1-flash-free__without__hard-ledger-replay",
+  "score": 1.0,
+  "steps": 9,
+  "task": "hard-ledger-replay",
+  "task_title": "Idempotent event-sourced ledger replay",
+  "timed_out": false,
+  "timeout_s": 300,
+  "timestamp": 1797642272.013,
+  "tokens": {
+    "cache_read": 80640,
+    "cache_write": 0,
+    "input": 11722,
+    "output": 4819,
+    "reasoning": 1109,
+    "total": 98290
+  },
+  "tool_count": 11,
+  "tool_names": {
+    "edit": 1,
+    "read": 4,
+    "shell": 5,
+    "write": 1
+  },
+  "total_tokens": 98290
+}

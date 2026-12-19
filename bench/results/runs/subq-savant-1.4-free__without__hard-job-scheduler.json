@@ -1,0 +1,100 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 0,
+    "apex_commands": {},
+    "apex_used": false,
+    "skill_md_mentions": 0
+  },
+  "arm": "without",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 0.94,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 2,
+      "duration_s": 121.07,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "opencode",
+  "cleanup_removed": [],
+  "completed": true,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_add_validation": true,
+    "hidden_cycles_raise_before_handler": true,
+    "hidden_dependencies_gate_readiness": true,
+    "hidden_dependency_failure_does_not_block_unrelated_high_priority_jobs": true,
+    "hidden_priority_and_fifo_tiebreak": true,
+    "hidden_retry_exhaustion_blocks_transitive_dependents": true,
+    "hidden_retry_succeeds_after_transient_failure": true,
+    "hidden_unknown_dependency_raises_before_handler": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "hard",
+  "display": "SubQ Savant 1.4 (free)",
+  "duration_s": 127.01,
+  "events": 41,
+  "grade": {
+    "completed": true,
+    "criteria": {
+      "hidden_add_validation": true,
+      "hidden_cycles_raise_before_handler": true,
+      "hidden_dependencies_gate_readiness": true,
+      "hidden_dependency_failure_does_not_block_unrelated_high_priority_jobs": true,
+      "hidden_priority_and_fifo_tiebreak": true,
+      "hidden_retry_exhaustion_blocks_transitive_dependents": true,
+      "hidden_retry_succeeds_after_transient_failure": true,
+      "hidden_unknown_dependency_raises_before_handler": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 10,
+    "score": 1.0,
+    "task": "hard-job-scheduler",
+    "total": 10
+  },
+  "grade_completed": true,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "log_chars": 57883,
+  "log_gz": "bench/results/logs/subq-savant-1.4-free__without__hard-job-scheduler.log.gz",
+  "model": "opencode/subq-savant-1.4-free",
+  "model_key": "subq-savant-1.4-free",
+  "rc": 0,
+  "reply": "Implemented the full scheduler in `jobqueue/scheduler.py`:\n\n- **`add()` validation** \u2014 rejects empty/whitespace ids, duplicates, and negative/non-int `max_retries` with `ValueError`.\n- **Graph validation in `run()`** \u2014 raises `UnknownDependency` for missing ids and `CycleError` for cycles (including self-dependencies) before any handler call.\n- **Dependency-aware scheduling** \u2014 jobs become ready only after all dependencies succeed, selected by highest priority then insertion order.\n- **Retries** \u2014 failed attempts retry the same job immediately up to `max_retries + 1` attempts, with `handler(job, attempt)` receiving attempt numbers starting at 1.\n- **Failure propagation** \u2014 exhausted jobs go into `failed`; all transitive dependents go into `blocked`, while independent work continues.\n- **Result tracking** \u2014 every attempt is appended to `order` and counted in `attempts`; successful jobs land in `succeeded`.\n\nVerified with the existing test suite plus 10 additional scenarios covering dependencies, priority unlocking, retries, transitive blocking, validation, and repeat runs.",
+  "reply_chars": 1088,
+  "run_id": "subq-savant-1.4-free__without__hard-job-scheduler",
+  "score": 1.0,
+  "steps": 11,
+  "task": "hard-job-scheduler",
+  "task_title": "Dependency-aware retrying scheduler",
+  "timed_out": false,
+  "timeout_s": 300,
+  "timestamp": 1797641604.097,
+  "tokens": {
+    "cache_read": 131328,
+    "cache_write": 0,
+    "input": 17270,
+    "output": 3390,
+    "reasoning": 6804,
+    "total": 158792
+  },
+  "tool_count": 14,
+  "tool_names": {
+    "edit": 1,
+    "read": 4,
+    "shell": 7,
+    "write": 2
+  },
+  "total_tokens": 158792
+}

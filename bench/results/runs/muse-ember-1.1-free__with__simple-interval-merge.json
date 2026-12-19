@@ -1,0 +1,97 @@
+{
+  "agent_errors": [
+    {
+      "message": "Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.",
+      "status": 429,
+      "type": "provider.free-limit"
+    }
+  ],
+  "apex_markers": {
+    "apex_command_count": 0,
+    "apex_commands": {},
+    "apex_used": false,
+    "skill_md_mentions": 0
+  },
+  "arm": "with",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 0.78,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    }
+  ],
+  "backend": "opencode",
+  "cleanup_removed": [
+    ".agents",
+    ".claude",
+    ".apex",
+    "AGENTS.md"
+  ],
+  "completed": false,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_does_not_mutate_input_and_returns_tuples": false,
+    "hidden_drops_empty_and_reversed": false,
+    "hidden_duplicate_and_float_intervals": false,
+    "hidden_rejects_malformed_intervals": false,
+    "hidden_total_covered_consistent": false,
+    "hidden_touching_intervals_merge": false,
+    "hidden_unsorted_overlapping_and_nested": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "simple",
+  "display": "Muse Ember 1.1 (free)",
+  "duration_s": 0.78,
+  "events": 2,
+  "grade": {
+    "completed": false,
+    "criteria": {
+      "hidden_does_not_mutate_input_and_returns_tuples": false,
+      "hidden_drops_empty_and_reversed": false,
+      "hidden_duplicate_and_float_intervals": false,
+      "hidden_rejects_malformed_intervals": false,
+      "hidden_total_covered_consistent": false,
+      "hidden_touching_intervals_merge": false,
+      "hidden_unsorted_overlapping_and_nested": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 3,
+    "score": 0.3333,
+    "task": "simple-interval-merge",
+    "total": 9
+  },
+  "grade_completed": false,
+  "infra_error": true,
+  "infra_error_detail": "provider.free-limit",
+  "log_chars": 892,
+  "log_gz": "bench/results/logs/muse-ember-1.1-free__with__simple-interval-merge.log.gz",
+  "model": "opencode/muse-ember-1.1-free",
+  "model_key": "muse-ember-1.1-free",
+  "rc": 1,
+  "reply": "",
+  "reply_chars": 0,
+  "run_id": "muse-ember-1.1-free__with__simple-interval-merge",
+  "score": 0.3333,
+  "steps": 0,
+  "task": "simple-interval-merge",
+  "task_title": "Interval merge bugfix",
+  "timed_out": false,
+  "timeout_s": 300,
+  "timestamp": 1797643749.149,
+  "tokens": {
+    "cache_read": 0,
+    "cache_write": 0,
+    "input": 0,
+    "output": 0,
+    "reasoning": 0,
+    "total": 0
+  },
+  "tool_count": 0,
+  "tool_names": {},
+  "total_tokens": 0
+}

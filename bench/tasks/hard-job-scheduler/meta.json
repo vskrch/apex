@@ -1,0 +1,5 @@
+{
+  "title": "Dependency-aware retrying scheduler",
+  "difficulty": "hard",
+  "description": "Implement graph validation, dynamic priority, dependencies, retries and failure propagation."
+}

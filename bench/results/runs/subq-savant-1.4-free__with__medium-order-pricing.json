@@ -1,0 +1,133 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 0,
+    "apex_commands": {},
+    "apex_used": false,
+    "skill_md_mentions": 0
+  },
+  "arm": "with",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 1.11,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 2,
+      "duration_s": 0.99,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 3,
+      "duration_s": 0.98,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 4,
+      "duration_s": 0.83,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 5,
+      "duration_s": 78.96,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "opencode",
+  "cleanup_removed": [
+    ".agents",
+    ".claude",
+    ".apex",
+    "AGENTS.md"
+  ],
+  "completed": true,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_build_order_case_insensitive_and_order": true,
+    "hidden_build_order_unknown_raises": true,
+    "hidden_coupon_application_order": true,
+    "hidden_coupon_sequence_and_min_subtotals": true,
+    "hidden_fixed_coupon_capped_at_remaining_subtotal": true,
+    "hidden_inactive_coupon_ignored": true,
+    "hidden_min_subtotal_uses_original_subtotal": true,
+    "hidden_percent_rounding_is_floor": true,
+    "hidden_tax_and_shipping_use_discounted_subtotal": true,
+    "hidden_tax_excludes_shipping": true,
+    "hidden_tax_rounds_half_up_in_basis_points": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "medium",
+  "display": "SubQ Savant 1.4 (free)",
+  "duration_s": 92.9,
+  "events": 40,
+  "grade": {
+    "completed": true,
+    "criteria": {
+      "hidden_build_order_case_insensitive_and_order": true,
+      "hidden_build_order_unknown_raises": true,
+      "hidden_coupon_application_order": true,
+      "hidden_coupon_sequence_and_min_subtotals": true,
+      "hidden_fixed_coupon_capped_at_remaining_subtotal": true,
+      "hidden_inactive_coupon_ignored": true,
+      "hidden_min_subtotal_uses_original_subtotal": true,
+      "hidden_percent_rounding_is_floor": true,
+      "hidden_tax_and_shipping_use_discounted_subtotal": true,
+      "hidden_tax_excludes_shipping": true,
+      "hidden_tax_rounds_half_up_in_basis_points": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 13,
+    "score": 1.0,
+    "task": "medium-order-pricing",
+    "total": 13
+  },
+  "grade_completed": true,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "log_chars": 100770,
+  "log_gz": "bench/results/logs/subq-savant-1.4-free__with__medium-order-pricing.log.gz",
+  "model": "opencode/subq-savant-1.4-free",
+  "model_key": "subq-savant-1.4-free",
+  "rc": 0,
+  "reply": "State: **DONE** \u2014 order totals and coupon resolution now follow the specified rules.\n\nChanged:\n- `orders/pricing.py`:\n  - Percent coupons now discount the *current remaining* subtotal, not the original.\n  - Each coupon clamps the remaining subtotal at zero before the next one applies.\n  - `taxable` is the discounted subtotal (was the raw subtotal).\n  - Tax uses integer half-up rounding: `(taxable * bps + 5000) // 10000` (was float truncation).\n  - Free-shipping threshold compares against `taxable` (was raw subtotal).\n  - `total = taxable + tax + shipping`.\n- `orders/service.py`:\n  - Coupon codes resolve case-insensitively with surrounding whitespace stripped.\n  - Unknown codes now raise `ValueError` (were silently dropped).\n  - Known inactive coupons are still kept on the order in the requested order.\n- `tests/test_orders.py`: added 11 regression tests for stacking, clamping, min-subtotal, inactive coupons, tax rounding, shipping threshold, and code resolution.\n\nCriteria:\n- Stacked percents use remaining subtotal: PASS\n- Fixed/percent cannot go below zero: PASS\n- `min_subtotal` checked against original subtotal: PASS\n- Inactive coupon kept but not applied: PASS\n- Tax on discounted subtotal, half-up: PASS\n- Shipping threshold uses taxable: PASS\n- Case/whitespace-insensitive resolution, order preserved, unknown raises: PASS\n- Existing tests unchanged and passing: PASS\n\nChecks run: `python3 -m unittest discover -s tests -v` \u2192 15 tests, all OK.\n\nReview: self-review of `git diff`; changes are limited to the pricing/coupon logic and additive tests.\n\nRulings / deferred: none.",
+  "reply_chars": 1595,
+  "run_id": "subq-savant-1.4-free__with__medium-order-pricing",
+  "score": 1.0,
+  "steps": 9,
+  "task": "medium-order-pricing",
+  "task_title": "Order pricing and coupon resolution",
+  "timed_out": false,
+  "timeout_s": 300,
+  "timestamp": 1797643593.735,
+  "tokens": {
+    "cache_read": 123520,
+    "cache_write": 0,
+    "input": 12607,
+    "output": 3884,
+    "reasoning": 2037,
+    "total": 142048
+  },
+  "tool_count": 17,
+  "tool_names": {
+    "edit": 3,
+    "glob": 2,
+    "read": 5,
+    "shell": 6,
+    "skill": 1
+  },
+  "total_tokens": 142048
+}

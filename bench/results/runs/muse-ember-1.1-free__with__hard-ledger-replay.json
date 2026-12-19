@@ -1,0 +1,126 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 40,
+    "apex_commands": {
+      "check": 4,
+      "contract": 1,
+      "diff": 8,
+      "evidence": 3,
+      "run": 21,
+      "status": 2,
+      "verify": 1
+    },
+    "apex_used": true,
+    "skill_md_mentions": 0
+  },
+  "arm": "with",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 0.93,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 2,
+      "duration_s": 0.93,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 3,
+      "duration_s": 78.77,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "opencode",
+  "cleanup_removed": [
+    ".agents",
+    ".claude",
+    ".apex",
+    "AGENTS.md"
+  ],
+  "completed": true,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_accounts_only_in_rejected_events_omitted": true,
+    "hidden_duplicate_ids_ignored": true,
+    "hidden_invalid_events_rejected": true,
+    "hidden_invalid_reversal_targets_rejected": true,
+    "hidden_missing_id_or_bad_ts_raises_value_error": true,
+    "hidden_reversal_of_credit_requires_funds": true,
+    "hidden_reverse_debit_and_credit_and_repeat_rejections": true,
+    "hidden_same_timestamp_lexicographic_id_order": true,
+    "hidden_sorts_by_ts_then_id_and_rejects_overdraft": true,
+    "hidden_transfer_atomicity_reversal_failure_then_success": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "hard",
+  "display": "Muse Ember 1.1 (free)",
+  "duration_s": 95.64,
+  "events": 101,
+  "grade": {
+    "completed": true,
+    "criteria": {
+      "hidden_accounts_only_in_rejected_events_omitted": true,
+      "hidden_duplicate_ids_ignored": true,
+      "hidden_invalid_events_rejected": true,
+      "hidden_invalid_reversal_targets_rejected": true,
+      "hidden_missing_id_or_bad_ts_raises_value_error": true,
+      "hidden_reversal_of_credit_requires_funds": true,
+      "hidden_reverse_debit_and_credit_and_repeat_rejections": true,
+      "hidden_same_timestamp_lexicographic_id_order": true,
+      "hidden_sorts_by_ts_then_id_and_rejects_overdraft": true,
+      "hidden_transfer_atomicity_reversal_failure_then_success": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 12,
+    "score": 1.0,
+    "task": "hard-ledger-replay",
+    "total": 12
+  },
+  "grade_completed": true,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "log_chars": 215770,
+  "log_gz": "bench/results/logs/muse-ember-1.1-free__with__hard-ledger-replay.log.gz",
+  "model": "opencode/muse-ember-1.1-free",
+  "model_key": "muse-ember-1.1-free",
+  "rc": 0,
+  "reply": "State: DONE \u2014 full replay rules implemented in `ledger/engine.py`.\n\nChanged: `ledger/engine.py` \u2014 pre-validation (`ValueError` for bad `id`/`ts`), `(ts, id)` sorting with duplicate suppression, per-type field/amount/account validation, atomic insufficient-funds rejection, and reversal handling (only applied, not-yet-reversed credit/debit/transfer; failed reversals don't mark target).\n\nCriteria: AC1\u2013AC6 PASS (E6\u2013E11), Q1 PASS (E12), Q2 PASS (E14; `apex check` PASS, diff 0 block/0 warn).\nChecks run: `python3 -m unittest discover -s tests -v` \u2192 2 tests OK; targeted checks `python3 .apex/work/check.py AC1`\u2026`AC6` \u2192 all PASS.\nReview: self-review (Standard mode).\nRulings: NaN `ts` and non-mapping events raise `ValueError` (spec calls `ts` sortable; non-mappings cannot satisfy id/ts) \u2014 cost if wrong noted in `.apex/work/contract.md`.\nRisks/open questions: none.",
+  "reply_chars": 865,
+  "run_id": "muse-ember-1.1-free__with__hard-ledger-replay",
+  "score": 1.0,
+  "steps": 30,
+  "task": "hard-ledger-replay",
+  "task_title": "Idempotent event-sourced ledger replay",
+  "timed_out": false,
+  "timeout_s": 300,
+  "timestamp": 1797641813.193,
+  "tokens": {
+    "cache_read": 733208,
+    "cache_write": 0,
+    "input": 34510,
+    "output": 11241,
+    "reasoning": 7836,
+    "total": 786795
+  },
+  "tool_count": 35,
+  "tool_names": {
+    "edit": 3,
+    "glob": 3,
+    "read": 10,
+    "shell": 13,
+    "skill": 1,
+    "write": 5
+  },
+  "total_tokens": 786795
+}

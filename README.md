@@ -38,6 +38,7 @@ It is one unified, repository-scoped system. Everything installed lives inside t
 | **Repo-scoped installer** | Installs only inside the target repository; never modifies `$HOME`, global settings or other tools; runs the package checker, never a differing destination script | [`install.sh`](install.sh) |
 | **One-line bootstrap** | Clones or fast-forwards Apex into `${XDG_DATA_HOME:-~/.local/share}/apex` and runs `install.sh` | [`bootstrap.sh`](bootstrap.sh) |
 | **Evaluation suite** | Eight trap-based `claude plugin eval` cases with deterministic hidden checks and an offline scorer | [`evals/`](evals) |
+| **Blind benchmark suite** | Five SWE-style simple/medium/hard tasks with blind deterministic grading, a with/without-Apex harness for OpenCode free models and local Ollama, and a comparative report with SVG graphs | [`bench/`](bench), [`report`](bench/results/report.md) |
 | **Verification record** | Full command outputs, claim-to-test matrix, rule/command/discovery matrices and limitations | [`RESULTS.md`](RESULTS.md) |
 | **Design records** | Interface contract and research rationale | [`DESIGN.md`](DESIGN.md), [`RATIONALE.md`](RATIONALE.md) |
 
@@ -392,7 +393,9 @@ claude plugin eval . --scaffold --trust-plugin --no-publish --keep-temp --allow-
 python3 evals/score.py <out>
 ```
 
-> **Status:** Deterministic checker, installer/bootstrap, docs/package contracts, promise matrix and eval fixtures/scorer are verified by the test suite; see [`RESULTS.md`](RESULTS.md). The full pre-registered `claude plugin eval` comparison has **not** been run because the Claude evaluation CLI is unavailable here. A local real-agent smoke with Codex CLI across all eight trap fixtures (8/8 completed with Apex vs 7/8 without, n=1 per arm; indicative only), plus a local Ollama 9B (`ornith-1.5:9b`) feasibility smoke and static/quality/security checks, is recorded in [`RESULTS.md`](RESULTS.md). Deterministic tests validate the checker; the local smoke is behavioral evidence, not statistical model-uplift proof.
+A separate blind SWE-style benchmark lives in [`bench/`](bench) with full results in [`bench/results/report.md`](bench/results/report.md) (aggregate [`benchmark.json`](bench/results/benchmark.json), per-run JSON/logs and SVG graphs under [`bench/results/`](bench/results)). It defines five self-contained Python tasks (two simple, one medium, two hard), keeps hidden tests outside the agent workspace, grades only a workspace copy without model/arm labels, and runs both with- and without-Apex arms on OpenCode free models and local Ollama. In the saved `n=1` run, 24/30 OpenCode free-model cells were scored (6 hit the shared provider `free-limit` after retries and are listed as infrastructure errors; coverage DeepSeek 8/10, Ember 7/10, SubQ 9/10). Every scored OpenCode run completed all criteria in both arms, so with Apex cost ~2.24x/6.65x/2.25x reported tokens and ~1.27x/2.29x/2.11x wall time for DeepSeek/Ember/SubQ on those cells with no observed completion difference. Local `ornith-1.5:9b` hit the 180 s cap on all 10 cells (38.2% partial criteria without Apex vs 14.6% with; one without-Apex `medium-order-pricing` workspace passed all 13 criteria before timeout). This is descriptive behavioral evidence, not statistical proof; limitations and all tables/graphs are in the report.
+
+> **Status:** Deterministic checker, installer/bootstrap, docs/package contracts, promise matrix and eval fixtures/scorer are verified by the test suite; see [`RESULTS.md`](RESULTS.md). The full pre-registered `claude plugin eval` comparison has **not** been run because the Claude evaluation CLI is unavailable here. A local real-agent smoke with Codex CLI across all eight trap fixtures (8/8 completed with Apex vs 7/8 without, n=1 per arm; indicative only), plus a local Ollama 9B (`ornith-1.5:9b`) feasibility smoke and static/quality/security checks, is recorded in [`RESULTS.md`](RESULTS.md). Deterministic tests validate the checker; the local smoke is behavioral evidence, not statistical model-uplift proof. The blind SWE-style benchmark adds 40 run records (24/30 OpenCode free-model cells scored; 6 provider `free-limit` exclusions; 10 local 9B cells hit the 180 s cap); see [`bench/results/report.md`](bench/results/report.md) and [`RESULTS.md`](RESULTS.md).
 
 ---
 
@@ -420,7 +423,8 @@ agents/apex-reviewer.md         read-only independent reviewer subagent
 bootstrap.sh                    one-line curl installer: clones/updates Apex and runs install.sh
 install.sh                      repository-scoped installer
 evals/                          8 evaluation cases, evalcommon.py, score.py, METHOD.md
-tests/                          test_apex.py · test_promises.py · test_docs.py · test_evals.py · install/bootstrap shell tests
+bench/                          blind SWE-style tasks, grader, with/without harness, analyzer, results and SVG graphs
+tests/                          test_apex.py · test_promises.py · test_docs.py · test_evals.py · test_bench.py · install/bootstrap shell tests
 docs/                           adaptive light/dark README banners and architecture
 README.md · RESULTS.md · DESIGN.md · RATIONALE.md
 ```
