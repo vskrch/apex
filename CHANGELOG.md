@@ -5,6 +5,14 @@ All notable changes to Apex are documented here. Versioning tracks [`.claude-plu
 ## Unreleased
 
 ### Added
+- **Four closed-loop engineering commands** (17 → 21 total, Python 3.8+ stdlib-only, `Hardening Diff Reviewer: APPROVE`):
+  - `apex route`: deterministic adaptive router (`fast`/`light`/`standard`/`rigorous`) with exact risk triggers, literal `./` normalization, `.apex/config.json`/CI/`Dockerfile.*`/`.env.*` detection, `docs_only` priority, command plan, budget, and ≤3 matching lessons.
+  - `apex quality`: diff-scoped codebase standards analyzer (`silent-except` incl. Python `...` and JS/TS/Java/Kt/Go comment-scrubbed empty catches, `mutable-default`, `function-complex` with `elif`-aware nesting, `duplicate-block`, `convention-drift`; `--strict` exits `1` on `HIGH`).
+  - `apex learn record|match|harvest|list`: structured, evidence-backed, redacted, symlink-guarded (`guard_state`) repo memory in `.apex/lessons.md` with newline/HTML-comment/slug validation, `\u002d\u002d` escaping, repo-wide lesson matching, and auto-injection into `map` (text + JSON), `route`, and `review-brief`.
+  - `apex heal` + `cmd_run` loop-breaker: blocker-to-command repair planner (safe `scope` guidance, visible advisory `quality_high` items, `work/heal.json` symlink guard + `STUCK` fingerprint detector) and repeated-failure `LOOP DETECTED` warning using `entry["summary"]`.
+- **Clean non-ceiling paired signal (`bench/results/phase1-closed-loop/`):** `inkling-2-mini` on `medium-config-layers` flipped from `17/18` (`completed=False`, `20,168` tok, `without`) to **`18/18` (`completed=True`, `49,788` tok = `2.47×`, `3` Apex calls, `with`)**; `n=1`, leak-clean.
+
+### Earlier in Unreleased
 - **`apex contract set <ID>`:** atomic row update/append in `.apex/work/contract.md` (validates symlinks, `|`/newlines, duplicate IDs, and unknown `E<n>` evidence IDs; preserves `start.json` and leaves `N/A`/`manual*`/`review:*` unquoted).
 - **`apex search --rounds K` (1–5):** redacted failure-feedback repair loop per isolated candidate with single-pass placeholder substitution, `tail[-2400:]`, and immediate stop on oracle tamper (including non-zero/timeout agent exits).
 - **`bench/harness.py`:** `think` boolean/level-string proxy support (e.g. `think: "xhigh"` for `bonsai-2:27b`), `reasoning_effort`, isolated 65k-context Ollama server for thinking-on runs, and `search` in `APEX_CMD_RE`.

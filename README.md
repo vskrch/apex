@@ -207,7 +207,7 @@ Exit codes: `0` ok · `1` check failed or blocking finding · `2` usage or envir
 | `status [--json]` | One-screen summary of root, branch, base, dirty count, checker version/SHA, verified/unverified commands, protected globs, lessons, contract progress, next criterion, review state and evidence freshness |
 | `discover [--write]` | Scans repo manifests/CI/framework configs and prints JSON; `--write` creates `.apex/` and merges missing keys without overwriting or auto-verifying |
 | `verify <name>… [--target T] [--timeout S]` | Runs configured commands through `run`; rejects quoted `{target}`, duplicate names, zero-test success and tree mutation; caches in `.apex/work/verified.json` |
-| `contract init [...]` | Writes `.apex/work/contract.md` + immutable `.apex/work/start.json` baseline (`--task`, `--mode`, `--scope`, `--source`, `--base`, `--force`) |
+| `contract init\|set [...]` | Writes `.apex/work/contract.md` + immutable `.apex/work/start.json` baseline (`init`), or atomically updates/appends a criteria row (`set ID --criterion --oracle --req --status --evidence`) |
 | `run [--label L] [--expect-fail] [--expect-match RE] [--timeout S] [--tail N] -- CMD…` | Runs `CMD`, writes redacted `0600` log to `.apex/work/logs/E<n>.log`, and appends tree-bound receipt to `evidence.jsonl`; mutating/zero-test runs fail |
 | `flaky [-n N] [--timeout S] [--stop-after K] [--expect-flaky] [--json] -- CMD…` | Runs `CMD` `N` times (default `10`), prints pass/fail rate, durations and failure signatures; `--expect-flaky` requires ≥1 valid pass + ≥1 real failure and no drift |
 | `diff [--base REF] [--scope G …] [--contract P] [--only R,R] [--json] [--no-record] [--policy-from-base]` | Evaluates staged, unstaged and untracked non-ignored changes against `base` (excluding `.apex/work/`); `--policy-from-base` enforces base-commit policy and ignores candidate waivers |
@@ -220,7 +220,11 @@ Exit codes: `0` ok · `1` check failed or blocking finding · `2` usage or envir
 | `oracle lock\|status\|clear [--files F1,F2] [--globs G] [--force] [--json]` | Locks SHA-256 hashes of independently authored test-oracle files in `.apex/work/oracle.json`; `apex diff` blocks any edit/delete/symlink swap (including parent dirs) with unwaivable `oracle-tampered` |
 | `map [--query TEXT] [--budget N] [--json]` | Builds a ranked Python AST (plus JS/TS/Go/Rust/Java regex) symbol, reverse-caller, test-file, and monorepo sub-package map for fast localization |
 | `mutate [--base REF] [--files A,B] [--max N] [--timeout S] [--no-record] [--json] -- CMD…` | Diff-scoped Python AST mutation testing in an isolated copy (`PYTHONDONTWRITEBYTECODE=1`, UTF-8 byte offsets, comment-masked ops); exits `1` if any mutant survives or baseline fails |
-| `search --task TEXT --oracle NAME --oracle-files F1,F2 [-n N] [--test NAME] [--scope G,G] [--timeout S] [--keep] [--json] -- CMD…` | Runs `N` (1–8, default `3`) independent candidate attempts in isolated snapshot copies; `{task}`/`{workspace}` placeholders are substituted as whole argv values (task appended when absent); a candidate is eligible only when the agent, the configured test suite and frozen oracle files pass, fresh `diff --policy-from-base` blocks nothing, and diff-scoped mutation has no survivors, errors or timeouts; writes redacted logs, `report.json` and `winner.patch` under `.apex/work/search/<run-id>/`; never applies or edits the parent tree |
+| `search --task TEXT --oracle NAME --oracle-files F1,F2 [-n N] [--rounds K] [--test NAME] [--scope G,G] [--timeout S] [--keep] [--json] -- CMD…` | Runs `N` (1–8, default `3`) independent candidate attempts in isolated snapshot copies with optional failure-feedback repair rounds (`1–5`); `{task}`/`{workspace}`/`{feedback}` substituted cleanly in a single pass; requires passing agent, suite, frozen oracle files, clean `diff --policy-from-base`, and clean diff-scoped mutation; writes redacted logs, `report.json` and `winner.patch` under `.apex/work/search/<run-id>/`; never edits the parent tree |
+| `route [--task TEXT] [--files A,B] [--base REF] [--json]` | Deterministic adaptive router: detects risk triggers (`security-auth`, `payments-data`, `concurrency`, `ci-infra-deps`, `public-api`, `large-diff`, `weak-tests`) and outputs the smallest safe mode (`fast`/`light`/`standard`/`rigorous`), exact minimal commands, budget, and ≤3 matching repo lessons |
+| `quality [--base REF] [--files A,B] [--strict] [--json]` | Diff-scoped codebase quality & standards analyzer: flags `silent-except` (`HIGH`), `mutable-default` (`HIGH`), `function-complex` (`WARN`), `duplicate-block` (`WARN`), and `convention-drift` (`WARN`) on changed code only; `--strict` exits `1` on `HIGH` findings |
+| `learn record\|match\|harvest\|list [...]` | Structured, evidence-backed self-reinforcing memory in `.apex/lessons.md`: requires existing `E<n>` or `--verified-by`, redacts secrets, deduplicates by signature, harvests resolved failure candidates from `evidence.jsonl`, and auto-surfaces ≤3 matching lessons in `map`, `route`, and `review-brief` |
+| `heal [--base REF] [--contract P] [--json]` | Self-healing repair planner and stuck-loop breaker: inspects config/diff/quality/evidence blockers, emits exact minimal next command(s), fingerprints blockers in `.apex/work/heal.json`, and flags `STUCK` after 2 identical hits |
 
 #### `apex diff` rules
 
@@ -317,7 +321,7 @@ bootstrap.sh · install.sh       One-line bootstrapper & repo-scoped installer
 skills/apex/
   SKILL.md                      Orchestration, Fast/Spike path, 4 modes & reference map
   references/                   11 triggered guides (planning, verification, security, review, …)
-  scripts/apex                  Single-file Python 3.8+ deterministic checker (17 commands, 25 rules)
+  scripts/apex                  Single-file Python 3.8+ deterministic checker (21 commands, 25 rules)
   templates/                    done-contract.md · lessons.md
 agents/
   apex-reviewer.md              Independent read-only reviewer subagent

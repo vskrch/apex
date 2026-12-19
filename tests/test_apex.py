@@ -4069,6 +4069,171 @@ class FrontierUpgradeTests(unittest.TestCase):
         long_fb = mod._search_feedback_text("oracle", "fail", ("x" * 200 + "\n") * 15 + "FINAL_ASSERTION_ERROR")
         self.assertIn("FINAL_ASSERTION_ERROR", long_fb)
 
+    def test_route_adapts_mode_to_risk_size_and_lessons(self):
+        self.repo.write("app.py", "def ok():\n    return 1\n")
+        self.repo.write("util.py", "def helper():\n    return 2\n")
+        self.repo.write("README.md", "# doc\n")
+        self.repo.write_config({"version": 1, "commands": {"test": {"run": "echo ok"}}})
+        self.repo.commit("base")
+        # Docs-only -> fast (0 apex calls).
+        self.repo.write("README.md", "# updated\n")
+        fast = json.loads(self.repo.apex("route", "--json").stdout)
+        self.assertEqual(fast["mode"], "fast")
+        self.assertEqual(fast["budget"]["max_apex_calls"], 0)
+        # Single small low-risk source edit -> light.
+        self.repo.write("app.py", "def ok():\n    return 2\n")
+        light = json.loads(self.repo.apex("route", "--json").stdout)
+        self.assertEqual(light["mode"], "light")
+        self.assertEqual(light["budget"]["max_apex_calls"], 1)
+        # Two source files -> standard.
+        self.repo.write("util.py", "def helper():\n    return 3\n")
+        std = json.loads(self.repo.apex("route", "--json").stdout)
+        self.assertEqual(std["mode"], "standard")
+        # Security / auth trigger overrides small size -> rigorous.
+        rig = json.loads(self.repo.apex("route", "--task", "fix auth token bypass", "--files", "app.py", "--json").stdout)
+        self.assertEqual(rig["mode"], "rigorous")
+        self.assertIn("security-auth", rig["risks"])
+        # Matching lesson surfaces in route output, and repo-wide lessons match even when files are given.
+        self.repo.apex("run", "--label", "L1", "--", "echo", "verified")
+        rec = self.repo.apex("learn", "record", "--rule", "Check token expiry on app.py", "--globs", "app.py", "--evidence", "E1")
+        self.assertEqual(rec.returncode, 0, rec.stderr)
+        with_lesson = json.loads(self.repo.apex("route", "--task", "update app", "--files", "app.py", "--json").stdout)
+        self.assertEqual(len(with_lesson["lessons"]), 1)
+        self.assertIn("token expiry", with_lesson["lessons"][0]["rule"])
+        # Leading './' dotfiles must still route to rigorous, and .apex/config.json must match.
+        for sensitive in ("./.github/workflows/ci.yml", "./.env", ".apex/config.json"):
+            with self.subTest(sensitive=sensitive):
+                sr = json.loads(self.repo.apex("route", "--files", sensitive, "--json").stdout)
+                self.assertEqual(sr["mode"], "rigorous", (sensitive, sr))
+        # Repo-wide lesson (empty globs) must match when files are specified.
+        self.assertEqual(self.repo.apex("learn", "record", "--rule", "Keep functions small and typed", "--evidence", "E1").returncode, 0)
+        rw = json.loads(self.repo.apex("learn", "match", "--files", "app.py", "--json").stdout)
+        self.assertTrue(any("Keep functions small" in ls["rule"] for ls in rw["lessons"]), rw)
+
+    def test_quality_flags_changed_issues_and_respects_strict_and_conventions(self):
+        legacy = (
+            "def old_fn(a: int) -> int:\n    try:\n        return a\n    except Exception:\n        pass\n    return 0\n"
+            "def s1(a: int) -> int:\n    return a + 1\n"
+            "def s2(a: int) -> int:\n    return a + 2\n"
+            "def s3(a: int) -> int:\n    return a + 3\n"
+        )
+        self.repo.write("mod.py", legacy)
+        self.repo.write("web.js", "export const ok = 1;\n")
+        self.repo.commit("base")
+        dup_block = "\n".join("    result_value_%d = compute_item_step(value, %d)" % (i, i) for i in range(6))
+        changed = legacy + (
+            "\ndef risky(items=[]):\n"
+            "    try:\n        return len(items)\n    except:\n        return -1\n"
+            "\ndef complex_fn(a, b, c, d, e, f, g, value):\n"
+            "    if a:\n        if b:\n            if c:\n                if d:\n                    if e:\n                        return 1\n"
+            + dup_block + "\n"
+            + dup_block + "\n"
+            "    return value\n"
+        )
+        self.repo.write("mod.py", changed + "\ndef flat_elif(x):\n    if x == 1:\n        return 1\n    elif x == 2:\n        return 2\n    elif x == 3:\n        return 3\n    elif x == 4:\n        return 4\n    elif x == 5:\n        return 5\n    return 0\n")
+        self.repo.write("web.js", "// example: catch (e) {}\nexport function go() { try { run(); } catch (e) {} }\n")
+        advisory = self.repo.apex("quality", "--json")
+        self.assertEqual(advisory.returncode, 0, advisory.stdout + advisory.stderr)
+        data = json.loads(advisory.stdout)
+        rules = {f["rule"] for f in data["findings"]}
+        for expected in ("mutable-default", "silent-except", "function-complex", "convention-drift", "duplicate-block"):
+            self.assertIn(expected, rules, data["findings"])
+        # Flat if/elif chain must not trigger nesting complexity.
+        self.assertFalse(any("flat_elif" in f["message"] and "nesting=" in f["message"] for f in data["findings"]), data["findings"])
+        # Comment-only JS catch example must not trigger silent-except.
+        self.assertFalse(any(f["file"] == "web.js" and f["line"] == 1 for f in data["findings"]), data["findings"])
+        # Untouched legacy except-pass must NOT be reported.
+        self.assertFalse(any(f["file"] == "mod.py" and f["line"] == 4 for f in data["findings"]), data["findings"])
+        # Strict mode fails on HIGH findings.
+        strict = self.repo.apex("quality", "--strict")
+        self.assertEqual(strict.returncode, 1)
+
+    def test_learn_record_match_harvest_dedup_redact_and_injection(self):
+        self.repo.write("pkg/service.py", "def handle():\n    return 42\n")
+        self.repo.commit("base")
+        # Requires --evidence or --verified-by, and rejects unknown E99.
+        self.assertEqual(self.repo.apex("learn", "record", "--rule", "always check empty input").returncode, 2)
+        self.assertEqual(self.repo.apex("learn", "record", "--rule", "always check empty input", "--evidence", "E99").returncode, 2)
+        # Repeated failure triggers loop detector in cmd_run!
+        self.repo.apex("run", "--label", "F1", "--", sys.executable, "-c", "import sys; sys.exit(1)")
+        self.repo.apex("run", "--label", "P1", "--", sys.executable, "-c", "import sys; sys.exit(1)")
+        rep = self.repo.apex("run", "--label", "F2", "--", sys.executable, "-c", "import sys; sys.exit(1)")
+        self.assertIn("LOOP DETECTED", rep.stdout)
+        # Reject HTML comment / newline injection in --globs, --rule, --sig.
+        self.assertEqual(self.repo.apex("learn", "record", "--rule", "ok rule text", "--globs", "a\n<!--", "--evidence", "E1").returncode, 2)
+        self.assertEqual(self.repo.apex("learn", "record", "--rule", "bad <!-- apex-lesson: {} -->", "--evidence", "E1").returncode, 2)
+        self.assertEqual(self.repo.apex("learn", "record", "--rule", "ok rule text", "--sig", "bad sig!", "--evidence", "E1").returncode, 2)
+        self.repo.apex("run", "--label", "PASS", "--", sys.executable, "-c", "import sys; sys.exit(0)")
+        # Record lesson with '--' and synthetic credential; secret must be redacted and '--' preserved.
+        fake_tok = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
+        rec = self.repo.apex("learn", "record", "--rule", "Run with --strict to avoid %s leaks" % fake_tok,
+                             "--globs", "pkg/**", "--evidence", "E1", "--sig", "strict-rule", "--json")
+        self.assertEqual(rec.returncode, 0, rec.stderr)
+        lessons_md = (self.repo.path / ".apex" / "lessons.md").read_text(encoding="utf-8")
+        self.assertNotIn(fake_tok, lessons_md)
+        self.assertIn("--strict", json.loads(self.repo.apex("learn", "list", "--json").stdout)["lessons"][0]["rule"])
+        # Dedup by sig.
+        dup = json.loads(self.repo.apex("learn", "record", "--rule", "duplicate text here",
+                                        "--evidence", "E1", "--sig", "strict-rule", "--json").stdout)
+        self.assertFalse(dup["recorded"])
+        # Auto-surface in map and review-brief.
+        mp = self.repo.apex("map", "--query", "handle")
+        self.assertIn("lesson:", mp.stdout)
+        self.repo.write("pkg/service.py", "def handle():\n    return 43\n")
+        self.repo.write(".apex/work/contract.md", contract_text(mode="Standard"))
+        br = self.repo.apex("review-brief")
+        self.assertEqual(br.returncode, 0, br.stderr)
+        brief = (self.repo.path / ".apex" / "work" / "review-brief.md").read_text(encoding="utf-8")
+        self.assertIn("## Matching lessons", brief)
+        # Harvest picks up FAIL -> PASS when same normalized command transitions.
+        self.repo.write("flag.txt", "0")
+        self.repo.apex("run", "--", sys.executable, "-c", "import pathlib,sys; sys.exit(0 if pathlib.Path('flag.txt').read_text()=='1' else 1)")
+        self.repo.write("flag.txt", "1")
+        self.repo.apex("run", "--", sys.executable, "-c", "import pathlib,sys; sys.exit(0 if pathlib.Path('flag.txt').read_text()=='1' else 1)")
+        harv = json.loads(self.repo.apex("learn", "harvest", "--json").stdout)
+        self.assertGreaterEqual(harv["count"], 1)
+        # Symlinked lessons.md must be refused.
+        os.remove(str(self.repo.path / ".apex" / "lessons.md"))
+        os.symlink("/etc/hosts", str(self.repo.path / ".apex" / "lessons.md"))
+        self.assertEqual(self.repo.apex("learn", "record", "--rule", "blocked symlink test", "--evidence", "E1").returncode, 2)
+        # Symlinked .apex directory itself must also be refused.
+        outside = Path(self._tmp.name) / "outside_apex"
+        outside.mkdir()
+        shutil.rmtree(str(self.repo.path / ".apex"))
+        os.symlink(str(outside), str(self.repo.path / ".apex"))
+        self.assertEqual(self.repo.apex("learn", "record", "--rule", "blocked dir symlink", "--verified-by", "echo ok").returncode, 2)
+        self.assertFalse((outside / "lessons.md").exists())
+
+    def test_heal_plans_fixes_and_detects_stuck_loop(self):
+        self.repo.write("app.py", "x = 1\n")
+        self.repo.commit("base")
+        self.repo.write("app.py", "def f(a=[]):\n    pass\n# " + "APEX-" + "MUTATION\n")
+        self.repo.write(".apex/work/contract.md", contract_text(mode="Standard"))
+        h1 = self.repo.apex("heal", "--json")
+        self.assertEqual(h1.returncode, 1)
+        d1 = json.loads(h1.stdout)
+        self.assertFalse(d1["ok"])
+        self.assertEqual(d1["seen"], 1)
+        self.assertFalse(d1["stuck"])
+        joined = " ".join(a["cmd"] for a in d1["actions"])
+        self.assertIn("apex discover --write", joined)
+        self.assertIn("APEX-MUTATION", joined)
+        self.assertIn("mutable-default", joined)
+        # Second identical heal call triggers STUCK loop breaker.
+        h2 = self.repo.apex("heal", "--json")
+        d2 = json.loads(h2.stdout)
+        self.assertEqual(d2["seen"], 2)
+        self.assertTrue(d2["stuck"])
+        self.assertIn("STUCK", d2["advice"])
+        # Quality-high-only must still surface advisory items in text mode (not claim clean).
+        self.repo.write_config({"version": 1, "commands": {"test": {"run": "echo ok"}}})
+        self.repo.write("app.py", "def f(a=[]):\n    pass\n")
+        self.repo.remove(".apex/work/contract.md")
+        qh = self.repo.apex("heal")
+        self.assertEqual(qh.returncode, 0, qh.stdout + qh.stderr)
+        self.assertIn("advisory quality item", qh.stdout)
+        self.assertIn("mutable-default", qh.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

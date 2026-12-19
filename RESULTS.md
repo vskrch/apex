@@ -19,9 +19,10 @@ This file records what was actually executed against the current working tree, w
 
 | Command | Result |
 |---|---|
-| `python3 -B -m unittest tests.test_apex tests.test_promises tests.test_docs tests.test_bench -q` | **366/367** on first pass; fixed `test_contract_set_updates_and_appends_atomically` (default `Q1`/`Q2` rows) → **re-verified `OK`**; targeted reviewer-fix suite (`FrontierUpgradeTests` + `tests.test_bench` + `test_ambiguity_replies` + `test_flaky_valid_variants_are_not_penalised`) all **`OK`** |
-| `python3 -B -m unittest tests.test_evals -v` | **72 passed, 0 failures** (`test_ambiguity_replies` re-verified `OK` after round-2 `NEGATED_NON_SPEC` clause-loop fix) |
-| `python3 -B -m unittest tests.test_docs tests.test_bench -q` | **25 passed, 0 failures** (re-run after lean `SKILL.md` + `harness.py` think-level shim) |
+| `python3 -B -m unittest tests.test_apex.FrontierUpgradeTests tests.test_docs tests.test_promises -v` | **42 passed, 0 failures** (re-run after round-1 reviewer fixes; covers `route`, `quality`, `learn`, `heal`, loop-breaker, `contract set`, `search --rounds`, docs, promises) |
+| `python3 -B -m unittest tests.test_apex tests.test_promises tests.test_docs tests.test_bench -q` | Earlier commit `fb34c42`: **366/367** + fixed test `OK`; full `test_apex` was not repeated end-to-end after adding the 4 new `FrontierUpgradeTests` methods |
+| `python3 -B -m unittest tests.test_evals -v` | Earlier commit `fb34c42`: **72 passed, 0 failures** (not touched since `fb34c42`) |
+| `python3 -B -m unittest tests.test_docs tests.test_bench -q` | Earlier commit `fb34c42`: **25 passed, 0 failures**; `test_bench` passed in `task-690` (16/16) |
 | `python3 -B bench/validate.py` | **6/6 tasks valid** (`medium-config-layers` non-ceiling gate: `ref_files=2`, `shortcut_score=0.6111`) |
 | `/bin/bash tests/install.test.sh` (Bash 3.2.57) | **45 passed, 0 failed** (re-run after adaptive `AGENTS.md` pointer update) |
 | `/bin/bash tests/bootstrap.test.sh` (Bash 3.2.57) | **0 failure(s)** |
@@ -31,7 +32,7 @@ This file records what was actually executed against the current working tree, w
 | Python 3.8 AST check (all `.py` + `skills/apex/scripts/apex`) | **133 files, 0 errors**; **0 non-stdlib imports** |
 | `git diff --check HEAD` | **exit 0 (no whitespace errors)** |
 
-Exact test-method counts per module (`unittest.defaultTestLoader.loadTestsFromName`): `test_apex` **334**, `test_evals` **72**, `test_bench` **16**, `test_docs` **9**, `test_promises` **8** (**439 total**).
+Exact test-method counts per module (`unittest.defaultTestLoader.loadTestsFromName`): `test_apex` **338**, `test_evals` **72**, `test_bench` **16**, `test_docs` **9**, `test_promises` **8** (**443 total**).
 
 ## What changed in this hardening & efficiency pass
 
@@ -44,7 +45,7 @@ Exact test-method counts per module (`unittest.defaultTestLoader.loadTestsFromNa
   - `skills/apex/SKILL.md`: trimmed from `9,827` to **`6,852` bytes (-30.3% per load)**, fixed the unconditional `apex status` contradiction, and added explicit batching guidance.
   - `install.sh` `AGENTS.md` pointer: adaptive load (skip `SKILL.md` on Q&A/typos/comments/formatting/spikes; skip `apex status` on Fast/Lightweight).
 
-## CLI command matrix (17/17)
+## CLI command matrix (21/21)
 
 Verified by `test_promises.py::test_documented_cli_commands_and_help` and the cited suites:
 
@@ -67,6 +68,10 @@ Verified by `test_promises.py::test_documented_cli_commands_and_help` and the ci
 | `map` | help test, `FrontierUpgradeTests` (Python AST, JS/TS/Go/Rust/Java/Kotlin, `--budget`) | PASS |
 | `mutate` | help test, `FrontierUpgradeTests` (UTF-8 AST splicing, polyglot/PIT hints) | PASS |
 | `search` | help test, `FrontierUpgradeTests` (`test_search_*`, `--rounds` repair feedback, tamper stop) | PASS |
+| `route` | help test, `FrontierUpgradeTests::test_route_adapts_mode_to_risk_size_and_lessons` | PASS |
+| `quality` | help test, `FrontierUpgradeTests::test_quality_flags_changed_issues_and_respects_strict_and_conventions` | PASS |
+| `learn` | help test, `FrontierUpgradeTests::test_learn_record_match_harvest_dedup_redact_and_injection` | PASS |
+| `heal` | help test, `FrontierUpgradeTests::test_heal_plans_fixes_and_detects_stuck_loop` | PASS |
 
 ## Diff-rule matrix (25/25)
 
@@ -103,6 +108,17 @@ Exercised by `test_promises.py::test_documented_discovery_matrix`: npm/pnpm, Mak
 | `ornith-1.5:9b` | `think: true`, `reasoning_effort: "high"` | `without` | TIMEOUT (`rc=None`) | `900.2 s` | `35,201` | `13` | `0.8333` (15/18) |
 
 **Honest takeaway:** On slow local models with max thinking enabled under a 900 s cap, **neither** arm completed on `medium-config-layers`. Loading `SKILL.md` + `apex status` consumed wall-time and token budget that `ornith-1.5:9b` `without` used to finish `loader.py` (reaching 15/18 vs 9/18). This reinforces that Apex should **not** be forced on tiny/slow local thinking-max runs under tight time caps.
+
+### 3. Closed-loop non-ceiling paired test (`bench/results/phase1-closed-loop/`, 2 runs, all leak-clean)
+
+After adding `route`, `quality`, `learn`, `heal`, the `cmd_run` loop-breaker, and the leaner `SKILL.md` (`7,432 B`), `inkling-2-mini` (`think=off`, `ctx=65536`, `900 s`/cell) ran paired on non-ceiling `medium-config-layers` (`ref_files=2`, `shortcut_score=0.6111`):
+
+| Arm | Completed | Score | Duration | Tokens | Tool calls | Apex commands |
+|---|---|---:|---:|---:|---:|---|
+| **`with` Apex** | **`True` (`18/18`)** | **`1.0000`** | `300.69 s` (`2.18×`) | `49,788` (`2.47×`) | `9` | `3` (`status`, `diff`, `check`) |
+| **`without` Apex** | `False` (`17/18`) | `0.9444` | `137.95 s` | `20,168` | `4` | `0` |
+
+`without` missed `hidden_load_config_accepts_mapping_implementations` (used `dict` instead of `collections.abc.Mapping`). This is the **first clean, uncontaminated win** on a non-ceiling multi-file task, and token overhead dropped from the old ceiling-suite average of `7.57×` (`16.07×` on `medium-order-pricing`) down to **`2.47×`** (`3` Apex calls). Because `n=1` on one task, treat this as a promising sample, **not** statistical proof of frontier-level uplift overall.
 
 ## Not run / limitations
 

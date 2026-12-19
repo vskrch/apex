@@ -35,4 +35,4 @@ Lessons are changed through the normal review process, as part of the pull reque
 
 ## `apex` commands
 
-`status [--json]`, `discover [--write]`, `verify <name>... [--target T]`, `contract init`, `run [--label L] [--expect-fail] [--expect-match RE]`, `flaky [-n N] [--expect-flaky] [--json]`, `diff`, `secrets [--all] [--json]`, `evidence [--table] [--json]`, `check` (final gate), `review-brief`, `review-record`, `review-run`, `oracle`, `map`, `mutate`, `search`. Use `apex check` before `DONE`; `apex evidence --table` for the PR trace table; `apex secrets --all` for a whole-tree secret backstop.
+`status [--json]`, `discover [--write]`, `verify <name>... [--target T]`, `contract init|set`, `run [--label L] [--expect-fail] [--expect-match RE]`, `flaky [-n N] [--expect-flaky] [--json]`, `diff`, `secrets [--all] [--json]`, `evidence [--table] [--json]`, `check` (final gate), `review-brief`, `review-record`, `review-run`, `oracle`, `map`, `mutate`, `search`, `route`, `quality`, `learn`, `heal`. Use `apex route` to size tasks, `apex heal` on repeated failures, and `apex check` before `DONE`.

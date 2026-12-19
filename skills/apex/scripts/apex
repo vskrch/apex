@@ -306,7 +306,7 @@ def guard_state(root):
     """Refuse to use state paths that are symlinks: they could redirect writes outside the repository."""
     base = root / STATE
     for rel in ("", "work", "work/logs", "work/evidence.jsonl", "work/contract.md", "work/review-brief.md",
-                "work/verified.json", "work/start.json", "work/oracle.json", "work/search",
+                "work/verified.json", "work/start.json", "work/oracle.json", "work/search", "work/heal.json",
                 "config.json", "lessons.md", ".gitignore"):
         path = base / rel if rel else base
         if os.path.islink(str(path)):
@@ -965,6 +965,18 @@ def cmd_run(args):
     elif not match_ok:
         note = "  (output did not match --expect-match)"
     emit("\n".join([run_header(entry) + note] + tail_of(res.output, args.tail)))
+    if not expect_fail and not ok:
+        sig = " ".join(str(entry.get("summary") or "").split())[:120]
+        ncmd = norm_cmd(entry.get("cmd", ""))
+        prior_same = [
+            e.get("id") for e in read_evidence(root)[-11:-1]
+            if e.get("kind") == "run" and e.get("expect") == "pass" and not e.get("ok")
+            and norm_cmd(e.get("cmd", "")) == ncmd and e.get("exit") == entry.get("exit")
+            and " ".join(str(e.get("summary") or "").split())[:120] == sig
+        ]
+        if prior_same:
+            emit("[apex] LOOP DETECTED: identical failure seen %dx (prior: %s); change approach or run `apex heal` instead of retrying"
+                 % (len(prior_same) + 1, ", ".join(str(i) for i in prior_same[-3:])))
     if expect_fail:
         return 0 if ok else 1
     if mutated or zero is not None or not match_ok:
@@ -3018,6 +3030,16 @@ def cmd_review_brief(args):
             "fresh" if e.get("tree") == res.tree else "stale"))
     if not entries:
         out.append("- (empty)")
+    qfindings = _analyze_quality(root, res.sha, res.tree, cfg, None)
+    if qfindings:
+        out += ["", "## Quality signals (diff-scoped)", ""]
+        for qf in qfindings[:15]:
+            out.append("- %s %s %s:%s %s" % (qf["severity"], qf["rule"], qf["file"], qf["line"], qf["message"]))
+    matched_lessons = _match_lessons(root, files=[e.path for e in res.entries], limit=3)
+    if matched_lessons:
+        out += ["", "## Matching lessons", ""]
+        for ls in matched_lessons:
+            out.append("- %s (evidence: %s)" % (ls["rule"], ls.get("evidence") or ls.get("verified_by") or "verified"))
     text = redact("\n".join(out) + "\n")
     path = root / STATE / "work" / "review-brief.md"
     guard_state(root)
@@ -3380,9 +3402,10 @@ def cmd_map(args):
                        "callers": rev_callers[:5], "caller_count": len(rev_callers), "tests": tests[:4]})
     ranked.sort(key=lambda r: (-r["score"], -r["caller_count"], r["path"]))
     budget = min(args.budget, 200)
+    lessons = _match_lessons(root, files=[e["path"] for e in ranked[:min(budget, 8)]], query=args.query or "", limit=3)
     if args.json:
         emit_json({"root": str(root), "packages": packages, "files_indexed": len(ranked),
-                   "query": args.query or "", "entries": ranked[:budget]})
+                   "query": args.query or "", "entries": ranked[:budget], "lessons": lessons})
         return 0
     lines = ["map: %d file(s) indexed%s" % (len(ranked), ("  packages: " + ", ".join(packages[:6])) if packages else "")]
     for entry in ranked:
@@ -3396,6 +3419,11 @@ def cmd_map(args):
             extra.append("tests:" + ",".join(os.path.basename(t) for t in entry["tests"][:2]))
         tail = ("  [" + " ".join(extra) + "]") if extra else ""
         lines.append("%s (%dL)%s%s" % (entry["path"], entry["lines"], (": " + syms) if syms else "", tail))
+    if lessons and len(lines) < budget:
+        for ls in lessons:
+            if len(lines) >= budget:
+                break
+            lines.append("lesson: %s" % one_line(ls["rule"], 110))
     emit("\n".join(lines[:budget]))
     return 0
 
@@ -3793,7 +3821,7 @@ def _search_run_round(cid, log_tag, ws, base_sha, agent_template, task_text, tes
     if block:
         result["reasons"].append("diff block %d" % block)
         blocks = [
-            "BLOCK %s %s:%s %s" % (f.get("rule"), f.get("file"), f.get("line"), f.get("message"))
+            "BLOCK %s %s:%s %s" % (f.get("rule"), f.get("path") or f.get("file"), f.get("line"), f.get("message"))
             for f in (diff_data.get("findings") or []) if f.get("severity") == BLOCK
         ]
         result["_feedback"] = _search_feedback_text("diff", "%d blocking finding(s)" % block, "\n".join(blocks))
@@ -4194,6 +4222,640 @@ def cmd_review_run(args):
     return 0 if ok else 1
 
 
+# ---------------------------------------------------------------- learn (self-reinforcing memory)
+
+LESSON_META_RE = re.compile(r"<!--\s*apex-lesson:\s*(\{.*?\})\s*-->")
+
+
+def _lessons_path(root):
+    return root / STATE / "lessons.md"
+
+
+def _parse_structured_lessons(root):
+    path = _lessons_path(root)
+    if not path.exists() or os.path.islink(str(path)):
+        return []
+    text, _ = read_regular(path)
+    if not text:
+        return []
+    found = []
+    for m in LESSON_META_RE.finditer(text):
+        try:
+            meta = json.loads(m.group(1))
+        except ValueError:
+            continue
+        if isinstance(meta, dict) and isinstance(meta.get("rule"), str) and meta["rule"].strip():
+            globs = meta.get("globs") if isinstance(meta.get("globs"), list) else []
+            found.append({
+                "sig": str(meta.get("sig") or ""),
+                "globs": [str(g).strip() for g in globs if str(g).strip()],
+                "rule": meta["rule"].strip(),
+                "evidence": str(meta.get("evidence") or ""),
+                "verified_by": str(meta.get("verified_by") or ""),
+            })
+    return found
+
+
+def _match_lessons(root, files=None, query="", limit=3):
+    lessons = _parse_structured_lessons(root)
+    if not lessons:
+        return []
+    files = [f for f in (files or []) if f]
+    qtokens = [t.lower() for t in re.findall(r"[A-Za-z0-9_]{3,}", query or "")]
+    scored = []
+    for ls in lessons:
+        score = 0
+        if not ls["globs"]:
+            score += 1
+        elif files and any(glob_match(ls["globs"], f) for f in files):
+            score += 10
+        if qtokens:
+            blob = (ls["rule"] + " " + " ".join(ls["globs"]) + " " + ls["sig"]).lower()
+            score += sum(2 for t in qtokens if t in blob)
+        if score > 0:
+            scored.append((score, ls))
+    scored.sort(key=lambda item: -item[0])
+    return [ls for _, ls in scored[:max(1, limit)]]
+
+
+def _atomic_write_text(path, text, default_mode=0o644):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    mode = stat.S_IMODE(os.stat(str(path)).st_mode) if path.exists() else default_mode
+    fd, tmp_name = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=str(path.parent))
+    try:
+        try:
+            os.chmod(tmp_name, mode)
+            write_all_fd(fd, text.encode("utf-8"))
+        finally:
+            os.close(fd)
+        os.replace(tmp_name, str(path))
+    finally:
+        if os.path.lexists(tmp_name):
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+
+
+def cmd_learn(args):
+    root = find_root()
+    action = args.learn_action
+    if action in ("list", "match", "record"):
+        guard_state(root)
+    if action == "list":
+        lessons = _parse_structured_lessons(root)
+        if args.json:
+            emit_json({"count": len(lessons), "lessons": lessons})
+            return 0
+        if not lessons:
+            emit("learn: 0 structured lesson(s)")
+            return 0
+        for ls in lessons:
+            scope = ", ".join(ls["globs"]) or "*"
+            ev = ls["evidence"] or ls["verified_by"] or "-"
+            emit("- [%s] %s (%s)" % (scope, ls["rule"], ev))
+        return 0
+    if action == "match":
+        files = [f.strip() for f in (args.files or "").split(",") if f.strip()]
+        if not files and not args.query:
+            cfg = load_config(root) or {}
+            contract = load_optional_contract(root, None)
+            _, base_sha = resolve_base(root, None, contract, cfg, quiet=True)
+            files = [e.path for e in diff_entries(root, base_sha, tree_id(root)) if e.status != "D"]
+        matched = _match_lessons(root, files=files, query=args.query or "", limit=max(1, min(args.limit, 20)))
+        if args.json:
+            emit_json({"count": len(matched), "lessons": matched})
+            return 0
+        if not matched:
+            emit("learn: 0 matching lesson(s)")
+            return 0
+        for ls in matched:
+            emit("- [%s] %s (%s)" % (", ".join(ls["globs"]) or "*", ls["rule"], ls["evidence"] or ls["verified_by"] or "-"))
+        return 0
+    if action == "harvest":
+        entries = read_evidence(root)
+        failed = {}
+        candidates = []
+        for e in entries:
+            if e.get("kind") != "run" or e.get("expect") != "pass":
+                continue
+            key = norm_cmd(e.get("cmd", ""))
+            if not key:
+                continue
+            if not e.get("ok"):
+                failed[key] = e
+            elif key in failed:
+                prev = failed.pop(key)
+                candidates.append({
+                    "cmd": key,
+                    "failed_id": prev.get("id"),
+                    "failed_summary": one_line(str(prev.get("summary") or "exit %s" % prev.get("exit")), 100),
+                    "passed_id": e.get("id"),
+                })
+        if args.json:
+            emit_json({"count": len(candidates), "candidates": candidates})
+            return 0
+        if not candidates:
+            emit("learn: 0 resolved failure candidates in evidence log")
+            return 0
+        lines = ["learn: %d resolved failure candidate(s)%s (record verified recurring rules only):" % (
+            len(candidates), " (showing last 5)" if len(candidates) > 5 else "")]
+        for c in candidates[-5:]:
+            lines.append("  %s -> %s: %s (%s)" % (c["failed_id"], c["passed_id"], c["cmd"], c["failed_summary"]))
+        emit("\n".join(lines))
+        return 0
+    if action == "record":
+        raw_rule = args.rule or ""
+        raw_globs = args.globs or ""
+        raw_vby = args.verified_by or ""
+        for label, val in (("--rule", raw_rule), ("--globs", raw_globs), ("--verified-by", raw_vby)):
+            if "\n" in val or "\r" in val or "<!--" in val or "-->" in val:
+                raise ApexError("%s must not contain newlines or HTML comment markers" % label)
+        rule = redact(" ".join(raw_rule.split()))
+        if len(rule) < 8:
+            raise ApexError("--rule must be at least 8 characters")
+        globs = [redact(g.strip()) for g in raw_globs.split(",") if g.strip()]
+        ev_id = (args.evidence or "").strip()
+        verified_by = redact(" ".join(raw_vby.split()))
+        if not ev_id and not verified_by:
+            raise ApexError("record requires --evidence E<n> or --verified-by CMD")
+        if ev_id:
+            known = {e.get("id") for e in read_evidence(root)}
+            if ev_id not in known:
+                raise ApexError("unknown evidence ID %r" % ev_id)
+        if args.sig is not None:
+            sig = redact(args.sig.strip())
+            if not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", sig):
+                raise ApexError("--sig must match [A-Za-z0-9._-]{1,64}")
+        else:
+            sig = hashlib.sha256(rule.lower().encode("utf-8")).hexdigest()[:12]
+        path = _lessons_path(root)
+        if os.path.islink(str(path)):
+            raise ApexError("%s is a symlink; refusing to edit" % path)
+        if path.exists():
+            existing_text, reason = read_regular(path)
+            if existing_text is None:
+                raise ApexError("cannot read %s (%s)" % (path, reason))
+        else:
+            existing_text = "# Repository lessons\n\nCurated, evidence-backed recurring rules.\n\n## Verified rules\n"
+        if any(ls["sig"] == sig for ls in _parse_structured_lessons(root)):
+            if args.json:
+                emit_json({"ok": True, "recorded": False, "sig": sig, "reason": "already recorded"})
+                return 0
+            emit("learn: already recorded (sig=%s)" % sig)
+            return 0
+        meta = {"sig": sig, "globs": globs, "rule": rule, "evidence": ev_id, "verified_by": verified_by}
+        meta_json = json.dumps(meta, sort_keys=True).replace("--", "\\u002d\\u002d")
+        scope_label = ", ".join(globs) or "*"
+        ev_label = ev_id or verified_by
+        bullet = "- [%s] %s (%s) <!-- apex-lesson: %s -->\n" % (scope_label, rule, ev_label, meta_json)
+        sep = "" if existing_text.endswith("\n") else "\n"
+        _atomic_write_text(path, existing_text + sep + bullet)
+        if args.json:
+            emit_json({"ok": True, "recorded": True, "sig": sig, "path": str(path.relative_to(root))})
+            return 0
+        emit("learn: recorded sig=%s in %s" % (sig, path.relative_to(root)))
+        return 0
+    raise ApexError("unknown learn action: %s" % action)
+
+
+# ---------------------------------------------------------------- quality (diff-scoped standards)
+
+JS_EMPTY_CATCH_RE = re.compile(r"\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}")
+QUALITY_HIGH = "HIGH"
+QUALITY_WARN = "WARN"
+
+
+def _py_cyclomatic(node):
+    score = 1
+    for sub in ast.walk(node):
+        if isinstance(sub, (ast.If, ast.For, ast.AsyncFor, ast.While, ast.ExceptHandler, ast.With, ast.AsyncWith, ast.IfExp)):
+            score += 1
+        elif isinstance(sub, ast.BoolOp):
+            score += max(0, len(sub.values) - 1)
+        elif isinstance(sub, ast.comprehension):
+            score += 1 + len(sub.ifs)
+    return score
+
+
+def _py_max_nesting(body, depth=0):
+    best = depth
+    for stmt in body:
+        if isinstance(stmt, (ast.If, ast.For, ast.AsyncFor, ast.While, ast.Try, ast.With, ast.AsyncWith)):
+            nested = _py_max_nesting(getattr(stmt, "body", []), depth + 1)
+            best = max(best, nested)
+            for alt_attr in ("orelse", "finalbody"):
+                alt = getattr(stmt, alt_attr, None)
+                if alt:
+                    next_depth = depth if (alt_attr == "orelse" and len(alt) == 1 and isinstance(alt[0], ast.If)) else depth + 1
+                    best = max(best, _py_max_nesting(alt, next_depth))
+            for handler in getattr(stmt, "handlers", []):
+                best = max(best, _py_max_nesting(handler.body, depth + 1))
+    return best
+
+
+def _fn_is_typed(node):
+    args = list(node.args.posonlyargs) + list(node.args.args) + list(node.args.kwonlyargs)
+    non_self = [a for i, a in enumerate(args) if not (i == 0 and a.arg in ("self", "cls"))]
+    if node.returns is not None:
+        return True
+    return bool(non_self) and all(a.annotation is not None for a in non_self)
+
+
+def _analyze_quality(root, base_sha, tree, cfg, files_override=None):
+    test_globs = cfg_list(cfg, "test_globs", DEFAULT_TEST_GLOBS)
+    targets = []
+    if files_override:
+        for raw in files_override:
+            rel = _normalize_repo_rel(root, raw, label="quality target")
+            targets.append((rel, None))
+    else:
+        for e in diff_entries(root, base_sha, tree):
+            if e.status == "D":
+                continue
+            added_lines = {ln for ln, _ in e.added}
+            if added_lines:
+                targets.append((e.path, added_lines))
+    findings = []
+    dup_index = collections.defaultdict(list)
+    for rel, added_lines in targets:
+        ext = os.path.splitext(rel)[1].lower()
+        is_test = glob_match(test_globs, rel)
+        text, _ = read_regular(root / rel)
+        if text is None or "\0" in text[:4000]:
+            continue
+        lines = text.splitlines()
+        if ext in (".js", ".jsx", ".ts", ".tsx", ".java", ".kt", ".go", ".mjs", ".cjs"):
+            for idx, ln_text in enumerate(lines, 1):
+                if added_lines is not None and idx not in added_lines:
+                    continue
+                if COMMENT_ONLY_RE.match(ln_text):
+                    continue
+                scrubbed = re.sub(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|`(?:\\.|[^`\\])*`', '""', ln_text)
+                scrubbed = re.sub(r"//.*", "", scrubbed)
+                if JS_EMPTY_CATCH_RE.search(scrubbed):
+                    findings.append({"severity": QUALITY_HIGH, "rule": "silent-except", "file": rel,
+                                     "line": idx, "message": "empty catch block swallows errors"})
+        if ext == ".py":
+            try:
+                mod = ast.parse(text, filename=rel)
+            except SyntaxError:
+                continue
+            funcs = [n for n in ast.walk(mod) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+            pub_old = [n for n in mod.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+                       and not n.name.startswith("_")
+                       and (added_lines is None or n.lineno not in added_lines)]
+            typed_ratio = (sum(1 for n in pub_old if _fn_is_typed(n)) / len(pub_old)) if len(pub_old) >= 3 else 0.0
+            for node in funcs:
+                end_ln = getattr(node, "end_lineno", node.lineno)
+                span_hit = added_lines is None or any(node.lineno <= ln <= end_ln for ln in added_lines)
+                if not span_hit:
+                    continue
+                # Mutable default arguments on changed functions.
+                for d in list(node.args.defaults) + [x for x in node.args.kw_defaults if x is not None]:
+                    if isinstance(d, (ast.List, ast.Dict, ast.Set)) or (
+                        isinstance(d, ast.Call) and isinstance(d.func, ast.Name) and d.func.id in ("list", "dict", "set")
+                        and not d.args and not d.keywords
+                    ):
+                        if added_lines is None or node.lineno in added_lines or d.lineno in added_lines:
+                            findings.append({"severity": QUALITY_HIGH, "rule": "mutable-default", "file": rel,
+                                             "line": d.lineno, "message": "mutable default arg in `%s`" % node.name})
+                if not is_test:
+                    length = end_ln - node.lineno + 1
+                    cyc = _py_cyclomatic(node)
+                    nest = _py_max_nesting(node.body)
+                    pargs = list(node.args.posonlyargs) + list(node.args.args)
+                    nparams = len(pargs) - (1 if pargs and pargs[0].arg in ("self", "cls") else 0)
+                    reasons = []
+                    if length > 60:
+                        reasons.append("%dL" % length)
+                    if cyc > 12:
+                        reasons.append("complexity=%d" % cyc)
+                    if nest > 4:
+                        reasons.append("nesting=%d" % nest)
+                    if nparams > 6:
+                        reasons.append("params=%d" % nparams)
+                    if reasons:
+                        findings.append({"severity": QUALITY_WARN, "rule": "function-complex", "file": rel,
+                                         "line": node.lineno,
+                                         "message": "`%s` exceeds threshold (%s)" % (node.name, ", ".join(reasons))})
+                    if (typed_ratio >= 0.8 and node in mod.body and not node.name.startswith("_")
+                            and (added_lines is None or node.lineno in added_lines) and not _fn_is_typed(node)):
+                        findings.append({"severity": QUALITY_WARN, "rule": "convention-drift", "file": rel,
+                                         "line": node.lineno,
+                                         "message": "public `%s` lacks type annotations (%.0f%% of siblings typed)"
+                                         % (node.name, typed_ratio * 100)})
+            for node in ast.walk(mod):
+                if isinstance(node, ast.ExceptHandler):
+                    if added_lines is not None and node.lineno not in added_lines and not any(
+                        getattr(s, "lineno", -1) in added_lines for s in node.body
+                    ):
+                        continue
+                    only_pass = len(node.body) == 1 and (
+                        isinstance(node.body[0], ast.Pass)
+                        or (isinstance(node.body[0], ast.Expr)
+                            and isinstance(node.body[0].value, ast.Constant)
+                            and node.body[0].value.value is Ellipsis)
+                    )
+                    if node.type is None or only_pass:
+                        msg = "bare `except:` catches system exits" if node.type is None else "`except ...: pass/...` silently swallows error"
+                        findings.append({"severity": QUALITY_HIGH, "rule": "silent-except", "file": rel,
+                                         "line": node.lineno, "message": msg})
+        if not is_test and ext in SOURCE_EXT:
+            norm = [" ".join(ln.split()) for ln in lines]
+            win = 6
+            for i in range(0, len(norm) - win + 1):
+                if added_lines is not None and not any((i + k + 1) in added_lines for k in range(win)):
+                    continue
+                chunk = norm[i:i + win]
+                if any(not ln or COMMENT_ONLY_RE.match(ln) or len(ln) < 16 for ln in chunk):
+                    continue
+                dup_index[tuple(chunk)].append((rel, i + 1))
+    seen_dup = set()
+    for _chunk, locs in dup_index.items():
+        if len(locs) >= 2:
+            # Collapse overlapping consecutive windows starting on adjacent lines.
+            key = locs[1]
+            if (locs[1][0], locs[1][1] - 1) in seen_dup:
+                seen_dup.add(key)
+                continue
+            seen_dup.add(key)
+            findings.append({"severity": QUALITY_WARN, "rule": "duplicate-block", "file": locs[1][0],
+                             "line": locs[1][1],
+                             "message": "6+ duplicate lines also at %s:%d" % (locs[0][0], locs[0][1])})
+    findings.sort(key=lambda f: (0 if f["severity"] == QUALITY_HIGH else 1, f["file"], f["line"]))
+    return findings
+
+
+def cmd_quality(args):
+    root = find_root()
+    cfg = load_config(root) or {}
+    contract = load_optional_contract(root, None)
+    _, base_sha = resolve_base(root, args.base, contract, cfg, quiet=True)
+    tree = tree_id(root)
+    files = [f.strip() for f in (args.files or "").split(",") if f.strip()] or None
+    findings = _analyze_quality(root, base_sha, tree, cfg, files_override=files)
+    high = sum(1 for f in findings if f["severity"] == QUALITY_HIGH)
+    warn_n = sum(1 for f in findings if f["severity"] == QUALITY_WARN)
+    ok = (high == 0) if args.strict else True
+    if args.json:
+        emit_json({"ok": ok, "high": high, "warn": warn_n, "findings": findings})
+        return 0 if ok else 1
+    for f in findings[:40]:
+        emit("%-4s %-17s %s:%d  %s" % (f["severity"], f["rule"], f["file"], f["line"], f["message"]))
+    emit("quality: %d high, %d warn" % (high, warn_n))
+    return 0 if ok else 1
+
+
+# ---------------------------------------------------------------- route (adaptive mode sizer)
+
+RISK_TASK_PATTERNS = (
+    ("security-auth", re.compile(r"\b(?:auth\w*|login|logout|oauth|jwt|token|session|cookie\w*|rbac|permission\w*|acl|crypto|encrypt\w*|secret\w*|password\w*|credential\w*|idor|tenant|xss|csrf|ssrf|injection)\b", re.I)),
+    ("payments-data", re.compile(r"\b(?:payment\w*|billing|invoice\w*|stripe|checkout|charge\w*|refund\w*|ledger|pii|gdpr|migrat\w*|schema|sql|drop\s+table|delet(?:e|ion))\b", re.I)),
+    ("concurrency", re.compile(r"\b(?:concurren\w*|thread\w*|async|await|mutex|lock\w*|deadlock|race|atomic|queue|retry|retries|cron|schedul\w*)\b", re.I)),
+    ("public-api", re.compile(r"\b(?:public\s+api|breaking\s+change|openapi|graphql|grpc|proto|endpoint\w*|webhook\w*)\b", re.I)),
+)
+RISK_PATH_PATTERNS = (
+    ("security-auth", re.compile(r"(?:^|/)(?:auth|security|crypto|rbac|permissions?|secrets?|login|session)(?:/|_|\.)", re.I)),
+    ("payments-data", re.compile(r"(?:^|/)(?:payments?|billing|invoices?|ledger|migrations?|schema)(?:/|_|\.)", re.I)),
+    ("concurrency", re.compile(r"(?:^|/)(?:queue|scheduler|workers?|concurrency|locks?)(?:/|_|\.)", re.I)),
+    ("public-api", re.compile(r"(?:^|/)(?:openapi|schema\.graphql|proto|routes|api/v\d+)", re.I)),
+)
+DOC_EXTS = {".md", ".rst", ".txt", ".adoc"}
+
+
+def _route_plan(root, task_text="", files_arg=None, base_arg=None):
+    cfg = load_config(root) or {}
+    contract = load_optional_contract(root, None)
+    _, base_sha = resolve_base(root, base_arg, contract, cfg, quiet=True)
+    tree = tree_id(root)
+    test_globs = cfg_list(cfg, "test_globs", DEFAULT_TEST_GLOBS)
+    protected = cfg_list(cfg, "protected", [])
+    changed_lines = 0
+    if files_arg:
+        files = []
+        for raw in files_arg.split(","):
+            s = raw.strip()
+            while s.startswith("./"):
+                s = s[2:]
+            if s and ".." not in s.split("/"):
+                files.append(s)
+    else:
+        entries = diff_entries(root, base_sha, tree)
+        files = [e.path for e in entries]
+        changed_lines = sum(len(e.added) + len(e.removed) for e in entries)
+    risks = []
+    for label, rx in RISK_TASK_PATTERNS:
+        if task_text and rx.search(task_text):
+            risks.append(label)
+    for path in files:
+        name = os.path.basename(path)
+        for label, rx in RISK_PATH_PATTERNS:
+            if rx.search(path) and label not in risks:
+                risks.append(label)
+        if (path.startswith(".github/workflows/") or path in CI_FILES or path == STATE + "/config.json"
+                or name in ("Dockerfile", ".env") or name.startswith(("Dockerfile.", "docker-compose", "compose."))
+                or (name.startswith(".env.") and name not in (".env.example", ".env.sample", ".env.template"))
+                or dependency_manifest(name) or (protected and protected_match(protected, path))):
+            if "ci-infra-deps" not in risks:
+                risks.append("ci-infra-deps")
+    if changed_lines > 300 and "large-diff" not in risks:
+        risks.append("large-diff")
+    src_files = [f for f in files if os.path.splitext(f)[1].lower() not in DOC_EXTS and not glob_match(test_globs, f)]
+    docs_only = bool(files) and all(os.path.splitext(f)[1].lower() in DOC_EXTS for f in files)
+    test_spec = (cfg.get("commands") or {}).get("test") if isinstance(cfg.get("commands"), dict) else None
+    has_test_cmd = isinstance(test_spec, dict) and isinstance(test_spec.get("run"), str) and bool(test_spec["run"].strip())
+    if src_files and not has_test_cmd and "weak-tests" not in risks:
+        risks.append("weak-tests")
+    hard_risks = {"security-auth", "payments-data", "concurrency", "ci-infra-deps", "public-api", "large-diff", "weak-tests"}
+    if set(risks) & hard_risks:
+        mode = "rigorous"
+        commands = ["apex map --query '<sym>'", "apex oracle lock --files <tests>", "apex run --label AC1 -- <test>",
+                    "apex mutate -- <test>", "apex quality --strict", "apex check", "apex review-run --reviewer <name>"]
+        budget = {"max_apex_calls": 10, "max_attempts_per_failure": 3, "search_rounds": 3}
+    elif docs_only:
+        mode = "fast"
+        commands = ["skip apex ceremony; run focused check if applicable"]
+        budget = {"max_apex_calls": 0, "max_attempts_per_failure": 2, "search_rounds": 1}
+    elif len(src_files) >= 2 or changed_lines > 30:
+        mode = "standard"
+        commands = ["apex map --query '<sym>'", "apex contract init --mode Standard --scope '<dirs>'",
+                    "apex run --label AC1 -- <test>", "apex quality", "apex check"]
+        budget = {"max_apex_calls": 6, "max_attempts_per_failure": 3, "search_rounds": 2}
+    elif files and changed_lines <= 30:
+        mode = "light"
+        commands = ["<focused test> && apex diff --no-record"]
+        budget = {"max_apex_calls": 1, "max_attempts_per_failure": 2, "search_rounds": 1}
+    elif not risks and not files and task_text and re.search(r"\b(?:typo|comment|format|rename|readme|docs?|spike|prototype)\b", task_text, re.I):
+        mode = "fast"
+        commands = ["skip apex ceremony; run focused check if applicable"]
+        budget = {"max_apex_calls": 0, "max_attempts_per_failure": 2, "search_rounds": 1}
+    else:
+        mode = "standard" if task_text else "light"
+        commands = (["apex map --query '<sym>'", "apex run --label AC1 -- <test>", "apex check"]
+                    if mode == "standard" else ["<focused test> && apex diff --no-record"])
+        budget = ({"max_apex_calls": 6, "max_attempts_per_failure": 3, "search_rounds": 2}
+                  if mode == "standard" else {"max_apex_calls": 1, "max_attempts_per_failure": 2, "search_rounds": 1})
+    lessons = _match_lessons(root, files=files, query=task_text, limit=3)
+    return {
+        "mode": mode, "risks": risks, "files": len(files), "source_files": len(src_files),
+        "changed_lines": changed_lines, "commands": commands, "budget": budget, "lessons": lessons,
+    }
+
+
+def cmd_route(args):
+    root = find_root()
+    plan = _route_plan(root, task_text=args.task or "", files_arg=args.files, base_arg=args.base)
+    if args.json:
+        emit_json(plan)
+        return 0
+    lines = ["route: %s  risks=%s  files=%d (%d src, %dL)  max_calls=%d" % (
+        plan["mode"], ",".join(plan["risks"]) or "none", plan["files"], plan["source_files"],
+        plan["changed_lines"], plan["budget"]["max_apex_calls"])]
+    lines.append("next: " + " -> ".join(plan["commands"][:4]))
+    if len(plan["commands"]) > 4:
+        lines.append("      -> " + " -> ".join(plan["commands"][4:]))
+    for ls in plan["lessons"]:
+        lines.append("lesson: %s" % one_line(ls["rule"], 110))
+    emit("\n".join(lines))
+    return 0
+
+
+# ---------------------------------------------------------------- heal (self-healing planner & loop breaker)
+
+def _heal_state_path(root):
+    return root / STATE / "work" / "heal.json"
+
+
+def _heal_plan(root, base_arg=None, contract_arg=None):
+    cfg = load_config(root)
+    actions = []
+    blockers = []
+    if cfg is None:
+        blockers.append("no-config")
+        actions.append({"issue": "missing .apex/config.json", "cmd": "apex discover --write"})
+        cfg = {}
+    contract_path = contract_file(root, contract_arg)
+    contract = None
+    if os.path.lexists(str(contract_path)):
+        try:
+            contract = parse_contract(contract_path)
+        except ApexError as exc:
+            blockers.append("bad-contract:" + one_line(str(exc), 60))
+            actions.append({"issue": "malformed contract: %s" % exc,
+                            "cmd": "apex contract init --mode Standard --force --task '<task>'"})
+    res = run_analysis(root, base_arg, None, contract_arg, None)
+    for f in res.findings:
+        if f["severity"] != BLOCK:
+            continue
+        fpath = f.get("path") or f.get("file") or "?"
+        fline = f.get("line") or 1
+        blockers.append("diff:%s:%s" % (f["rule"], fpath))
+        rule = f["rule"]
+        if rule == "oracle-tampered":
+            cmd = "restore locked oracle %s and run apex oracle status" % shlex.quote(fpath)
+        elif rule == "scope":
+            cmd = "revert out-of-scope edits in %s or document an approved scope exception in .apex/work/contract.md (do not overwrite start.json)" % fpath
+        elif rule == "secret":
+            cmd = "remove literal secret in %s:%s and run apex secrets --all" % (fpath, fline)
+        elif rule == "mutation-left":
+            cmd = "remove APEX-MUTATION marker in %s:%s" % (fpath, fline)
+        elif rule == "sleep-added":
+            cmd = "replace fixed sleep in %s:%s with polling/event wait" % (fpath, fline)
+        elif rule == "retry-added":
+            cmd = "fix root cause instead of adding retry in %s:%s" % (fpath, fline)
+        else:
+            cmd = "fix %s in %s:%s and run apex diff --only %s" % (rule, fpath, fline, rule)
+        actions.append({"issue": "BLOCK %s %s" % (rule, fpath), "cmd": cmd})
+    qhigh = [q for q in _analyze_quality(root, res.sha, res.tree, cfg, None) if q["severity"] == QUALITY_HIGH]
+    for q in qhigh[:5]:
+        actions.append({"issue": "QUALITY HIGH %s %s:%d" % (q["rule"], q["file"], q["line"]),
+                        "cmd": "fix %s (%s) at %s:%d" % (q["rule"], q["message"], q["file"], q["line"])})
+    entries = read_evidence(root)
+    if contract is not None:
+        rows, extra, review = evaluate(root, contract, entries, res.tree, cfg, base_override=base_arg)
+        for r in rows:
+            for prob in r["problems"]:
+                blockers.append("ev:%s:%s" % (r["id"], one_line(prob, 40)))
+                if "TODO" in prob or "PASS without evidence" in prob:
+                    cmd = "apex run --label %s -- <oracle> && apex contract set %s --status PASS --evidence <E-id>" % (r["id"], r["id"])
+                elif "stale" in prob:
+                    cmd = "apex run --label %s -- <oracle> && apex contract set %s --status PASS --evidence <E-id>" % (r["id"], r["id"])
+                else:
+                    cmd = "apex contract set %s --status PASS --evidence <E-id>" % r["id"]
+                actions.append({"issue": "%s: %s" % (r["id"], prob), "cmd": cmd})
+        for msg in extra:
+            blockers.append("extra:" + one_line(msg, 40))
+            if "review" in msg.lower():
+                revs = cfg.get("reviewers") if isinstance(cfg.get("reviewers"), dict) else {}
+                rname = next(iter(revs), "<reviewer>")
+                cmd = "apex review-run --reviewer %s" % rname
+            elif "diff" in msg.lower():
+                cmd = "apex check"
+            else:
+                cmd = "apex evidence --table"
+            actions.append({"issue": msg, "cmd": cmd})
+    fp = hashlib.sha256("\n".join(sorted(blockers)).encode("utf-8")).hexdigest()[:12] if blockers else ""
+    stuck = False
+    seen_count = 0
+    if fp:
+        ensure_work(root)
+        hpath = _heal_state_path(root)
+        state = {}
+        if hpath.exists() and not os.path.islink(str(hpath)):
+            raw, _ = read_regular(hpath)
+            try:
+                loaded = json.loads(raw or "{}")
+                if isinstance(loaded, dict):
+                    state = loaded
+            except ValueError:
+                state = {}
+        counts = state.get("counts") if isinstance(state.get("counts"), dict) else {}
+        seen_count = int(counts.get(fp) or 0) + 1
+        counts[fp] = seen_count
+        if len(counts) > 40:
+            counts = dict(list(counts.items())[-40:])
+        write_work_json(root, hpath, {"last": fp, "counts": counts})
+        stuck = seen_count >= 2
+    dedup = []
+    seen_cmds = set()
+    for a in actions:
+        if a["cmd"] not in seen_cmds:
+            seen_cmds.add(a["cmd"])
+            dedup.append(a)
+    return {
+        "ok": not blockers, "fingerprint": fp, "seen": seen_count, "stuck": stuck,
+        "blockers": len(blockers), "actions": dedup[:10],
+        "advice": ("STUCK/LOOP DETECTED (seen %dx): stop retrying the same fix; change approach, run `apex search --rounds 3`, or escalate." % seen_count)
+                  if stuck else ("ready: run `apex check` to confirm" if not blockers else "apply actions in order, then run `apex check`"),
+    }
+
+
+def cmd_heal(args):
+    root = find_root()
+    plan = _heal_plan(root, base_arg=args.base, contract_arg=args.contract)
+    if args.json:
+        emit_json(plan)
+        return 0 if plan["ok"] else 1
+    if plan["ok"] and not plan["actions"]:
+        emit("heal: clean (0 blockers)")
+        return 0
+    if plan["ok"]:
+        lines = ["heal: 0 blockers, %d advisory quality item(s)" % len(plan["actions"])]
+        for i, a in enumerate(plan["actions"], 1):
+            lines.append("  %d. %s -> %s" % (i, a["issue"], a["cmd"]))
+        lines.append("next: " + plan["advice"])
+        emit("\n".join(lines))
+        return 0
+    lines = ["heal: %d blocker(s)  fp=%s  seen=%d%s" % (
+        plan["blockers"], plan["fingerprint"], plan["seen"], "  [STUCK]" if plan["stuck"] else "")]
+    for i, a in enumerate(plan["actions"], 1):
+        lines.append("  %d. %s -> %s" % (i, a["issue"], a["cmd"]))
+    lines.append("next: " + plan["advice"])
+    emit("\n".join(lines))
+    return 1
+
+
 # ---------------------------------------------------------------- CLI
 
 class ApexParser(argparse.ArgumentParser):
@@ -4355,6 +5017,50 @@ def build_parser():
     p.add_argument("--keep", action="store_true")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_search)
+
+    p = sub.add_parser("route", help="recommend the smallest safe mode, commands, and budget for the task")
+    p.add_argument("--task", default="")
+    p.add_argument("--files")
+    p.add_argument("--base")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_route)
+
+    p = sub.add_parser("quality", help="diff-scoped codebase quality and standards checks")
+    p.add_argument("--base")
+    p.add_argument("--files")
+    p.add_argument("--strict", action="store_true")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_quality)
+
+    learn = sub.add_parser("learn", help="structured, evidence-backed self-reinforcing lessons").add_subparsers(
+        dest="learn_action", metavar="action", parser_class=ApexParser)
+    learn.required = True
+    p = learn.add_parser("record", help="record a verified recurring lesson in .apex/lessons.md")
+    p.add_argument("--rule", required=True)
+    p.add_argument("--globs", default="")
+    p.add_argument("--sig")
+    p.add_argument("--evidence")
+    p.add_argument("--verified-by")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_learn)
+    p = learn.add_parser("match", help="surface lessons matching changed/given files or query")
+    p.add_argument("--files")
+    p.add_argument("--query", default="")
+    p.add_argument("--limit", type=int, default=3)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_learn)
+    p = learn.add_parser("harvest", help="propose lessons from resolved failures in evidence.jsonl")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_learn)
+    p = learn.add_parser("list", help="list structured lessons in .apex/lessons.md")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_learn)
+
+    p = sub.add_parser("heal", help="emit exact minimal repair commands and detect repeated-failure loops")
+    p.add_argument("--base")
+    p.add_argument("--contract")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_heal)
     return parser
 
 
