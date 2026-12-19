@@ -25,7 +25,7 @@ AI coding agents optimize for **producing plausible diffs**, not **proving corre
 5. Reviewing their own patch with confirmation bias and approving bugs.
 6. Burning massive tokens on trivial edits because process ceremony is not scaled to risk.
 
-**What Apex delivers:** a zero-dependency, host-neutral, repository-scoped engineering layer combining a compact orchestration skill (`SKILL.md`), 11 triggered SDLC references, a 16-command Python CLI (`skills/apex/scripts/apex`), 25 deterministic diff rules, two specialized subagents (`apex-oracle` and `apex-reviewer`), a safe installer (`install.sh` / `bootstrap.sh`), and a reusable CI composite action (`.github/actions/apex-check`).
+**What Apex delivers:** a zero-dependency, host-neutral, repository-scoped engineering layer combining a compact orchestration skill (`SKILL.md`), 11 triggered SDLC references, a 17-command Python CLI (`skills/apex/scripts/apex`), 25 deterministic diff rules, two specialized subagents (`apex-oracle` and `apex-reviewer`), a safe installer (`install.sh` / `bootstrap.sh`), and a reusable CI composite action (`.github/actions/apex-check`).
 
 > **Honest product boundary:** Apex is **not** a magic prompt that upgrades a mid-tier model's weights into frontier intelligence. Its value comes from **mechanical guardrails, role separation (maker ≠ oracle author ≠ reviewer), stronger external oracles (`oracle` + `mutate`), fast symbol localization (`map`), and auditable tree-bound receipts.**
 
@@ -116,7 +116,7 @@ flowchart TD
 
 ## 6. Functional Requirements (v1.0.0)
 
-### 6.1 CLI Surface (16 Commands — `skills/apex/scripts/apex`)
+### 6.1 CLI Surface (17 Commands — `skills/apex/scripts/apex`)
 
 | ID | Command | Requirement | Status |
 |---|---|---|---|
@@ -136,6 +136,7 @@ flowchart TD
 | FR-14 | `oracle lock\|status\|clear` | Freeze SHA-256 hashes of independently authored test files in `.apex/work/oracle.json`; reject symlinks (including intermediate dirs) and `.apex/work/` targets. | Shipped |
 | FR-15 | `map [--query] [--budget]` | Build ranked Python AST (plus JS/TS/Go/Rust/Java regex) symbol, reverse-caller, test-file, and monorepo sub-package map. | Shipped |
 | FR-16 | `mutate [--base] [--files] [--max]` | Diff-scoped Python AST mutation testing in an isolated copy with UTF-8 byte offsets, comment-masked ops, `PYTHONDONTWRITEBYTECODE=1`, and `denom > 0` gating. | Shipped |
+| FR-17 | `search [--task] [--oracle] [--oracle-files] [-n]` | Best-of-N tournament in isolated snapshot copies: candidate eligible only with passing agent, suite, frozen oracle integrity, fresh policy-from-base diff with zero BLOCKs, and clean diff-scoped mutation; writes report, redacted logs and `winner.patch`; never edits the parent tree. | Shipped (v1) |
 
 ### 6.2 Subagents, Installer & CI
 - **`agents/apex-reviewer.md`:** read-only reviewer (`Read`, `Grep`, `Glob`, `Bash` read-only), Spec + Standards lenses, exact verdict format.
@@ -162,9 +163,9 @@ flowchart TD
 | Phase | Scope | Success / Kill Criterion | Status |
 |---|---|---|---|
 | **Phase 0** | Fix CLI/security/installer/doc bugs, add `Fast / Spike` path, fix `analyze.py` paired metrics & `tool=skill` markers | Full checks green; zero known Critical/High bypasses left in core gates | **Complete (this release)** |
-| **Phase 1** | 20-task non-ceiling real-repo benchmark (Docker isolation, multi-file Python + TS/Go, held-out traps, `n≥3`, `frontier-ref` + `checklist` arms, native thinking) | Baseline mid-tier scores 30–70%; `frontier-ref` ≥ 15 pp higher (real headroom) | Harness ready (`checklist` arm + paired analyzer); live run pending |
+| **Phase 1** | 20-task non-ceiling real-repo benchmark (Docker isolation, multi-file Python + TS/Go, held-out traps, `n≥3`, `frontier-ref` + `checklist` arms, native thinking) | Baseline mid-tier scores 30–70%; `frontier-ref` ≥ 15 pp higher (real headroom) | Harness ready (`checklist` arm, `codex-cli` `frontier-ref` backend, non-ceiling validation gate + `medium-config-layers` candidate); live `n≥3` run pending |
 | **Phase 2** | `apex map`, `apex mutate`, `apex oracle`, `agents/apex-oracle.md`, `apex review-run` | Keep each engine only if it closes ≥ 40% of mid-tier→frontier gap & beats `checklist` | **Engines shipped**; live uplift pending Phase 1 |
-| **Phase 3** | Worktree-namespaced `.apex/work/<task>/`, `apex search` (Best-of-N / PDR + RTV tournament), multi-language mutators | Keep `search` only if `N=3` beats `N=1` significantly below `frontier-ref` cost | Planned |
+| **Phase 3** | Worktree-namespaced `.apex/work/<task>/`, `apex search` (Best-of-N / PDR + RTV tournament), multi-language mutators | Keep `search` only if `N=3` beats `N=1` significantly below `frontier-ref` cost | **`apex search` v1 shipped (Best-of-N, per-run namespacing)**; live N=3 vs N=1 pending Phase 1 |
 | **Phase 4** | Cold-cache-safe hybrid model cascade (`≤ 2 KB` distilled brief) + Meta-Harness trace-driven evolution | Match/beat `frontier-ref` on verifiable tasks at ≤ 50% of 100%-frontier cost | Planned |
 
 ---

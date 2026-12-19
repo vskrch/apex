@@ -13,14 +13,21 @@ The latest comparative report is in [`results/report.md`](results/report.md), wi
 
 The latest comparative report is in [`results/report.md`](results/report.md), with raw per-run JSON in [`results/runs/`](results/runs/), compressed logs in [`results/logs/`](results/logs/), aggregate data in [`results/benchmark.json`](results/benchmark.json), and SVG graphs in [`results/graphs/`](results/graphs/).
 
+## Increment added 2026-12-19 (no live runs yet)
+
+- **`codex-cli` frontier backend** (`bench/harness.py`): runs a logged-in Codex CLI as a workspace-write reference arm with isolated `CODEX_HOME` containing only a 0600 copy of `auth.json`, `--ignore-user-config --ephemeral`, explicit `approval_policy="never"`, and provider-error/usage-limit retry classification. Frontier entries live in [`models.frontier.json`](models.frontier.json) so `--models all` on `models.json` stays free/local.
+- **Non-ceiling task gate**: `validate.py` now enforces extra checks for tasks whose `meta.json` sets `"non_ceiling": true` — the baseline visible suite must pass while ≥2 hidden criteria fail, the reference must touch ≥2 non-test source code files (documentation does not count), and a `shortcut/` overlay must pass both its own and the pristine visible suite without completing.
+- **New task `medium-config-layers`** (medium, non-ceiling candidate): recursive dict merge, typed coercion (`str`/`int`/`bool`/`json`), schema/type validation, env overrides and aliasing rules across `appconf/merge.py` and `appconf/loader.py`; has `fixture/`, `hidden/`, `reference/`, and `shortcut/`.
+- **Not yet run live:** no saved benchmark JSON exists for `medium-config-layers` or `frontier-ref`; live Phase 1 paired runs (`n≥3`, Docker isolation) remain pending.
+
 ## Design
 
-- **Five Python tasks** across difficulty levels: two simple (`simple-interval-merge`, `simple-parse-size`), one medium (`medium-order-pricing`), and two hard (`hard-job-scheduler`, `hard-ledger-replay`). Each task has an issue-style `prompt.md`, a runnable fixture, hidden tests outside the workspace, and a reference overlay used only to validate the task.
+- **Six Python tasks** across difficulty levels: two simple (`simple-interval-merge`, `simple-parse-size`), two medium (`medium-config-layers`, `medium-order-pricing`), and two hard (`hard-job-scheduler`, `hard-ledger-replay`). Each task has an issue-style `prompt.md`, a runnable fixture, hidden tests outside the workspace, and a reference overlay used only to validate the task. `medium-config-layers` is the first task marked `"non_ceiling": true` and carries a `shortcut/` overlay for the validation gate.
 - **Blind deterministic grading.** The agent only sees `prompt.md` and the fixture; prompts never mention Apex, benchmarks, or hidden tests. `grade.py` receives a copy of the candidate workspace and the pristine fixture, never the model or arm. It checks the hidden tests in `tasks/<task>/hidden/test_hidden.py`, the candidate's own test suite, and the original fixture tests restored against the candidate code.
 - **Two arms per model.** The `with` arm runs `install.sh --repo <ws> --pointer` and commits the tooling into the base commit; the `without` arm stays pristine. Each run uses a fresh git repository and isolated agent home/config directories. Tooling (`.agents`, `.claude`, `.apex`, generated `AGENTS.md`) and caches are removed before grading.
 - **Blind/graded separation.** Hidden tests live in this repository, not in the agent's workspace, and the grader has no model/arm metadata. Run order is shuffled per model with a recorded seed; temporary workspace paths are random.
 - **Anti-cheating controls.** Prompts never mention Apex, benchmarks, hidden tests or reference solutions; hidden tests/reference live outside the workspace; the grader receives only a workspace copy plus pristine fixture and never model/arm labels; original fixture tests are restored against the candidate to block test tampering; tooling is removed before grading. Every transcript, tool input and reply is scanned for hidden-test/benchmark paths (for example `test_hidden`, `bench/tasks`, benchmark script/result paths) and saved as `leak_audit` per run; the report includes a clean/flagged audit table.
-- **Harnesses.** `opencode` runs OpenCode models via `opencode run --standalone --model <id> --format json --auto` with isolated `HOME`/XDG directories (including free models and any OpenCode-registered local model). `codex-ollama` runs local Ollama models via Codex CLI with an isolated `CODEX_HOME`. For `ornith-1.5:9b` (`"think": false`, `"ollama_context": 65536` in `models.json`), the harness starts an ephemeral Ollama server on a free loopback port with `OLLAMA_CONTEXT_LENGTH=65536` and a loopback `/v1/responses` shim that adds Ollama `think:false`, so both arms run with reasoning disabled—matching Codex's declared `reasoning effort: none`—and enough context for hard tasks (the default 32768 context overflowed at ~32.8k tokens). Local runs use an 1800 s per-run cap with graceful termination (SIGTERM, then SIGKILL only after a 10 s grace period). The earlier 180 s cap killed all local cells; a default-thinking Codex run that did finish (`hard-ledger-replay` without Apex, 1089 s, 12/12) is archived under `results/archive/ornith-default-thinking/`. Provider free-limit/availability errors are retried and reported as infrastructure errors rather than scored task failures.
+- **Harnesses.** `opencode` runs OpenCode models via `opencode run --standalone --model <id> --format json --auto` with isolated `HOME`/XDG directories (including free models and any OpenCode-registered local model). `codex-cli` runs a frontier reference model via the logged-in Codex CLI (`codex exec --ignore-user-config --ephemeral --sandbox workspace-write --output-last-message …`), copying only the stored `auth.json` into an isolated `CODEX_HOME` and classifying auth/usage-limit/provider errors as infra errors. `codex-ollama` runs local Ollama models via Codex CLI with an isolated `CODEX_HOME`. For `ornith-1.5:9b` (`"think": false`, `"ollama_context": 65536` in `models.json`), the harness starts an ephemeral Ollama server on a free loopback port with `OLLAMA_CONTEXT_LENGTH=65536` and a loopback `/v1/responses` shim that adds Ollama `think:false`, so both arms run with reasoning disabled—matching Codex's declared `reasoning effort: none`—and enough context for hard tasks (the default 32768 context overflowed at ~32.8k tokens). Local runs use an 1800 s per-run cap with graceful termination (SIGTERM, then SIGKILL only after a 10 s grace period). The earlier 180 s cap killed all local cells; a default-thinking Codex run that did finish (`hard-ledger-replay` without Apex, 1089 s, 12/12) is archived under `results/archive/ornith-default-thinking/`. Provider free-limit/availability errors are retried and reported as infrastructure errors rather than scored task failures.
 
 ## Tasks
 
@@ -28,11 +35,12 @@ The latest comparative report is in [`results/report.md`](results/report.md), wi
 |---|---|---|
 | `simple-interval-merge` | simple | Half-open interval merging, validation, input immutability, total coverage |
 | `simple-parse-size` | simple | Exact decimal/binary byte-size parsing, validation, existing helper preserved |
+| `medium-config-layers` | medium | Multi-module layered config: recursive merge, strict coercion, schema/type validation, env precedence, input isolation |
 | `medium-order-pricing` | medium | Multi-module coupon ordering, capping, tax rounding, discounted thresholds, case-insensitive lookup |
 | `hard-job-scheduler` | hard | Graph validation/cycles, dynamic priority, dependency gating, retries, blocked propagation |
 | `hard-ledger-replay` | hard | Deterministic ordering, duplicate ids, overdrafts, atomic transfers, reversals, account semantics |
 
-Every task is validated by `validate.py`: the untouched fixture must fail at least one hidden criterion, and the `reference/` overlay must pass every criterion (`score == 1.0`).
+Every task is validated by `validate.py`: the untouched fixture must fail at least one hidden criterion, and the `reference/` overlay must pass every criterion (`score == 1.0`). Tasks with `"non_ceiling": true` additionally require a passing baseline visible suite alongside ≥2 failed hidden criteria, a reference touching ≥2 non-test source code files (documentation/artifacts do not count), and a `shortcut/` overlay that passes both its own and the pristine visible suite without completing.
 
 ## Run
 
@@ -49,6 +57,8 @@ Model definitions live in [`models.json`](models.json). Run one model or one tas
 ```sh
 python3 bench/harness.py --models deepseek-v4.1-flash-free --tasks hard-ledger-replay
 python3 bench/harness.py --models ornith-1.5-9b --timeout 1800 --jobs 1
+# Frontier reference arm (separate model file; may consume paid CLI quota):
+python3 bench/harness.py --models-file bench/models.frontier.json --models frontier-ref --tasks medium-config-layers --arms without --jobs 1
 ```
 
 Notes:

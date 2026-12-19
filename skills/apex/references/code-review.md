@@ -59,3 +59,13 @@ Checks I ran: <command → result>
 ```
 
 `Verdict: APPROVE` only when every `must` criterion is met with evidence you saw and no blocking finding exists; list any optional unmet criterion rather than turning a note into a block. `REJECT` otherwise. The implementer records the reviewer's verbatim output with `apex review-record --file <file> --reviewer <name>`; the `Snapshot:` line binds it to the tree, contract, base and scope, and each reviewer's latest verdict must approve. Give independent reviewers distinct stable names. Rejections stay open until that reviewer resolves them or a changed snapshot receives fresh review. Local identity is self-reported. For a fix, re-review only the fix diff plus fresh checks; keep "Declined to judge" items explicit in the report.
+
+## Configured reviewers
+
+A repository can store reviewer commands once under `"reviewers"` in `.apex/config.json` and omit `-- CMD`:
+
+```json
+{"reviewers": {"codex": ["codex", "exec", "-s", "read-only", "-"]}}
+```
+
+Then `apex review-run --reviewer codex` resolves that command; string values are split shell-style and run without a shell, and `{brief}` is substituted when present. An explicit `-- CMD…` always wins. Point the configured command at a frontier model or CLI: it receives the brief on stdin (or as `{brief}`), must print exactly one `Snapshot:` line and one `Verdict:` line on stdout, and should send progress or diagnostics to stderr.

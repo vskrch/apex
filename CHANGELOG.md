@@ -2,6 +2,17 @@
 
 All notable changes to Apex are documented here. Versioning tracks [`.claude-plugin/plugin.json`](.claude-plugin/plugin.json).
 
+## Unreleased
+
+### Added
+- **`apex search`** (17th CLI command): deterministic Best-of-N tournament in isolated snapshot copies with `{task}`/`{workspace}` argv templates, frozen oracle-file integrity checks, configured test/oracle commands, fresh `diff --policy-from-base` gate, diff-scoped mutation gating, redacted per-candidate logs/`report.json`/`winner.patch` under `.apex/work/search/<run-id>/`, and no edits to the parent tree.
+- **Config-driven reviewer commands** in `apex review-run`: when `-- CMD` is omitted, `reviewers[NAME]` from `.apex/config.json` (argv list or shlex-split string, `{brief}` substitution, no shell) is used; this repo wires `reviewers.codex = ["codex", "exec", "-s", "read-only", "-"]`. Explicit `-- CMD` still overrides; malformed/missing config fails closed.
+- **Benchmark Phase 1 increment:** `codex-cli` frontier backend + `bench/models.frontier.json` (`frontier-ref`), non-ceiling validation gate (`meta.json` `"non_ceiling": true`, ≥2 hidden failures, ≥2 reference source files, `shortcut/` overlay), and the multi-module `medium-config-layers` candidate task.
+- **Hardening WIP lands:** `review-run` stderr separation (verdict parsing never reads stderr); Kotlin `map` symbols and `--budget` validation; non-Python `mutate` hints; `analyze.py` checklist arm; `evalcommon.py` path-prefix and runner-status fixes; installer `--uninstall` assertion for `apex-oracle.md`.
+
+### Fixed
+- `ambiguous-ac` eval conflict detector accepts "pending a decision"/"which should apply" formulations while still requiring a conflict predicate for bare rule restatements.
+
 ## 1.0.0 — 2026-12-19
 
 ### Added

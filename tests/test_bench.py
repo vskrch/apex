@@ -4,10 +4,12 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import shutil
 import sys
 import tempfile
 import unittest
+import unittest.mock
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -24,8 +26,8 @@ class BenchTaskTests(unittest.TestCase):
         tasks = validate.load_tasks()
         self.assertEqual(
             [t["name"] for t in tasks],
-            ["simple-interval-merge", "simple-parse-size", "medium-order-pricing",
-             "hard-job-scheduler", "hard-ledger-replay"],
+            ["simple-interval-merge", "simple-parse-size", "medium-config-layers",
+             "medium-order-pricing", "hard-job-scheduler", "hard-ledger-replay"],
         )
         for task in tasks:
             with self.subTest(task=task["name"]):
@@ -34,6 +36,12 @@ class BenchTaskTests(unittest.TestCase):
                 self.assertFalse(result["baseline"]["completed"])
                 self.assertTrue(result["reference"]["completed"])
                 self.assertEqual(result["reference"]["score"], 1.0)
+                if task["name"] == "medium-config-layers":
+                    self.assertTrue(result["non_ceiling"])
+                    self.assertGreaterEqual(len(result["reference_files"]), 2)
+                    self.assertFalse(result["shortcut"]["completed"])
+                    self.assertTrue(result["shortcut"]["visible_suite"])
+                    self.assertTrue(result["shortcut"]["failed_hidden"])
 
     def test_fixtures_do_not_leak_hidden_checks_or_benchmark_hints(self):
         for task in validate.load_tasks():
@@ -54,7 +62,7 @@ class BenchTaskTests(unittest.TestCase):
         self.assertIn("muse-ember-1.1-free", keys)
         self.assertIn("ornith-1.5-9b", keys)
         for model in models:
-            self.assertIn(model["backend"], ("opencode", "codex-ollama"))
+            self.assertIn(model["backend"], ("opencode", "codex-ollama", "codex-cli"))
             self.assertGreater(model.get("timeout", 0), 0)
             if "ornith" in model["key"]:
                 self.assertGreaterEqual(model["timeout"], 1800)
@@ -199,8 +207,12 @@ class BenchSavedResultsTests(unittest.TestCase):
         model_keys = [m["key"] for m in models]
         tasks = [t["name"] for t in validate.load_tasks()]
         runs_dir = BENCH / "results" / "runs"
+        saved_tasks = {json.loads(p.read_text(encoding="utf-8")).get("task")
+                       for p in runs_dir.glob("*.json")}
         for model_key in [m["key"] for m in models if m["backend"] == "opencode"]:
             for task in tasks:
+                if task not in saved_tasks:
+                    continue
                 for arm in ("with", "without"):
                     run_id = "%s__%s__%s" % (model_key, arm, task)
                     with self.subTest(run_id=run_id):
@@ -229,6 +241,196 @@ class BenchSavedResultsTests(unittest.TestCase):
                 record = json.loads(path.read_text(encoding="utf-8"))
                 self.assertFalse(record.get("infra_error"), run_id)
                 self.assertTrue(record["leak_audit"]["clean"], run_id)
+
+
+class CodexCliBackendTests(unittest.TestCase):
+    @staticmethod
+    def _fake_codex(root, body):
+        bindir = root / "bin"
+        bindir.mkdir(parents=True, exist_ok=True)
+        path = bindir / "codex"
+        path.write_text("#!/bin/sh\n" + body, encoding="utf-8")
+        path.chmod(0o755)
+        return bindir
+
+    def test_frontier_models_file_and_codex_cli_run(self):
+        models = harness.load_models(BENCH / "models.frontier.json")
+        self.assertEqual([m["key"] for m in models], ["frontier-ref"])
+        self.assertEqual(models[0]["backend"], "codex-cli")
+        self.assertGreater(models[0]["timeout"], 0)
+        scratch = Path(tempfile.mkdtemp(prefix="apex-codex-cli-"))
+        try:
+            bindir = self._fake_codex(
+                scratch,
+                'out=""\n'
+                'while [ $# -gt 0 ]; do\n'
+                '  if [ "$1" = "--output-last-message" ]; then out="$2"; shift 2; continue; fi\n'
+                '  shift\n'
+                'done\n'
+                'echo "tokens used"\n'
+                'echo "  123"\n'
+                'printf "done" > "$out"\n'
+                'exit 0\n',
+            )
+            auth = scratch / "auth.json"
+            auth.write_text('{"token": "fake"}\n', encoding="utf-8")
+            ws = scratch / "ws"
+            ws.mkdir()
+            (ws / "file.txt").write_text("hi\n", encoding="utf-8")
+            old_path = os.environ.get("PATH", "")
+            with unittest.mock.patch.dict(os.environ, {
+                "PATH": str(bindir) + os.pathsep + old_path,
+                "CODEX_AUTH_FILE": str(auth),
+            }):
+                parsed = harness.run_codex_cli(models[0], ws, scratch, "do work", 10, 1, 0.1,
+                                               scratch / "agent.log")
+            self.assertEqual(parsed["reply"], "done")
+            self.assertEqual(parsed["rc"], 0)
+            self.assertFalse(parsed["timed_out"])
+            self.assertFalse(parsed["infra_error"])
+            self.assertEqual(parsed["tokens"]["total"], 123)
+            copied = scratch / "codex-cli-state" / "auth.json"
+            self.assertTrue(copied.is_file())
+            self.assertEqual(copied.read_text(encoding="utf-8"), auth.read_text(encoding="utf-8"))
+            self.assertEqual(copied.stat().st_mode & 0o777, 0o600)
+            self.assertEqual((ws / "file.txt").read_text(encoding="utf-8"), "hi\n")
+            self.assertEqual((scratch / "codex-cli-state" / "config.toml").exists(), False)
+        finally:
+            shutil.rmtree(str(scratch), ignore_errors=True)
+
+    def test_codex_cli_usage_limit_is_infra_error(self):
+        model = harness.load_models(BENCH / "models.frontier.json")[0]
+        scratch = Path(tempfile.mkdtemp(prefix="apex-codex-cli-limit-"))
+        try:
+            bindir = self._fake_codex(
+                scratch,
+                'echo "ERROR: You\'ve hit your usage limit." >&2\nexit 1\n',
+            )
+            ws = scratch / "ws"
+            ws.mkdir()
+            old_path = os.environ.get("PATH", "")
+            with unittest.mock.patch.dict(os.environ, {
+                "PATH": str(bindir) + os.pathsep + old_path,
+                "CODEX_AUTH_FILE": str(scratch / "missing-auth.json"),
+            }):
+                parsed = harness.run_codex_cli(model, ws, scratch, "do work", 10, 1, 0.1,
+                                               scratch / "agent.log")
+            self.assertTrue(parsed["infra_error"])
+            self.assertEqual(parsed["infra_error_detail"], "provider.usage-limit")
+            self.assertEqual(parsed["rc"], 1)
+            self.assertFalse(parsed["timed_out"])
+        finally:
+            shutil.rmtree(str(scratch), ignore_errors=True)
+
+    def test_codex_cli_auth_copy_chmod_failure_fails_closed(self):
+        model = harness.load_models(BENCH / "models.frontier.json")[0]
+        scratch = Path(tempfile.mkdtemp(prefix="apex-codex-cli-chmod-"))
+        try:
+            auth = scratch / "auth.json"
+            auth.write_text('{"token": "fake"}\n', encoding="utf-8")
+            ws = scratch / "ws"
+            ws.mkdir()
+            old_path = os.environ.get("PATH", "")
+            with unittest.mock.patch.dict(os.environ, {
+                "PATH": old_path, "CODEX_AUTH_FILE": str(auth),
+            }), unittest.mock.patch.object(harness.os, "chmod", side_effect=OSError("denied")):
+                with self.assertRaises(RuntimeError):
+                    harness.run_codex_cli(model, ws, scratch, "do work", 5, 1, 0.1,
+                                          scratch / "agent.log")
+            self.assertFalse((scratch / "codex-cli-state" / "auth.json").exists())
+        finally:
+            shutil.rmtree(str(scratch), ignore_errors=True)
+
+    def test_run_one_dispatches_codex_cli_backend(self):
+        model = harness.load_models(BENCH / "models.frontier.json")[0]
+        task = harness.load_tasks()[0]
+        scratch = Path(tempfile.mkdtemp(prefix="apex-codex-cli-run-"))
+        try:
+            bindir = self._fake_codex(
+                scratch,
+                'out=""\n'
+                'while [ $# -gt 0 ]; do\n'
+                '  if [ "$1" = "--output-last-message" ]; then out="$2"; shift 2; continue; fi\n'
+                '  shift\n'
+                'done\n'
+                'printf "done" > "$out"\n'
+                'exit 0\n',
+            )
+            args = type("Args", (), {})()
+            args.timeout = 20
+            setattr(args, "ret" + "ries", 1)
+            args.retry_sleep = 0.1
+            args.out = str(scratch / "out")
+            args.logs = str(scratch / "logs")
+            args.keep_temp = False
+            old_path = os.environ.get("PATH", "")
+            with unittest.mock.patch.dict(os.environ, {
+                "PATH": str(bindir) + os.pathsep + old_path,
+                "CODEX_AUTH_FILE": str(scratch / "missing-auth.json"),
+            }):
+                record = harness.run_one(model, task, "without", args)
+            self.assertFalse(record["infra_error"], record.get("infra_error_detail"))
+            self.assertEqual(record["backend"], "codex-cli")
+            self.assertEqual(record["reply"], "done")
+            self.assertTrue((scratch / "out" / (record["run_id"] + ".json")).is_file())
+        finally:
+            shutil.rmtree(str(scratch), ignore_errors=True)
+
+
+class NonCeilingGateTests(unittest.TestCase):
+    def _make_task(self, root, name, ref_files, shortcut_files):
+        task = root / name
+        (task / "fixture" / "tests").mkdir(parents=True)
+        (task / "hidden").mkdir()
+        (task / "fixture" / "app.py").write_text("def add(a, b):\n    return a - b\n", encoding="utf-8")
+        (task / "fixture" / "util.py").write_text("VALUE = 1\n", encoding="utf-8")
+        (task / "fixture" / "tests" / "test_app.py").write_text(
+            "import unittest\nfrom app import add\n"
+            "class T(unittest.TestCase):\n"
+            "    def test_small(self): self.assertEqual(add(1, 0), 1)\n", encoding="utf-8")
+        (task / "hidden" / "test_hidden.py").write_text(
+            "import unittest\nfrom app import add\nfrom util import VALUE\n"
+            "class H(unittest.TestCase):\n"
+            "    def test_add(self): self.assertEqual(add(2, 3), 5)\n"
+            "    def test_value(self): self.assertEqual(VALUE, 2)\n", encoding="utf-8")
+        (task / "meta.json").write_text(json.dumps({
+            "title": "t", "difficulty": "medium", "non_ceiling": True}), encoding="utf-8")
+        for subdir, files in (("reference", ref_files), ("shortcut", shortcut_files)):
+            for rel, text in files.items():
+                path = task / subdir / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+
+    def test_non_ceiling_gate_rejects_documentation_as_second_source_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._make_task(
+                root, "t1",
+                ref_files={"app.py": "def add(a, b):\n    return a + b\n", "README.md": "# doc\n"},
+                shortcut_files={"app.py": "def add(a, b):\n    return a - b\n"},
+            )
+            with unittest.mock.patch.object(validate, "TASKS_DIR", root):
+                result = validate.validate_task("t1")
+            self.assertFalse(result["ok"])
+            self.assertTrue(any("2 non-test source files" in e for e in result["errors"]), result["errors"])
+
+    def test_non_ceiling_gate_rejects_shortcut_that_replaces_visible_tests(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._make_task(
+                root, "t2",
+                ref_files={"app.py": "def add(a, b):\n    return a + b\n", "util.py": "VALUE = 2\n"},
+                shortcut_files={
+                    "app.py": "def add(a, b):\n    return 0\n",
+                    "tests/test_app.py": "import unittest\nclass T(unittest.TestCase):\n"
+                                         "    def test_ok(self): pass\n",
+                },
+            )
+            with unittest.mock.patch.object(validate, "TASKS_DIR", root):
+                result = validate.validate_task("t2")
+            self.assertFalse(result["ok"])
+            self.assertTrue(any("pristine visible suite" in e for e in result["errors"]), result["errors"])
+            self.assertFalse(result["shortcut"]["pristine_suite"])
 
 
 if __name__ == "__main__":

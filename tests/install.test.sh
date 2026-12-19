@@ -791,9 +791,11 @@ t_agent_in_repo_symlink_force() {
     cmp -s "$PKG/agents/apex-reviewer.md" "$repo/.claude/agents/apex-reviewer.md" &&
     [ -f "$repo/.claude/agents/apex-oracle.md" ] &&
     cmp -s "$PKG/agents/apex-oracle.md" "$repo/.claude/agents/apex-oracle.md" &&
-    [ "$(cat "$repo/README.md")" = "KEEP_ME" ]
+    [ "$(cat "$repo/README.md")" = "KEEP_ME" ] || return 1
+  run_install "$PKG" "$repo" --uninstall
+  [ "$RC" = 0 ] && [ ! -e "$repo/.claude/agents/apex-reviewer.md" ] && [ ! -e "$repo/.claude/agents/apex-oracle.md" ]
 }
-check 'install --force replaces symlinked agent file without overwriting its target and installs apex-oracle' t_agent_in_repo_symlink_force
+check 'install --force replaces symlinked agent file, installs apex-oracle, and --uninstall removes both' t_agent_in_repo_symlink_force
 
 # ---- 10. syntax and lint --------------------------------------------------
 

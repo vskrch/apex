@@ -24,6 +24,7 @@ import re
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -85,7 +86,7 @@ def load_models(path):
         for field in ("display", "backend", "model"):
             if not model.get(field):
                 raise ValueError("model %s missing %s" % (key, field))
-        if model["backend"] not in ("opencode", "codex-ollama"):
+        if model["backend"] not in ("opencode", "codex-ollama", "codex-cli"):
             raise ValueError("unknown backend for %s: %s" % (key, model["backend"]))
     return models
 
@@ -601,6 +602,87 @@ def run_codex_ollama(model_cfg, ws, extract_dir, prompt, timeout, retries, retry
     return parsed
 
 
+def _codex_cli_error_reason(message):
+    low = str(message or "").lower()
+    if "usage limit" in low or "quota" in low:
+        return "provider.usage-limit"
+    if "unauthorized" in low or "401" in low or "forbidden" in low or "403" in low:
+        return "provider.auth"
+    if codex_provider_error(message):
+        return "provider.error"
+    return None
+
+
+def run_codex_cli(model_cfg, ws, extract_dir, prompt, timeout, retries, retry_sleep, log_path):
+    """Run a frontier/reference model through the logged-in Codex CLI on a workspace-write copy."""
+    cfg = model_cfg["model"]
+    home = extract_dir / "codex-cli-home"
+    env = clean_env(home)
+    codex_home = extract_dir / "codex-cli-state"
+    codex_home.mkdir(parents=True, exist_ok=True)
+    env["CODEX_HOME"] = str(codex_home)
+    # The isolated CODEX_HOME gets only the stored login, never the user's config/rules/sessions.
+    auth_src = Path(os.environ.get("CODEX_AUTH_FILE") or (Path.home() / ".codex" / "auth.json"))
+    auth_dst = codex_home / "auth.json"
+    if auth_src.is_file() and not auth_dst.exists():
+        shutil.copyfile(str(auth_src), str(auth_dst))
+        try:
+            os.chmod(str(auth_dst), 0o600)
+            mode = stat.S_IMODE(auth_dst.stat().st_mode)
+            if mode != 0o600:
+                raise OSError("mode remained %o" % mode)
+        except OSError as exc:
+            try:
+                auth_dst.unlink()
+            except OSError:
+                pass
+            raise RuntimeError("cannot enforce 0600 on copied Codex auth file: %s" % exc) from None
+    for key in ("OPENAI_API_KEY", "OPENAI_BASE_URL"):
+        if os.environ.get(key):
+            env[key] = os.environ[key]
+    reply_path = extract_dir / "codex-cli-reply.md"
+    cmd = [
+        "codex", "exec", "--ignore-user-config", "--ephemeral",
+        "--sandbox", "workspace-write", "-C", str(ws),
+        "--output-last-message", str(reply_path),
+        "-c", 'approval_policy="never"',
+    ]
+    if cfg and cfg not in ("default", "codex-default"):
+        cmd += ["-m", cfg]
+    cmd.append(prompt)
+    attempt_records = []
+    total_start = time.monotonic()
+    rc = None
+    timed_out = False
+    parsed = {"reply": "", "tokens": {"total": None}, "errors": []}
+    for attempt in range(1, retries + 1):
+        rc, elapsed, timed_out = run_process(cmd, ws, env, timeout, log_path)
+        log_text = Path(log_path).read_text(encoding="utf-8", errors="replace")
+        parsed = parse_codex(log_text, reply_path)
+        reason = None
+        if rc not in (0, None) and not parsed.get("reply"):
+            for err in parsed.get("errors") or []:
+                reason = _codex_cli_error_reason(err.get("message", ""))
+                if reason:
+                    break
+            if reason is None and parsed.get("errors"):
+                reason = _codex_cli_error_reason(parsed["errors"][0].get("message", ""))
+        attempt_records.append({
+            "attempt": attempt, "rc": rc, "timed_out": timed_out,
+            "duration_s": round(elapsed, 2), "provider_error": reason,
+        })
+        if reason is None or attempt == retries:
+            break
+        time.sleep(retry_sleep * min(attempt, 5))
+    parsed["attempts"] = attempt_records
+    parsed["rc"] = rc
+    parsed["timed_out"] = timed_out
+    parsed["duration_s"] = round(time.monotonic() - total_start, 2)
+    parsed["infra_error"] = bool(attempt_records and attempt_records[-1]["provider_error"])
+    parsed["infra_error_detail"] = attempt_records[-1]["provider_error"]
+    return parsed
+
+
 def install_apex_tooling(ws, extract_dir):
     home = extract_dir / "install-home"
     env = clean_env(home)
@@ -685,8 +767,12 @@ def run_one(model_cfg, task, arm, args):
             parsed = run_opencode(
                 model_cfg, ws, scratch, prompt, timeout, args.retries, args.retry_sleep, log_path
             )
-        else:
+        elif model_cfg["backend"] == "codex-ollama":
             parsed = run_codex_ollama(
+                model_cfg, ws, scratch, prompt, timeout, args.retries, args.retry_sleep, log_path
+            )
+        else:
+            parsed = run_codex_cli(
                 model_cfg, ws, scratch, prompt, timeout, args.retries, args.retry_sleep, log_path
             )
         log_text = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""

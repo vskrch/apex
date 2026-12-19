@@ -1,0 +1,6 @@
+{
+  "title": "Layered config merge, validation and coercion",
+  "difficulty": "medium",
+  "description": "Complete recursive merging, typed validation, environment overrides and isolation in a two-module configuration package.",
+  "non_ceiling": true
+}

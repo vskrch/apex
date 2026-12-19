@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import signal
 import shutil
 import subprocess
@@ -3413,7 +3414,7 @@ class FrontierUpgradeTests(unittest.TestCase):
         self.repo.apex("diff")
         rows = [
             ("AC1", "works", "`echo ok`", "must", "PASS", "E1"),
-            ("Q2", "diff", "`python3 .agents/skills/apex/scripts/apex diff`", "must", "PASS", "E2"),
+            ("Q2", "diff", "`python3 -B .agents/skills/apex/scripts/apex diff`", "must", "PASS", "E2"),
         ]
         self.repo.write(".apex/work/contract.md", contract_text(mode="Standard", rows=rows))
         proc = self.repo.apex("evidence")
@@ -3619,6 +3620,300 @@ class FrontierUpgradeTests(unittest.TestCase):
                               sys.executable, "-c", "import time; time.sleep(30)")
         self.assertEqual(hang.returncode, 2)
         self.assertIn("timed out", hang.stderr)
+        # Stderr containing Snapshot:/Verdict: must not break or spoof stdout verdict parsing.
+        stderr_noise = (
+            "import re, sys\n"
+            "snap = re.search(r'Snapshot:\\s*([0-9a-f]+)', sys.stdin.read()).group(1)\n"
+            "sys.stderr.write('Snapshot: deadbeef\\nVerdict: REJECT\\n')\n"
+            "print('Snapshot: ' + snap + '\\nVerdict: APPROVE')\n"
+        )
+        sep = self.repo.apex("review-run", "--reviewer", "external-bot", "--json", "--",
+                             sys.executable, "-c", stderr_noise)
+        self.assertEqual(sep.returncode, 0, sep.stdout + sep.stderr)
+        self.assertEqual(json.loads(sep.stdout)["verdict"], "APPROVE")
+
+    def test_review_run_resolves_configured_reviewer(self):
+        self.repo.write("a.py", "x = 1\n")
+        script_path = Path(self._tmp.name) / "review_with_brief.py"
+        script_path.write_text(
+            "import re, sys\n"
+            "text = open(sys.argv[1], encoding='utf-8').read()\n"
+            "snap = re.search(r'Snapshot:\\s*([0-9a-f]+)', text).group(1)\n"
+            "print('Snapshot: ' + snap)\n"
+            "print('Verdict: APPROVE')\n",
+            encoding="utf-8",
+        )
+        stdin_reviewer = (
+            "import re, sys\n"
+            "text = sys.stdin.read()\n"
+            "snap = re.search(r'Snapshot:\\s*([0-9a-f]+)', text).group(1)\n"
+            "sys.stderr.write('progress\\nSnapshot: deadbeef\\nVerdict: REJECT\\n')\n"
+            "print('Snapshot: ' + snap)\n"
+            "print('Verdict: APPROVE')\n"
+        )
+        space_script = Path(self._tmp.name) / "review helper.py"
+        space_script.write_text(
+            "#!" + sys.executable + "\n"
+            "import re, sys\n"
+            "text = sys.stdin.read()\n"
+            "snap = re.search(r'Snapshot:\\s*([0-9a-f]+)', text).group(1)\n"
+            "print('Snapshot: ' + snap)\n"
+            "print('Verdict: APPROVE')\n",
+            encoding="utf-8",
+        )
+        space_script.chmod(0o755)
+        self.repo.write_config({"version": 1, "reviewers": {
+            "configured-bot": [sys.executable, "-c", stdin_reviewer],
+            "string-bot": "%s %s {brief}" % (shlex.quote(sys.executable), shlex.quote(str(script_path))),
+            "space-bot": [str(space_script)],
+        }})
+        self.repo.commit("base")
+        self.repo.write("a.py", "x = 2\n")
+        self.repo.apex("run", "--", "echo", "ok")
+        self.repo.apex("diff")
+        self.repo.write(".apex/work/contract.md", contract_text(
+            mode="Rigorous", rows=[("AC1", "ok", "`echo ok`", "must", "PASS", "E1")]))
+        # Command resolved from .apex/config.json reviewers (argv list); stderr cannot spoof the verdict.
+        proc = self.repo.apex("review-run", "--reviewer", "configured-bot", "--json")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        data = json.loads(proc.stdout)
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["verdict"], "APPROVE")
+        self.assertEqual(data["reviewer"], "configured-bot")
+        self.assertEqual(self.repo.apex("evidence").returncode, 0)
+        # String command resolved with shlex and {brief} placeholder substitution.
+        proc2 = self.repo.apex("review-run", "--reviewer", "string-bot", "--json")
+        self.assertEqual(proc2.returncode, 0, proc2.stdout + proc2.stderr)
+        self.assertEqual(json.loads(proc2.stdout)["verdict"], "APPROVE")
+        # A one-element configured argv is executed directly (not through a shell), even when the path has spaces.
+        proc2b = self.repo.apex("review-run", "--reviewer", "space-bot", "--json")
+        self.assertEqual(proc2b.returncode, 0, proc2b.stdout + proc2b.stderr)
+        self.assertEqual(json.loads(proc2b.stdout)["verdict"], "APPROVE")
+        # Explicit -- CMD overrides the configured command for the same reviewer name.
+        reject_py = (
+            "import re, sys\n"
+            "text = sys.stdin.read()\n"
+            "snap = re.search(r'Snapshot:\\s*([0-9a-f]+)', text).group(1)\n"
+            "print('Snapshot: ' + snap)\n"
+            "print('Verdict: REJECT')\n"
+        )
+        proc3 = self.repo.apex("review-run", "--reviewer", "configured-bot", "--json", "--",
+                               sys.executable, "-c", reject_py)
+        self.assertEqual(proc3.returncode, 1, proc3.stdout + proc3.stderr)
+        self.assertFalse(json.loads(proc3.stdout)["ok"])
+        # Unknown reviewer, missing config key and malformed entries fail closed without recording evidence.
+        before = len(self.repo.evidence())
+        unknown = self.repo.apex("review-run", "--reviewer", "nobody")
+        self.assertEqual(unknown.returncode, 2)
+        self.assertIn("not configured", unknown.stderr)
+        self.assertEqual(len(self.repo.evidence()), before)
+        self.repo.write_config({"version": 1, "reviewers": ["bad"]})
+        bad_map = self.repo.apex("review-run", "--reviewer", "configured-bot")
+        self.assertEqual(bad_map.returncode, 2)
+        self.assertIn("must be a JSON object", bad_map.stderr)
+        for bad_value, message in (([], "empty command"), (42, "command string or a list of strings"),
+                                   ("echo 'unterminated", "invalid command string")):
+            self.repo.write_config({"version": 1, "reviewers": {"configured-bot": bad_value}})
+            bad = self.repo.apex("review-run", "--reviewer", "configured-bot")
+            self.assertEqual(bad.returncode, 2, bad.stderr)
+            self.assertIn(message, bad.stderr)
+        self.repo.write_config({"version": 1})
+        no_cfg = self.repo.apex("review-run", "--reviewer", "configured-bot")
+        self.assertEqual(no_cfg.returncode, 2)
+        self.assertIn("no command given", no_cfg.stderr)
+        self.assertEqual(len(self.repo.evidence()), before)
+
+    def test_search_runs_candidates_selects_verified_winner_and_preserves_dirty_tree(self):
+        agent_script = Path(self._tmp.name) / "agent.py"
+        agent_script.write_text(
+            "import os, pathlib, sys\n"
+            "name = os.path.basename(os.getcwd())\n"
+            "task = sys.argv[1] if len(sys.argv) > 1 else ''\n"
+            "assert task == 'fix add', task\n"
+            "if name == 'c1':\n"
+            "    pathlib.Path('calc.py').write_text('def add(a, b):\\n    return a - b\\n')\n"
+            "elif name == 'c2':\n"
+            "    pathlib.Path('calc.py').write_text('def add(a, b):\\n    return a + b\\n')\n"
+            "elif name == 'c3':\n"
+            "    pathlib.Path('tests/test_oracle.py').write_text(\n"
+            "        'import unittest\\nclass T(unittest.TestCase):\\n    def test_ok(self): pass\\n')\n"
+            "elif name == 'c4':\n"
+            "    pathlib.Path('calc.py').write_text(\n"
+            "        'def add(a, b):\\n    return a + b\\n\\ndef bump(x):\\n    return x + 1\\n')\n",
+            encoding="utf-8",
+        )
+        self.repo.write("calc.py", "def add(a, b):\n    return a - b\n")
+        self.repo.write("tests/test_calc.py",
+                        "import unittest\nfrom calc import add\n"
+                        "class Visible(unittest.TestCase):\n"
+                        "    def test_small(self):\n        self.assertEqual(add(1, 2), 3)\n")
+        self.repo.write("tests/test_oracle.py",
+                        "import unittest\nfrom calc import add\n"
+                        "class Oracle(unittest.TestCase):\n"
+                        "    def test_add(self):\n        self.assertEqual(add(2, 3), 5)\n")
+        self.repo.write_config({
+            "version": 1,
+            "commands": {
+                "test": {"run": "python3 -B -m unittest discover -s tests -p 'test_calc.py' -q",
+                         "verified": False},
+                "oracle": {"run": "python3 -B -m unittest discover -s tests -p 'test_oracle.py' -q",
+                           "verified": False},
+            },
+            "test_globs": ["**/test_*.py", "**/tests/**"],
+        })
+        self.repo.commit("base")
+        # Dirty snapshot: an unstaged edit and an untracked file must be copied into every candidate.
+        self.repo.write("notes.txt", "keep me\n")
+        self.repo.write("calc_extra.py", "VALUE = 1\n")
+        proc = self.repo.apex(
+            "search", "--task", "fix add", "--oracle", "oracle", "--oracle-files", "tests/test_oracle.py",
+            "-n", "4", "--timeout", "20", "--json", "--",
+            sys.executable, str(agent_script), "{task}",
+        )
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        data = json.loads(proc.stdout)
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["winner"], "c2")
+        self.assertTrue((self.repo.path / data["patch"]).is_file())
+        self.assertTrue((self.repo.path / data["report"]).is_file())
+        by_id = {c["id"]: c for c in data["candidates"]}
+        self.assertFalse(by_id["c1"]["eligible"])
+        self.assertEqual(by_id["c1"]["test"], "fail")
+        self.assertTrue(by_id["c2"]["eligible"])
+        self.assertEqual(by_id["c2"]["test"], "pass")
+        self.assertEqual(by_id["c2"]["oracle"], "pass")
+        self.assertEqual(by_id["c2"]["diff"], {"block": 0, "warn": 0})
+        self.assertGreaterEqual(by_id["c2"]["mutation"]["killed"], 1)
+        self.assertEqual(by_id["c2"]["mutation"]["survived"], 0)
+        self.assertFalse(by_id["c3"]["eligible"])
+        self.assertEqual(by_id["c3"]["oracle"], "tamper")
+        self.assertFalse(by_id["c4"]["eligible"])
+        self.assertIn("mutation not clean", by_id["c4"]["reasons"])
+        patch = (self.repo.path / data["patch"]).read_text(encoding="utf-8")
+        self.assertIn("return a + b", patch)
+        # The parent working tree is untouched: original bug plus the pre-existing untracked files.
+        self.assertIn("return a - b", self.repo.read("calc.py"))
+        self.assertEqual(self.repo.read("notes.txt"), "keep me\n")
+        self.assertEqual(self.repo.read("calc_extra.py"), "VALUE = 1\n")
+        self.assertIn("class Oracle", self.repo.read("tests/test_oracle.py"))
+
+    def test_search_no_eligible_candidate_exits_one_and_reports(self):
+        agent_script = Path(self._tmp.name) / "fail_agent.py"
+        agent_script.write_text("import sys\nsys.exit(7)\n", encoding="utf-8")
+        self.repo.write("calc.py", "def add(a, b):\n    return a + b\n")
+        self.repo.write("tests/test_calc.py",
+                        "import unittest\nfrom calc import add\n"
+                        "class T(unittest.TestCase):\n"
+                        "    def test_ok(self): self.assertEqual(add(1, 2), 3)\n")
+        self.repo.write("tests/test_oracle.py",
+                        "import unittest\nfrom calc import add\n"
+                        "class O(unittest.TestCase):\n"
+                        "    def test_ok(self): self.assertEqual(add(2, 3), 5)\n")
+        self.repo.write_config({"version": 1, "commands": {
+            "test": {"run": "python3 -B -m unittest discover -s tests -p 'test_calc.py' -q"},
+            "oracle": {"run": "python3 -B -m unittest discover -s tests -p 'test_oracle.py' -q"},
+        }})
+        self.repo.commit("base")
+        proc = self.repo.apex(
+            "search", "--task", "t", "--oracle", "oracle", "--oracle-files", "tests/test_oracle.py",
+            "-n", "2", "--timeout", "15", "--json", "--", sys.executable, str(agent_script),
+        )
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        data = json.loads(proc.stdout)
+        self.assertFalse(data["ok"])
+        self.assertIsNone(data["winner"])
+        self.assertIsNone(data["patch"])
+        self.assertTrue(all(not c["eligible"] and c["agent_exit"] == 7 for c in data["candidates"]))
+
+    def test_search_validates_arguments_config_and_oracle_files(self):
+        agent_script = Path(self._tmp.name) / "noop.py"
+        agent_script.write_text("pass\n", encoding="utf-8")
+        self.repo.write("calc.py", "def add(a, b):\n    return a + b\n")
+        self.repo.write_config({"version": 1, "commands": {
+            "test": {"run": "python3 -B -m unittest discover -s tests -q"},
+            "oracle": {"run": "python3 -B -m unittest discover -s tests -q"},
+        }})
+        self.repo.commit("base")
+        base = ["search", "--task", "t", "--oracle", "oracle", "--oracle-files", "tests/test_oracle.py"]
+        bad_n = self.repo.apex(*base, "-n", "0", "--", sys.executable, str(agent_script))
+        self.assertEqual(bad_n.returncode, 2)
+        self.assertIn("--candidates", bad_n.stderr)
+        same_cmd = self.repo.apex(*base, "--", sys.executable, str(agent_script))
+        self.assertEqual(same_cmd.returncode, 2)
+        self.assertIn("must differ", same_cmd.stderr)
+        self.repo.write_config({"version": 1, "commands": {"test": {"run": "echo ok"}}})
+        self.repo.commit("missing oracle")
+        missing_cmd = self.repo.apex(*base, "--", sys.executable, str(agent_script))
+        self.assertEqual(missing_cmd.returncode, 2)
+        self.assertIn("commands.oracle", missing_cmd.stderr)
+        self.repo.write_config({"version": 1, "commands": {
+            "test": {"run": "echo ok"}, "oracle": {"run": "echo oracle ok"}}})
+        self.repo.commit("cfg")
+        missing_file = self.repo.apex(
+            "search", "--task", "t", "--oracle", "oracle", "--oracle-files", "missing.py",
+            "--", sys.executable, str(agent_script))
+        self.assertEqual(missing_file.returncode, 2)
+        symlink_repo = self.repo
+        (symlink_repo.path / "real_oracle.py").write_text("x = 1\n", encoding="utf-8")
+        os.symlink("real_oracle.py", str(symlink_repo.path / "link_oracle.py"))
+        bad_link = symlink_repo.apex(
+            "search", "--task", "t", "--oracle", "oracle", "--oracle-files", "link_oracle.py",
+            "--", sys.executable, str(agent_script))
+        self.assertEqual(bad_link.returncode, 2)
+        self.assertIn("symlink", bad_link.stderr)
+        no_cmd = self.repo.apex("search", "--task", "t", "--oracle", "oracle", "--oracle-files",
+                                "real_oracle.py")
+        self.assertEqual(no_cmd.returncode, 2)
+
+    def test_search_rejects_self_tampering_oracle(self):
+        agent_script = Path(self._tmp.name) / "noop_agent.py"
+        agent_script.write_text("pass\n", encoding="utf-8")
+        self.repo.write("calc.py", "def add(a, b):\n    return a + b\n")
+        self.repo.write("tests/test_calc.py",
+                        "import unittest\nfrom calc import add\n"
+                        "class T(unittest.TestCase):\n"
+                        "    def test_ok(self): self.assertEqual(add(1, 2), 3)\n")
+        self.repo.write("tests/test_oracle.py",
+                        "import unittest\nclass O(unittest.TestCase):\n"
+                        "    def test_placeholder(self): pass\n")
+        self.repo.write("tamper_oracle.py",
+                        "import pathlib\np = pathlib.Path('tests/test_oracle.py')\n"
+                        "assert p.is_file()\np.write_text('changed\\n')\n")
+        self.repo.write_config({
+            "version": 1,
+            "commands": {
+                "test": {"run": "python3 -B -m unittest discover -s tests -p 'test_calc.py' -q"},
+                "oracle": {"run": "%s tamper_oracle.py" % shlex.quote(sys.executable)},
+            },
+            "test_globs": ["**/test_*.py", "**/tests/**"],
+        })
+        self.repo.commit("base")
+        proc = self.repo.apex(
+            "search", "--task", "t", "--oracle", "oracle", "--oracle-files", "tests/test_oracle.py",
+            "-n", "1", "--timeout", "15", "--json", "--", sys.executable, str(agent_script),
+        )
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        data = json.loads(proc.stdout)
+        self.assertFalse(data["ok"])
+        self.assertIsNone(data["winner"])
+        candidate = data["candidates"][0]
+        self.assertFalse(candidate["eligible"])
+        self.assertEqual(candidate["oracle"], "tamper")
+        self.assertIn("oracle file modified during oracle run", candidate["reasons"])
+
+    def test_map_kotlin_budget_and_mutate_non_python_hint(self):
+        self.repo.write("app/Main.kt", "class App\nsuspend fun fetchUser(id: String) = id\n")
+        self.repo.write("package.json", '{"name":"demo"}\n')
+        self.repo.commit("base")
+        self.repo.write("package.json", '{"name":"demo","version":"1.0.0"}\n')
+        self.assertEqual(self.repo.apex("map", "--budget", "0").returncode, 2)
+        mp = self.repo.apex("map", "--query", "fetchUser", "--json")
+        self.assertEqual(mp.returncode, 0, mp.stderr)
+        syms = json.loads(mp.stdout)["entries"][0]["symbols"]
+        self.assertIn("fetchUser", syms)
+        mut = self.repo.apex("mutate", "--json", "--", sys.executable, "-c", "print('ok')")
+        self.assertEqual(mut.returncode, 0, mut.stderr)
+        self.assertIn("stryker (npx stryker run)", json.loads(mut.stdout)["hint"])
 
 
 if __name__ == "__main__":

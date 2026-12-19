@@ -15,7 +15,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-00ff9c.svg)](LICENSE)
 [![Agent Skills](https://img.shields.io/badge/Agent%20Skills-format-00f0ff)](https://agentskills.io/specification)
 [![Python 3.8+](https://img.shields.io/badge/Python-3.8%2B-ffb800?logo=python&logoColor=white)](skills/apex/scripts/apex)
-[![CLI](https://img.shields.io/badge/CLI-16%20commands-ff2a85)](#running-apex-directly)
+[![CLI](https://img.shields.io/badge/CLI-17%20commands-ff2a85)](#running-apex-directly)
 [![Rules](https://img.shields.io/badge/Diff%20Rules-25%20gates-9b5cff)](#what-it-enforces)
 
 ```sh
@@ -162,7 +162,7 @@ cd /path/to/your/repo
 | Host | How it reaches Apex | Independent reviewer / oracle |
 |---|---|---|
 | **Claude Code** | `.claude/skills/apex` (symlink to `../../.agents/skills/apex`) | `.claude/agents/apex-reviewer.md` & `.claude/agents/apex-oracle.md` |
-| **Codex CLI** | `.agents/skills/apex/` | `apex review-run --reviewer codex -- codex exec -s read-only -` |
+| **Codex CLI** | `.agents/skills/apex/` | `apex review-run --reviewer codex -- codex exec -s read-only -`, or store that argv under `reviewers.codex` in `.apex/config.json` and run `apex review-run --reviewer codex` |
 | **Gemini CLI, Cursor, opencode** | `.agents/skills/apex/` | Fresh read-only session given `.apex/work/review-brief.md` |
 | **Aider / other CLIs** | `aider --read .agents/skills/apex/SKILL.md` | Same `apex review-run` / fresh-session pattern |
 
@@ -182,12 +182,14 @@ $APEX oracle lock --files tests/auth/test_tokens.py                       # free
 $APEX run --expect-fail --expect-match 'AssertionError' -- pytest tests/auth/test_tokens.py -k expired
 $APEX run --label AC1 -- pytest tests/auth/test_tokens.py -k expired      # record fresh tree-bound receipt
 $APEX mutate -- pytest tests/auth/test_tokens.py                          # diff-scoped AST mutation testing in isolated copy
+$APEX search --task "Reject expired tokens" --oracle oracle --oracle-files tests/auth/test_tokens.py -n 3 -- opencode run --auto "{task}"  # best-of-N verified candidates
 $APEX flaky -n 20 -- npx playwright test tests/checkout.spec.ts           # measure flake rate & normalized signatures
 $APEX diff                                                                # enforce 25 deterministic rules
 $APEX secrets --all                                                       # whole-tree secret scan (path:line:rule only)
 $APEX evidence --table                                                    # verify criteria & print PR trace table
 $APEX review-brief                                                        # build .apex/work/review-brief.md (Snapshot line)
 $APEX review-run --reviewer codex -- codex exec -s read-only -            # run fresh reviewer directly & record verbatim verdict
+$APEX review-run --reviewer codex                                         # same, using reviewers.codex from .apex/config.json
 $APEX review-record --file .apex/work/verdict.md --reviewer codex         # or import verdict file bound to Snapshot
 $APEX check                                                               # final gate: fresh diff + evidence + review
 $APEX check --diff-only                                                   # contract-free diff scan
@@ -214,10 +216,11 @@ Exit codes: `0` ok · `1` check failed or blocking finding · `2` usage or envir
 | `check [--base REF] [--contract P] [--json] [--no-record] [--diff-only] [--policy-from-base]` | Final gate: full diff + evidence (+ review) in one command; no contract exits `2` unless `--diff-only` is passed |
 | `review-brief [--base REF] [--contract P]` | Builds `.apex/work/review-brief.md` with reviewer instructions, `Snapshot:` id, criteria (Status/Evidence stripped), Slices/Rulings, Exceptions (Notes stripped), rules paths, diff stat and evidence facts |
 | `review-record --reviewer NAME [--verdict APPROVE\|REJECT] [--file PATH] [--summary TEXT] [--snapshot ID] [--base REF] [--contract P]` | Records a reviewer verdict bound to tree, contract SHA, base, scope and snapshot (case-insensitive reviewer tracking; Rigorous approval requires a verdict file) |
-| `review-run --reviewer NAME [--base REF] [--contract P] [--timeout S] [--json] -- CMD…` | Regenerates `review-brief.md`, runs an independent read-only reviewer command directly (non-blocking stdin or unquoted `{brief}`), validates tree/contract stability and exit code, and records verbatim output with `runner_sha` |
+| `review-run --reviewer NAME [--base REF] [--contract P] [--timeout S] [--json] [-- CMD…]` | Regenerates `review-brief.md`, runs an independent read-only reviewer command directly (`-- CMD…`, or `reviewers[NAME]` from `.apex/config.json` when `-- CMD` is omitted), passing the brief on stdin or an unquoted `{brief}` placeholder, validates tree/contract stability and exit code, and records verbatim output with `runner_sha` |
 | `oracle lock\|status\|clear [--files F1,F2] [--globs G] [--force] [--json]` | Locks SHA-256 hashes of independently authored test-oracle files in `.apex/work/oracle.json`; `apex diff` blocks any edit/delete/symlink swap (including parent dirs) with unwaivable `oracle-tampered` |
 | `map [--query TEXT] [--budget N] [--json]` | Builds a ranked Python AST (plus JS/TS/Go/Rust/Java regex) symbol, reverse-caller, test-file, and monorepo sub-package map for fast localization |
 | `mutate [--base REF] [--files A,B] [--max N] [--timeout S] [--no-record] [--json] -- CMD…` | Diff-scoped Python AST mutation testing in an isolated copy (`PYTHONDONTWRITEBYTECODE=1`, UTF-8 byte offsets, comment-masked ops); exits `1` if any mutant survives or baseline fails |
+| `search --task TEXT --oracle NAME --oracle-files F1,F2 [-n N] [--test NAME] [--scope G,G] [--timeout S] [--keep] [--json] -- CMD…` | Runs `N` (1–8, default `3`) independent candidate attempts in isolated snapshot copies; `{task}`/`{workspace}` placeholders are substituted as whole argv values (task appended when absent); a candidate is eligible only when the agent, the configured test suite and frozen oracle files pass, fresh `diff --policy-from-base` blocks nothing, and diff-scoped mutation has no survivors, errors or timeouts; writes redacted logs, `report.json` and `winner.patch` under `.apex/work/search/<run-id>/`; never applies or edits the parent tree |
 
 #### `apex diff` rules
 
@@ -314,7 +317,7 @@ bootstrap.sh · install.sh       One-line bootstrapper & repo-scoped installer
 skills/apex/
   SKILL.md                      Orchestration, Fast/Spike path, 4 modes & reference map
   references/                   11 triggered guides (planning, verification, security, review, …)
-  scripts/apex                  Single-file Python 3.8+ deterministic checker (16 commands, 25 rules)
+  scripts/apex                  Single-file Python 3.8+ deterministic checker (17 commands, 25 rules)
   templates/                    done-contract.md · lessons.md
 agents/
   apex-reviewer.md              Independent read-only reviewer subagent

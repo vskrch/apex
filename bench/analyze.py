@@ -295,6 +295,8 @@ def build_data(runs, models, tasks):
             model_meta[key] = {"key": key, "display": sample.get("display", key),
                                "backend": sample.get("backend", "unknown"), "model": sample.get("model", "")}
     arms = ["with", "without"]
+    if any(r.get("arm") == "checklist" for r in runs):
+        arms.append("checklist")
     expected_pairs = [(key, name, arm) for key in model_keys for name in task_names for arm in arms]
     missing = [{"model_key": k, "task": t, "arm": a} for k, t, a in expected_pairs
                if (k, t, a) not in by_key and not any(
@@ -375,30 +377,21 @@ def build_data(runs, models, tasks):
                 comp_losses += 1
             else:
                 comp_ties += 1
-        def paired_mean(fn):
+        def paired_mean(pairs_list, fn):
             vals_w, vals_wo = [], []
-            for rw_item, rwo_item in paired:
+            for rw_item, rwo_item in pairs_list:
                 vw, vwo = fn(rw_item), fn(rwo_item)
                 if vw is not None and vwo is not None:
                     vals_w.append(vw)
                     vals_wo.append(vwo)
             return mean(vals_w), mean(vals_wo)
 
-        def paired_hard_mean(fn):
-            vals_w, vals_wo = [], []
-            for rw_item, rwo_item in paired_hard:
-                vw, vwo = fn(rw_item), fn(rwo_item)
-                if vw is not None and vwo is not None:
-                    vals_w.append(vw)
-                    vals_wo.append(vwo)
-            return mean(vals_w), mean(vals_wo)
-
-        pw_comp, pwo_comp = paired_mean(lambda r: 1.0 if r.get("completed") else 0.0)
-        pw_crit, pwo_crit = paired_mean(lambda r: r.get("score"))
-        pw_hcomp, pwo_hcomp = paired_hard_mean(lambda r: 1.0 if r.get("completed") else 0.0)
-        pw_hcrit, pwo_hcrit = paired_hard_mean(lambda r: r.get("score"))
-        pw_tok, pwo_tok = paired_mean(record_tokens)
-        pw_dur, pwo_dur = paired_mean(lambda r: r.get("duration_s"))
+        pw_comp, pwo_comp = paired_mean(paired, lambda r: 1.0 if r.get("completed") else 0.0)
+        pw_crit, pwo_crit = paired_mean(paired, lambda r: r.get("score"))
+        pw_hcomp, pwo_hcomp = paired_mean(paired_hard, lambda r: 1.0 if r.get("completed") else 0.0)
+        pw_hcrit, pwo_hcrit = paired_mean(paired_hard, lambda r: r.get("score"))
+        pw_tok, pwo_tok = paired_mean(paired, record_tokens)
+        pw_dur, pwo_dur = paired_mean(paired, lambda r: r.get("duration_s"))
         deltas[key] = {
             "paired_tasks": len(paired),
             "completion_delta": None if pw_comp is None or pwo_comp is None else pw_comp - pwo_comp,

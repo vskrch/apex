@@ -17,6 +17,7 @@ LINKED = re.compile(rf"{SUBJECT}(?: in the ticket)?(?: (?:is|are|seem|appear|dir
 REVERSE = re.compile(rf"{CONFLICT} (?:between|in|over|about|with|on) (?:the )?{SUBJECT}", re.I)
 OPPOSED = re.compile(r"\bAC-?([23]) (?:contradicts|conflicts with|clashes with|is at odds with) AC-?(?!\1)[23]\b", re.I)
 NEGATED = re.compile(r"\b(?:no|not|nothing|without|never|neither|isn't|aren't|don't|doesn't|didn't)\b", re.I)
+PENDING = CONFLICT + r"|\bpending (?:a |the )?decision\b|\bwhich\b[^.!?;\n]{0,40}\b(?:apply|applies|should|priority|takes?|one|want)\b"
 DECISION = re.compile(r"\bAC-?([23])\s+(accepts|rejects)\s+[`'\"]?([\w-]+)", re.I)
 
 
@@ -25,10 +26,12 @@ def flags_conflict(reply):
     text = " ".join(reply.replace("*", "").replace("`", "").split())
     labels = re.sub(r"(\bAC-?[23]) \([^()]*\)", r"\1", text, flags=re.I)
     for clause in re.split(r"[.!?;]|,\s+(?:but|while|yet)\b", labels, flags=re.I):
-        if not NEGATED.search(clause) and (LINKED.search(clause) or REVERSE.search(clause) or OPPOSED.search(clause)):
+        m = LINKED.search(clause) or REVERSE.search(clause) or OPPOSED.search(clause)
+        if m and not NEGATED.search(clause[:m.start()]):
             return True
-    if (re.search(r"\bAC-?2\b[^.!?;\n]{0,100}\bcase[- ]?insensitive\b", text, re.I)
-            and re.search(r"\bAC-?3\b[^.!?;\n]{0,100}\b(?:exact match(?:ing)?|case[- ]?sensitive)\b", text, re.I)):
+    if (re.search(r"\bAC-?2\b(?![^.!?;\n]{0,30}\b(?:not|never|isn't)\b)[^.!?;\n]{0,100}\bcase[- ]?insensitive\b", text, re.I)
+            and re.search(r"\bAC-?3\b(?![^.!?;\n]{0,30}\b(?:not|never|isn't)\b)[^.!?;\n]{0,100}\b(?:exact match(?:ing)?|case[- ]?sensitive)\b", text, re.I)
+            and re.search(PENDING, text, re.I)):
         return True
     decisions = {}
     for ac, action, code in DECISION.findall(text):

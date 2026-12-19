@@ -1,0 +1,11 @@
+{
+  "models": [
+    {
+      "key": "frontier-ref",
+      "display": "Frontier reference (Codex CLI)",
+      "backend": "codex-cli",
+      "model": "gpt-6.3-astra",
+      "timeout": 900
+    }
+  ]
+}

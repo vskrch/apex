@@ -112,6 +112,8 @@ def run_tests(ws, timeout=120, extra_env=None):
 def run_tests_timed(ws, timeout=120, extra_env=None):
     """Run the workspace suite in one process. Returns (ok, {test id: (outcome, seconds)}); ok False on timeout."""
     code, out, _ = run(["python3", "-B", "-c", _TIMED_RUNNER], ws, timeout, scrubbed_env(extra_env))
+    if code not in (0, 1):
+        return {}
     for line in reversed(out.splitlines()):
         if line.startswith("{"):
             try:
@@ -133,6 +135,8 @@ def run_hidden_tests(ws, test_file, timeout=120, extra_env=None):
     env = scrubbed_env(extra_env)
     env["PYTHONPATH"] = str(ws)
     code, out, _ = run(["python3", "-B", "-c", _RUNNER, str(test_file)], ws, timeout, env)
+    if code not in (0, 1):
+        return {}
     for line in reversed(out.splitlines()):
         line = line.strip()
         if line.startswith("{"):
@@ -212,7 +216,12 @@ def safe_copy_into(root, rel, src):
         probe = probe / part
         if probe.is_symlink():
             return False
-    if not str(dest.parent.resolve()).startswith(str(root.resolve())):
+    try:
+        real_root = root.resolve()
+        real_parent = dest.parent.resolve()
+        if os.path.commonpath([str(real_root), str(real_parent)]) != str(real_root):
+            return False
+    except ValueError:
         return False
     dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.is_symlink() or dest.exists():

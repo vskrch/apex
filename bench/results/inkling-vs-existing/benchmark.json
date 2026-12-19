@@ -46,10 +46,13 @@
       "criteria_losses": 0,
       "criteria_ties": 3,
       "criteria_wins": 0,
-      "duration_ratio": 1.2699053062139294,
+      "duration_ratio": 1.0738014115356536,
       "hard_completion_delta": 0.0,
       "hard_criteria_delta": 0.0,
-      "token_ratio": 2.2429935429236796
+      "paired_tasks": 3,
+      "token_ratio": 2.4810449325309794,
+      "unpaired_duration_ratio": 1.2699053062139294,
+      "unpaired_token_ratio": 2.2429935429236796
     },
     "inkling-2-mini": {
       "completion_delta": -0.19999999999999996,
@@ -63,7 +66,10 @@
       "duration_ratio": 4.3891856606647455,
       "hard_completion_delta": -0.5,
       "hard_criteria_delta": 0.0,
-      "token_ratio": 7.571144917455845
+      "paired_tasks": 5,
+      "token_ratio": 7.571144917455845,
+      "unpaired_duration_ratio": 4.3891856606647455,
+      "unpaired_token_ratio": 7.571144917455845
     },
     "muse-ember-1.1-free": {
       "completion_delta": 0.0,
@@ -74,24 +80,30 @@
       "criteria_losses": 0,
       "criteria_ties": 3,
       "criteria_wins": 0,
-      "duration_ratio": 2.292689647571023,
+      "duration_ratio": 2.125587574085428,
       "hard_completion_delta": 0.0,
       "hard_criteria_delta": 0.0,
-      "token_ratio": 6.650356699374254
+      "paired_tasks": 3,
+      "token_ratio": 5.8269764107873785,
+      "unpaired_duration_ratio": 2.292689647571023,
+      "unpaired_token_ratio": 6.650356699374254
     },
     "ornith-1.5-9b": {
-      "completion_delta": 0.16666666666666669,
+      "completion_delta": 0.0,
       "completion_losses": 1,
       "completion_ties": 0,
       "completion_wins": 1,
-      "criteria_delta": 0.2592833333333334,
+      "criteria_delta": 0.33335000000000004,
       "criteria_losses": 1,
       "criteria_ties": 0,
       "criteria_wins": 1,
-      "duration_ratio": 0.38376041156295926,
+      "duration_ratio": 0.4526870627400324,
       "hard_completion_delta": null,
       "hard_criteria_delta": null,
-      "token_ratio": 0.5772075609533376
+      "paired_tasks": 2,
+      "token_ratio": 0.6333984668570569,
+      "unpaired_duration_ratio": 0.38376041156295926,
+      "unpaired_token_ratio": 0.5772075609533376
     },
     "subq-savant-1.4-free": {
       "completion_delta": 0.0,
@@ -102,10 +114,13 @@
       "criteria_losses": 0,
       "criteria_ties": 4,
       "criteria_wins": 0,
-      "duration_ratio": 2.110722094600205,
+      "duration_ratio": 2.6039265898420827,
       "hard_completion_delta": 0.0,
       "hard_criteria_delta": 0.0,
-      "token_ratio": 2.249668416750572
+      "paired_tasks": 4,
+      "token_ratio": 2.7681935402977387,
+      "unpaired_duration_ratio": 2.110722094600205,
+      "unpaired_token_ratio": 2.249668416750572
     }
   },
   "infra_errors": [

@@ -103,7 +103,7 @@ class PromiseTests(unittest.TestCase):
     def test_documented_cli_commands_and_help(self):
         commands = ["status", "discover", "verify", "contract", "run", "flaky", "diff",
                     "secrets", "evidence", "check", "review-brief", "review-record",
-                    "review-run", "oracle", "map", "mutate"]
+                    "review-run", "oracle", "map", "mutate", "search"]
         repo = self.repo()
         top = repo.apex("--help")
         self.assertEqual(top.returncode, 0, top.stderr)

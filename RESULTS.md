@@ -20,6 +20,9 @@ This file records what was actually executed against the current working tree, w
 
 | Command | Result |
 |---|---|
+| `python3 -B -m unittest tests.test_apex tests.test_promises tests.test_docs -q` (2026-12-19 final tree) | **348 passed, 0 failures** |
+| `python3 -B -m unittest tests.test_bench tests.test_evals -q` (2026-12-19 final tree) | **86 passed, 0 failures** |
+| `python3 -B bench/validate.py` (2026-12-19 final tree) | **6/6 tasks valid** (baseline fails hidden criteria; reference scores 1.0; `medium-config-layers` non-ceiling gate + visible-passing non-completing `shortcut/` overlay) |
 | `python3 -m unittest discover -s tests -v` (dirty tree) | **403 tests, 30 failures — all in pre-existing uncommitted WIP changes** (18 `test_apex`, 4 `test_evals`, 8 `test_promises` failure lines; see working-tree note below). Earlier clean full run: **390 tests, 0 failures**. |
 | `python3 -m unittest discover -s tests -p 'test_promises.py' -v` (earlier clean base) | **6 passed**; current dirty tree has failures in uncommitted WIP additions |
 | `python3 -m unittest discover -s tests -p 'test_docs.py' -v` | **9 passed** (skill/docs/README/RESULTS contracts) |
@@ -28,19 +31,19 @@ This file records what was actually executed against the current working tree, w
 | `python3.11 -m unittest discover -s tests -p 'test_promises.py'` | **6 passed** |
 | `python3.11 -m unittest discover -s tests -p 'test_docs.py'` | **9 passed** |
 | `python3.11 -m unittest discover -s tests -p 'test_evals.py' -v` | **69 passed** |
-| `python3 bench/validate.py` | **5/5 tasks valid** (baseline fails hidden criteria; reference scores 1.0) |
+| `python3 bench/validate.py` | **6/6 tasks valid** (baseline fails hidden criteria; reference scores 1.0; non-ceiling gate for `medium-config-layers`) |
 | `python3 -m unittest tests.test_bench tests.test_docs tests.test_promises tests.test_evals -q` (clean worktree at `863c440` + this change) | **88 passed, 0 failures** (257 s: 4 bench + 9 docs + 6 promises + 69 evals) |
-| `python3 -m unittest discover -s tests -p 'test_bench.py' -v` | **7 passed** (bench tasks, config, leak audit, think shim, analyzer/graphs, saved-result audit) |
+| `python3 -m unittest discover -s tests -p 'test_bench.py' -v` | **15 passed** (bench tasks, non-ceiling gate + negative gate tests, frontier config, mock `codex-cli` backend incl. auth chmod fail-closed, leak audit, think shim, analyzer/graphs, saved-result audit) |
 | `python3 -m unittest tests.test_bench tests.test_docs -v` (current tree) | **16 passed** (7 bench + 9 docs) |
 | `python3 bench/analyze.py` | **35 runs aggregated** across 4 models × 5 tasks, **6 SVG graphs**; 6 OpenCode `provider.free-limit` exclusions and 5 unrun local cells listed under Incomplete data |
-| `bash tests/install.test.sh` | **44 passed, 0 failed** |
+| `bash tests/install.test.sh` | **45 passed, 0 failed** |
 | `bash tests/bootstrap.test.sh` | **0 failures** |
 | `/bin/bash tests/install.test.sh` | **44 passed, 0 failed** (macOS system Bash 3.2.57) |
 | `/bin/bash tests/bootstrap.test.sh` | **0 failures** (macOS system Bash 3.2.57) |
 | `shellcheck bootstrap.sh install.sh tests/*.sh evals/*/setup.sh` | **exit 0, no findings** |
 | `git diff --check HEAD` | **exit 0 (no whitespace errors)** |
 
-Module counts in the full run: `test_apex` 306, `test_evals` 69, `test_docs` 9, `test_promises` 6.
+Module counts in the 2026-12-19 final runs: `test_apex` 331, `test_evals` 71, `test_bench` 15, `test_docs` 9, `test_promises` 8. Earlier full run: `test_apex` 306, `test_evals` 69, `test_docs` 9, `test_promises` 6.
 
 **Working-tree note (2026-12-18).** Before this benchmark work began, the working tree already had uncommitted WIP edits in `tests/test_apex.py`, `tests/test_evals.py`, `tests/test_promises.py`, `evals/evalcommon.py`, two `evals/*/hidden/check.py` files, and `tests/install.test.sh`. They were left untouched and are not part of this change. A full run on that dirty tree gives 403 tests with 30 failures, all in those WIP tests (`test_apex` 18, `test_evals` 4, `test_promises` 8 failure lines). A clean worktree at `863c440` with only this change (`bench/`, `tests/test_bench.py`, `README.md`, `RESULTS.md`) passes the 88-test subset above; the Apex script and `test_apex.py` are unchanged by this commit, and the earlier clean full run was 390/0. Rows above without a current-worktree label (the Python 3.11, install/bootstrap and shell checks) are from that earlier clean base, not rerun after the pre-existing WIP edits appeared.
 
@@ -61,6 +64,9 @@ Module counts in the full run: `test_apex` 306, `test_evals` 69, `test_docs` 9, 
 | Scope, protected paths, dependency/ignore/binary/symlink/format warnings and escaping-symlink blocks | 25-rule matrix below | PASS |
 | Tests that cannot fail: failure-first baseline, controlled mutation, leftover `APEX-MUTATION` blocks | `OracleIntegrityTests`, `RunTests`, mutation rule test; reference guidance is documented not automatically proven | PASS (deterministic checks) |
 | Self-review bias/stale review: brief strips maker notes, review bound to tree/contract/base/scope/snapshot, later reject wins, Rigorous requires APPROVE | `ReviewBriefTests`, `ReviewAndCheckTests`, `ReviewLogIntegrityTests`, promise end-to-end flow | PASS |
+| Configured reviewer commands (`reviewers.NAME` in `.apex/config.json`) with explicit `-- CMD` precedence and fail-closed config errors | `FrontierUpgradeTests::test_review_run_resolves_configured_reviewer` | PASS |
+| `apex search` runs N isolated snapshot candidates, requires passing agent/tests/frozen oracle/diff/mutation, writes redacted report+patch, never mutates the parent tree | `FrontierUpgradeTests::test_search_*` | PASS (deterministic fake-agent candidates; live N=3 vs N=1 NOT run) |
+| Frontier `codex-cli` backend + non-ceiling task validation gate | `tests/test_bench.py::CodexCliBackendTests`, `bench/validate.py` | PASS (mock CLI / deterministic fixtures; **live frontier-ref run NOT run**) |
 | Repo fact cache, discovery, verification recipe/target binding, `status --json` | `DiscoverTests`, `DiscoveryHardeningTests`, `VerifyTests`, `StatusTests`, `StatusRegressionTests`, promise discovery matrix | PASS |
 | Leaked/tampered state: symlink guards, isolated git object store, fail-closed unreadable paths | `SnapshotAndSecretHardeningTests`, `RunTests`, `MoreEdgeCaseTests`, `LoopCorrectionTests` | PASS |
 | Modes Lightweight/Standard/Rigorous and exit states | Gate/evidence/review tests above; mode text in `test_docs.py`/`DESIGN.md` | PASS (checker behavior); autonomy style is prompt guidance |
@@ -68,12 +74,12 @@ Module counts in the full run: `test_apex` 306, `test_evals` 69, `test_docs` 9, 
 | Bootstrap clones/updates and delegates safely; no git fails safely | `tests/bootstrap.test.sh` | PASS |
 | Host integration layout (`.agents/skills`, `.claude/skills`, reviewer file) | `tests/install.test.sh` | PASS (layout); external host CLIs not run |
 | Skill reference loading and document contracts | `test_docs.py` (frontmatter, size budgets, reference map, links, README/RESULTS coverage) | PASS |
-| 16 CLI commands exist and expose help | `test_promises.py::test_documented_cli_commands_and_help` | PASS |
+| 17 CLI commands exist and expose help | `test_promises.py::test_documented_cli_commands_and_help` | PASS |
 | 15 discovery ecosystems detect expected test commands | `test_promises.py::test_documented_discovery_matrix` | PASS |
 | End-to-end Rigorous flow (discover → verify → contract → run → diff → evidence → review-brief → review-record → check → status) | `test_promises.py::test_rigorous_end_to_end_flow_and_negative_checks` | PASS |
 | 8 evaluation trap cases + deterministic scorer/fixtures/cheats | `test_evals.py` | PASS (deterministic); **live paired model eval NOT run** |
 
-## CLI command matrix (16/16)
+## CLI command matrix (17/17)
 
 Verified by `test_promises.py::test_documented_cli_commands_and_help` and the cited suites:
 
@@ -95,6 +101,7 @@ Verified by `test_promises.py::test_documented_cli_commands_and_help` and the ci
 | `oracle` | help test, `FrontierUpgradeTests` | PASS |
 | `map` | help test, `FrontierUpgradeTests` | PASS |
 | `mutate` | help test, `FrontierUpgradeTests` | PASS |
+| `search` | help test, `FrontierUpgradeTests` (`test_search_*`) | PASS |
 
 ## Diff-rule matrix (25/25)
 

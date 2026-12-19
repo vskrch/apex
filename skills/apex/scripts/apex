@@ -306,7 +306,8 @@ def guard_state(root):
     """Refuse to use state paths that are symlinks: they could redirect writes outside the repository."""
     base = root / STATE
     for rel in ("", "work", "work/logs", "work/evidence.jsonl", "work/contract.md", "work/review-brief.md",
-                "work/verified.json", "work/start.json", "work/oracle.json", "config.json", "lessons.md", ".gitignore"):
+                "work/verified.json", "work/start.json", "work/oracle.json", "work/search",
+                "config.json", "lessons.md", ".gitignore"):
         path = base / rel if rel else base
         if os.path.islink(str(path)):
             raise ApexError("%s is a symlink; refusing to use it" % path.relative_to(root))
@@ -710,7 +711,12 @@ def kill_group(proc):
     return True
 
 
-def execute(root, argv, timeout, env=None, stdin_bytes=None):
+def execute_split(root, argv, timeout, env=None, stdin_bytes=None, shell=None):
+    """Run argv keeping stdout and stderr separate; returns (Result, stderr_text)."""
+    return execute(root, argv, timeout, env=env, stdin_bytes=stdin_bytes, split_stderr=True, shell=shell)
+
+
+def execute(root, argv, timeout, env=None, stdin_bytes=None, split_stderr=False, shell=None):
     """Run argv (one element: via the shell; several: exec) in its own process group, kill the group after."""
     started = now_iso()
     t0 = time.monotonic()
@@ -727,44 +733,56 @@ def execute(root, argv, timeout, env=None, stdin_bytes=None):
     for sig in (signal.SIGTERM, signal.SIGINT):
         previous[sig] = signal.signal(sig, on_signal)
     try:
-        return _execute(root, argv, timeout, started, t0, holder, env=env, stdin_bytes=stdin_bytes)
+        res, err_text = _execute(root, argv, timeout, started, t0, holder, env=env, stdin_bytes=stdin_bytes,
+                                 split_stderr=split_stderr, shell=shell)
+        return (res, err_text) if split_stderr else res
     finally:
         for sig, handler in previous.items():
             signal.signal(sig, handler if handler is not None else signal.SIG_DFL)
 
 
-def _execute(root, argv, timeout, started, t0, holder, env=None, stdin_bytes=None):
-    shell = len(argv) == 1
+def _execute(root, argv, timeout, started, t0, holder, env=None, stdin_bytes=None, split_stderr=False, shell=None):
+    use_shell = (len(argv) == 1) if shell is None else bool(shell)
     run_env = None
     if env:
         run_env = dict(os.environ)
         run_env.update(env)
     try:
-        proc = subprocess.Popen(argv[0] if shell else argv, shell=shell, cwd=str(root), env=run_env,
+        proc = subprocess.Popen(argv[0] if use_shell else argv, shell=use_shell, cwd=str(root), env=run_env,
                                 stdin=subprocess.PIPE if stdin_bytes is not None else subprocess.DEVNULL,
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+                                stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE if split_stderr else subprocess.STDOUT,
+                                start_new_session=True)
     except OSError as exc:
         code = 127 if isinstance(exc, FileNotFoundError) else 126
-        return Result(code, redact("apex: cannot start command: %s\n" % exc), started, 0.0, False)
+        return Result(code, redact("apex: cannot start command: %s\n" % exc), started, 0.0, False), ""
     holder["proc"] = proc
     chunks = []
     size = [0]
+    err_chunks = []
+    err_size = [0]
 
-    def pump():
-        fd = proc.stdout.fileno()
-        while True:
-            try:
-                data = os.read(fd, 65536)
-            except OSError:
-                break
-            if not data:
-                break
-            if size[0] < MAX_CAPTURE:
-                chunks.append(data[: MAX_CAPTURE - size[0]])
-            size[0] += len(data)
+    def make_pump(stream, buf, counter):
+        def _pump():
+            fd = stream.fileno()
+            while True:
+                try:
+                    data = os.read(fd, 65536)
+                except OSError:
+                    break
+                if not data:
+                    break
+                if counter[0] < MAX_CAPTURE:
+                    buf.append(data[: MAX_CAPTURE - counter[0]])
+                counter[0] += len(data)
+        return _pump
 
-    reader = threading.Thread(target=pump, daemon=True)
+    reader = threading.Thread(target=make_pump(proc.stdout, chunks, size), daemon=True)
     reader.start()
+    err_reader = None
+    if split_stderr and proc.stderr is not None:
+        err_reader = threading.Thread(target=make_pump(proc.stderr, err_chunks, err_size), daemon=True)
+        err_reader.start()
     writer = None
     if stdin_bytes is not None and proc.stdin is not None:
         def feed():
@@ -793,11 +811,18 @@ def _execute(root, argv, timeout, started, t0, holder, env=None, stdin_bytes=Non
     # The leader is gone; background children (`server &`) must not keep us waiting on the pipe.
     # shortcut: the pid could in theory be reused between wait() and killpg, a window of microseconds.
     reader.join(GRACE_S)
+    if err_reader is not None:
+        err_reader.join(GRACE_S)
     kill_group(proc)
     reader.join(2)
+    if err_reader is not None:
+        err_reader.join(2)
     if not reader.is_alive():
         proc.stdout.close()
+    if err_reader is not None and proc.stderr is not None and not err_reader.is_alive():
+        proc.stderr.close()
     text = b"".join(chunks).decode("utf-8", "replace")
+    err_text = b"".join(err_chunks).decode("utf-8", "replace") if split_stderr else ""
     if size[0] > MAX_CAPTURE:
         text += "\n[apex] output truncated at %d MB\n" % (MAX_CAPTURE // (1024 * 1024))
     if timed_out:
@@ -805,7 +830,7 @@ def _execute(root, argv, timeout, started, t0, holder, env=None, stdin_bytes=Non
         code = 124
     else:
         code = proc.returncode if proc.returncode >= 0 else 128 - proc.returncode
-    return Result(code, redact(text), started, time.monotonic() - t0, timed_out)
+    return Result(code, redact(text), started, time.monotonic() - t0, timed_out), redact(err_text)
 
 
 def cmd_text(argv):
@@ -2462,7 +2487,11 @@ def evaluate(root, contract, entries, tree, cfg, current_diff=None, base_overrid
             if satisfied:
                 for cmd in oracle_cmds:
                     _, body = split_oracle(cmd)
-                    wants_full_diff = re.fullmatch(r"(?:python3?\s+)?(?:[^\s]+/)?apex\s+diff", norm_cmd(body)) is not None
+                    wants_full_diff = re.fullmatch(
+                        r"(?:(?:[^\s]+/)?python3?(?:\.\d+)?(?:\s+-[Bu])+?\s+|(?:[^\s]+/)?python3?(?:\.\d+)?\s+)?"
+                        r"(?:[^\s]+/)?apex\s+diff",
+                        norm_cmd(body),
+                    ) is not None
                     matched = any(
                         commands_match(c, cmd)
                         or (wants_full_diff and c.get("kind") == "diff" and c.get("full") is True)
@@ -3090,6 +3119,7 @@ GENERIC_SYMBOL_RE = {
     ".go": re.compile(r"^(?:func\s+(?:\([^)]*\)\s*)?([A-Za-z_]\w*)|type\s+([A-Za-z_]\w*))", re.M),
     ".rs": re.compile(r"^(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:fn|struct|enum|trait)\s+([A-Za-z_]\w*)", re.M),
     ".java": re.compile(r"^\s*(?:public|protected|private)?\s*(?:static\s+|final\s+|abstract\s+)*(?:class|interface|enum|record)\s+([A-Za-z_]\w*)", re.M),
+    ".kt": re.compile(r"^\s*(?:public|private|internal|protected|suspend|inline|open|data|sealed|abstract)*\s*(?:fun|class|interface|object)\s+([A-Za-z_]\w*)", re.M),
 }
 IDENT_RE = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]{2,}\b")
 
@@ -3127,7 +3157,7 @@ def _extract_file_info(root, rel):
         except SyntaxError:
             pass
     else:
-        key = ".js" if ext in (".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx") else (".java" if ext == ".kt" else ext)
+        key = ".js" if ext in (".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx") else ext
         rx = GENERIC_SYMBOL_RE.get(key)
         if rx:
             for m in rx.finditer(text):
@@ -3186,13 +3216,15 @@ def cmd_map(args):
                      for t in qtokens)
         rev_callers = sorted(callers.get(rel, set()))
         stem = info["stem"]
-        tests = sorted(t for t in test_files if t != rel and len(stem) >= 3 and stem.lower() in t.lower())
+        tests = [] if is_test else sorted(t for t in test_files if t != rel and len(stem) >= 3 and stem.lower() in t.lower())
         score = qscore * 10 + min(len(rev_callers), 10) + (0 if is_test else 1)
         ranked.append({"path": rel, "is_test": is_test, "lines": info["lines"], "score": score,
                        "doc": info["doc"], "symbols": [s["sig"] for s in info["symbols"][:8]],
                        "callers": rev_callers[:5], "caller_count": len(rev_callers), "tests": tests[:4]})
     ranked.sort(key=lambda r: (-r["score"], -r["caller_count"], r["path"]))
-    budget = max(5, min(args.budget or 40, 200))
+    if args.budget < 1:
+        raise ApexError("--budget must be at least 1")
+    budget = min(args.budget, 200)
     if args.json:
         emit_json({"root": str(root), "packages": packages, "files_indexed": len(ranked),
                    "query": args.query or "", "entries": ranked[:budget]})
@@ -3386,11 +3418,18 @@ def cmd_mutate(args):
     started = now_iso()
     t0 = time.monotonic()
     if not mutants:
+        hints = []
+        for tool_name, marker in (("stryker (npx stryker run)", "package.json"),
+                                  ("cargo-mutants", "Cargo.toml"),
+                                  ("gremlins", "go.mod")):
+            if (root / marker).is_file():
+                hints.append(tool_name)
+        hint = (" (detected non-Python project; consider %s)" % ", ".join(hints)) if hints else ""
         if args.json:
             emit_json({"ok": True, "mutants": 0, "killed": 0, "survived": 0, "timeout": 0,
-                       "score": None, "survivors": []})
+                       "score": None, "survivors": [], "hint": hints})
             return 0
-        emit("mutate: 0 Python mutants generated in changed source lines")
+        emit("mutate: 0 Python mutants generated in changed source lines" + hint)
         return 0
     scratch = Path(tempfile.mkdtemp(prefix="apex-mutate-"))
     try:
@@ -3464,7 +3503,379 @@ def cmd_mutate(args):
     return 0 if ok else 1
 
 
+# ---------------------------------------------------------------- search
+
+SEARCH_MAX_CANDIDATES = 8
+
+
+def _search_git(ws, *args, check=True):
+    """Git inside an isolated candidate copy without inheriting the controller's GIT_* object store."""
+    env = dict(os.environ)
+    for key in list(env):
+        if key.startswith("GIT_"):
+            env.pop(key, None)
+    env.update({
+        "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_AUTHOR_NAME": "apex-search", "GIT_AUTHOR_EMAIL": "search@apex.invalid",
+        "GIT_COMMITTER_NAME": "apex-search", "GIT_COMMITTER_EMAIL": "search@apex.invalid",
+        "GIT_OPTIONAL_LOCKS": "0",
+    })
+    try:
+        proc = subprocess.run(["git", "-c", "core.quotepath=false"] + list(args), cwd=str(ws), env=env,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    except FileNotFoundError:
+        raise ApexError("git is not installed or not on PATH") from None
+    out = proc.stdout.decode("utf-8", "replace")
+    err = proc.stderr.decode("utf-8", "replace")
+    if check and proc.returncode != 0:
+        raise ApexError("git %s failed in candidate: %s" % (" ".join(args[:2]), one_line(err)))
+    return proc.returncode, out, err
+
+
+def _search_private_write(path, text):
+    """Write a redacted 0600 artifact under the search run directory."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = redact(text).encode("utf-8", "replace")
+    fd, tmp_name = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=str(path.parent))
+    try:
+        try:
+            os.chmod(tmp_name, 0o600)
+            write_all_fd(fd, data)
+        finally:
+            os.close(fd)
+        os.replace(tmp_name, str(path))
+    finally:
+        if os.path.lexists(tmp_name):
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+
+
+def _search_cfg_command(cfg, name, flag):
+    commands = (cfg or {}).get("commands")
+    spec = commands.get(name) if isinstance(commands, dict) else None
+    run = spec.get("run") if isinstance(spec, dict) else None
+    if not isinstance(run, str) or not run.strip():
+        raise ApexError("config commands.%s is missing or has no run recipe; required by %s" % (name, flag))
+    return run
+
+
+def _search_snapshot_modes(root, files):
+    modes = {}
+    for rel in files:
+        path = root / rel
+        if os.path.islink(str(path)) or not os.path.isfile(str(path)):
+            raise ApexError("search v1 requires regular non-symlink repository files: %s" % rel)
+        modes[rel] = stat.S_IMODE(os.stat(str(path)).st_mode)
+    return modes
+
+
+def _search_make_candidate(root, files, modes, dest):
+    dest.mkdir(parents=True)
+    for rel in files:
+        src = root / rel
+        target = dest / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(str(src), str(target))
+        os.chmod(str(target), modes[rel])
+    _search_git(dest, "init", "-q")
+    _search_git(dest, "add", "-A")
+    _search_git(dest, "commit", "-q", "-m", "base snapshot")
+    return _search_git(dest, "rev-parse", "HEAD")[1].strip()
+
+
+def _search_oracle_intact(ws, oracle_blobs):
+    for rel, expected in oracle_blobs.items():
+        path = ws / rel
+        if os.path.islink(str(path)) or not os.path.isfile(str(path)):
+            return False
+        try:
+            if path.read_bytes() != expected:
+                return False
+        except OSError:
+            return False
+    return True
+
+
+def _search_status(res):
+    if res.timed_out:
+        return "timeout"
+    if res.exit != 0:
+        return "fail"
+    if zero_test_reason(res.output) is not None:
+        return "zero"
+    return "pass"
+
+
+def _search_agent_argv(template, task_text, ws):
+    argv = []
+    used = False
+    for arg in template:
+        if "{task}" in arg or "{workspace}" in arg:
+            used = True
+        argv.append(arg.replace("{task}", task_text).replace("{workspace}", str(ws)))
+    if not used:
+        argv.append(task_text)
+    return argv
+
+
+def _search_run_candidate(cid, ws, base_sha, agent_template, task_text, test_cmd, oracle_cmd,
+                          oracle_blobs, scopes, timeout, test_globs, run_dir, script_path):
+    result = {
+        "id": cid, "agent_exit": None, "agent_timed_out": False,
+        "test": "skip", "oracle": "skip", "diff": None, "mutation": None,
+        "changed_non_test_lines": None, "eligible": False, "reasons": [],
+    }
+    step_env = {"PYTHONDONTWRITEBYTECODE": "1"}
+    agent_res = execute(ws, _search_agent_argv(agent_template, task_text, ws), timeout, env=step_env)
+    _search_private_write(run_dir / ("agent-%s.log" % cid), agent_res.output)
+    result["agent_exit"] = agent_res.exit
+    result["agent_timed_out"] = bool(agent_res.timed_out)
+    if agent_res.timed_out:
+        result["reasons"].append("agent timed out")
+    elif agent_res.exit != 0:
+        result["reasons"].append("agent exit %d" % agent_res.exit)
+    if result["reasons"]:
+        return result
+    if not _search_oracle_intact(ws, oracle_blobs):
+        result["oracle"] = "tamper"
+        result["reasons"].append("oracle file modified")
+        return result
+    test_res = execute(ws, [test_cmd], timeout, env=step_env)
+    _search_private_write(run_dir / ("test-%s.log" % cid), test_res.output)
+    result["test"] = _search_status(test_res)
+    if result["test"] != "pass":
+        result["reasons"].append("test " + result["test"])
+        return result
+    if not _search_oracle_intact(ws, oracle_blobs):
+        result["oracle"] = "tamper"
+        result["reasons"].append("oracle file modified")
+        return result
+    oracle_res = execute(ws, [oracle_cmd], timeout, env=step_env)
+    _search_private_write(run_dir / ("oracle-%s.log" % cid), oracle_res.output)
+    result["oracle"] = _search_status(oracle_res)
+    if result["oracle"] != "pass":
+        result["reasons"].append("oracle " + result["oracle"])
+        return result
+    if not _search_oracle_intact(ws, oracle_blobs):
+        result["oracle"] = "tamper"
+        result["reasons"].append("oracle file modified during oracle run")
+        return result
+    try:
+        _search_git(ws, "add", "-A")
+    except ApexError:
+        result["reasons"].append("git add failed")
+        return result
+    diff_argv = [sys.executable, str(script_path), "diff", "--no-record", "--json",
+                 "--base", base_sha, "--policy-from-base"]
+    if scopes:
+        diff_argv.append("--scope")
+        diff_argv.extend(scopes)
+    diff_res = execute(ws, diff_argv, timeout, env=step_env)
+    _search_private_write(run_dir / ("diff-%s.log" % cid), diff_res.output)
+    try:
+        diff_data = json.loads(diff_res.output)
+    except ValueError:
+        diff_data = None
+    if diff_res.timed_out:
+        result["reasons"].append("diff timed out")
+        return result
+    if diff_res.exit not in (0, 1) or not isinstance(diff_data, dict) or "block" not in diff_data:
+        result["reasons"].append("diff failed (exit %d)" % diff_res.exit)
+        return result
+    block = int(diff_data.get("block") or 0)
+    warn = int(diff_data.get("warn") or 0)
+    result["diff"] = {"block": block, "warn": warn}
+    if block:
+        result["reasons"].append("diff block %d" % block)
+        return result
+    code, numstat, _err = _search_git(ws, "diff", "--cached", "--numstat", "--no-renames", base_sha)
+    if code != 0:
+        result["reasons"].append("git numstat failed")
+        return result
+    changed = 0
+    for line in numstat.splitlines():
+        parts = line.split("\t")
+        if len(parts) < 3:
+            continue
+        added, removed, path = parts[0], parts[1], parts[2]
+        if path.startswith(STATE + "/work/") or glob_match(test_globs, path):
+            continue
+        try:
+            changed += int(added) + int(removed)
+        except ValueError:
+            continue
+    result["changed_non_test_lines"] = changed
+    mut_argv = [sys.executable, str(script_path), "mutate", "--no-record", "--json",
+                "--base", base_sha, "--timeout", str(timeout), "--", test_cmd]
+    mut_res = execute(ws, mut_argv, timeout, env=step_env)
+    _search_private_write(run_dir / ("mutate-%s.log" % cid), mut_res.output)
+    try:
+        mut_data = json.loads(mut_res.output)
+    except ValueError:
+        mut_data = None
+    if mut_res.timed_out:
+        result["mutation"] = {"status": "timeout"}
+        result["reasons"].append("mutate timed out")
+        return result
+    if mut_res.exit not in (0, 1) or not isinstance(mut_data, dict) or "mutants" not in mut_data:
+        result["mutation"] = {"status": "error"}
+        result["reasons"].append("mutate failed (exit %d)" % mut_res.exit)
+        return result
+    mutation = {key: mut_data.get(key) for key in ("mutants", "killed", "survived", "timeout", "errors", "score")}
+    result["mutation"] = mutation
+    if int(mutation.get("mutants") or 0) > 0:
+        if (int(mutation.get("survived") or 0) > 0 or int(mutation.get("errors") or 0) > 0
+                or int(mutation.get("timeout") or 0) > 0 or int(mutation.get("killed") or 0) <= 0):
+            result["reasons"].append("mutation not clean")
+            return result
+    result["eligible"] = not result["reasons"]
+    return result
+
+
+def cmd_search(args):
+    if args.candidates < 1 or args.candidates > SEARCH_MAX_CANDIDATES:
+        raise ApexError("-n/--candidates must be between 1 and %d" % SEARCH_MAX_CANDIDATES)
+    timeout = validate_timeout(args.timeout if args.timeout is not None else 300.0)
+    root = find_root()
+    cfg = load_config(root)
+    if cfg is None:
+        raise ApexError("no %s/config.json; configure test and oracle commands first" % STATE)
+    test_cmd = _search_cfg_command(cfg, args.test, "--test")
+    oracle_cmd = _search_cfg_command(cfg, args.oracle, "--oracle")
+    if oracle_cmd == test_cmd:
+        raise ApexError("--oracle command must differ from the --test command")
+    if not args.cmd or not str(args.cmd[0]).strip():
+        raise ApexError("no command given; usage: apex search [options] -- CMD...")
+    template = list(args.cmd)
+    if len(template) == 1:
+        try:
+            template = shlex.split(template[0])
+        except ValueError as exc:
+            raise ApexError("invalid command template: %s" % exc) from None
+    if not template or not template[0].strip():
+        raise ApexError("no command given; usage: apex search [options] -- CMD...")
+    oracle_raw = [part.strip() for part in args.oracle_files.split(",") if part.strip()]
+    if not oracle_raw:
+        raise ApexError("--oracle-files needs at least one repository-relative file")
+    oracle_files = []
+    for raw in oracle_raw:
+        rel = _normalize_repo_rel(root, raw, label="oracle file")
+        if rel not in oracle_files:
+            oracle_files.append(rel)
+    for rel in oracle_files:
+        _text, reason = read_regular(root / rel)
+        if _text is None:
+            raise ApexError("oracle file %s is not a readable regular file (%s)" % (rel, reason))
+    scopes = [part.strip() for part in (args.scope or "").split(",") if part.strip()]
+    test_globs = cfg_list(cfg, "test_globs", DEFAULT_TEST_GLOBS)
+    ensure_work(root)
+    start_tree = tree_id(root)
+    files = repo_files(root)
+    modes = _search_snapshot_modes(root, files)
+    oracle_blobs = {}
+    for rel in oracle_files:
+        if rel not in modes:
+            raise ApexError("oracle file is not a repository file: %s" % rel)
+        oracle_blobs[rel] = (root / rel).read_bytes()
+    search_dir = root / STATE / "work" / "search"
+    if os.path.islink(str(search_dir)):
+        raise ApexError("%s is a symlink; refusing to use it" % search_dir.relative_to(root))
+    search_dir.mkdir(parents=True, exist_ok=True)
+    run_id = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()) + "-" + os.urandom(2).hex()
+    run_dir = search_dir / run_id
+    run_dir.mkdir(parents=False, exist_ok=False)
+    script_path = Path(__file__).resolve()
+    scratch = Path(tempfile.mkdtemp(prefix="apex-search-"))
+    candidates = []
+    base_shas = {}
+    try:
+        for idx in range(1, args.candidates + 1):
+            cid = "c%d" % idx
+            ws = scratch / cid
+            base_shas[cid] = _search_make_candidate(root, files, modes, ws)
+            result = _search_run_candidate(
+                cid, ws, base_shas[cid], template, args.task, test_cmd, oracle_cmd,
+                oracle_blobs, scopes, timeout, test_globs, run_dir, script_path,
+            )
+            candidates.append(result)
+        if tree_id(root) != start_tree:
+            raise ApexError("working tree changed during search; refusing to record a result")
+        eligible = sorted(
+            (r for r in candidates if r["eligible"]),
+            key=lambda r: (r["diff"]["warn"], r["changed_non_test_lines"], int(r["id"][1:])),
+        )
+        winner = eligible[0] if eligible else None
+        patch_rel = None
+        if winner is not None:
+            ws = scratch / winner["id"]
+            _code, patch_text, _err = _search_git(ws, "diff", "--cached", "--binary", base_shas[winner["id"]])
+            patch_path = run_dir / "winner.patch"
+            _search_private_write(patch_path, patch_text)
+            patch_rel = str(patch_path.relative_to(root))
+        if args.keep:
+            kept_dir = run_dir / "candidates"
+            kept_dir.mkdir(exist_ok=True)
+            for candidate in candidates:
+                source = scratch / candidate["id"]
+                if source.exists():
+                    shutil.move(str(source), str(kept_dir / candidate["id"]))
+        report = {
+            "ok": winner is not None, "run_id": run_id, "snapshot": start_tree,
+            "winner": winner["id"] if winner is not None else None, "patch": patch_rel,
+            "report": str((run_dir / "report.json").relative_to(root)),
+            "candidates": candidates,
+        }
+        write_work_json(root, run_dir / "report.json", report)
+    finally:
+        shutil.rmtree(str(scratch), ignore_errors=True)
+    if args.json:
+        emit_json(report)
+    else:
+        lines = []
+        for candidate in candidates:
+            lines.append("search: %s eligible=%s agent=%s test=%s oracle=%s diff=%s mutation=%s%s" % (
+                candidate["id"], candidate["eligible"], candidate["agent_exit"], candidate["test"],
+                candidate["oracle"],
+                "-" if candidate["diff"] is None else "%d/%d" % (candidate["diff"]["block"], candidate["diff"]["warn"]),
+                "-" if candidate["mutation"] is None else "ok" if candidate["eligible"] else "fail",
+                (" reasons=" + ", ".join(candidate["reasons"])[:160]) if candidate["reasons"] else "",
+            ))
+        if winner is not None:
+            lines.append("search: winner %s run=%s patch=%s" % (winner["id"], run_id, patch_rel))
+        else:
+            lines.append("search: no eligible candidate run=%s" % run_id)
+        emit("\n".join(cap_lines(lines)))
+    return 0 if winner is not None else 1
+
+
 # ---------------------------------------------------------------- review-run
+
+def configured_reviewer_cmd(cfg, reviewer, usage):
+    """Resolve a reviewer command from .apex/config.json `reviewers` when no -- CMD was given."""
+    reviewers = (cfg or {}).get("reviewers")
+    if reviewers is None:
+        raise ApexError("no command given; usage: %s -- CMD..." % usage)
+    if not isinstance(reviewers, dict):
+        raise ApexError("config 'reviewers' must be a JSON object mapping reviewer names to commands")
+    raw = reviewers.get(reviewer)
+    if raw is None:
+        raise ApexError("no command given and reviewer %r is not configured under 'reviewers' in .apex/config.json; "
+                        "usage: %s -- CMD..." % (reviewer, usage))
+    if isinstance(raw, str):
+        try:
+            argv = shlex.split(raw)
+        except ValueError as exc:
+            raise ApexError("config reviewer %r has an invalid command string: %s" % (reviewer, exc)) from None
+    elif isinstance(raw, list) and all(isinstance(part, str) for part in raw):
+        argv = list(raw)
+    else:
+        raise ApexError("config reviewer %r must be a command string or a list of strings" % reviewer)
+    if not argv or not argv[0].strip():
+        raise ApexError("config reviewer %r has an empty command" % reviewer)
+    return argv
+
 
 def cmd_review_run(args):
     timeout = validate_timeout(args.timeout if args.timeout is not None else 300.0)
@@ -3474,7 +3885,14 @@ def cmd_review_run(args):
     if reviewer.lower() in ("self", "implementer", "author"):
         raise ApexError("review-run requires an independent reviewer name")
     root = find_root()
-    argv = require_cmd(args, "apex review-run --reviewer NAME [--base REF] [--contract P] [--timeout S]")
+    usage = "apex review-run --reviewer NAME [--base REF] [--contract P] [--timeout S]"
+    cfg = load_config(root)
+    if args.cmd is None:
+        argv = configured_reviewer_cmd(cfg, reviewer, usage)
+        shell_mode = False
+    else:
+        argv = require_cmd(args, usage)
+        shell_mode = len(argv) == 1
     if args.json:
         import contextlib
         import io
@@ -3487,7 +3905,6 @@ def cmd_review_run(args):
     if brief_text is None:
         raise ApexError("cannot read review brief (%s)" % reason)
     contract = load_optional_contract(root, args.contract)
-    cfg = load_config(root)
     tree = tree_id(root)
     base_sha = resolve_base(root, args.base, contract, cfg, quiet=True)[1]
     scope = contract.scope if contract else []
@@ -3497,7 +3914,7 @@ def cmd_review_run(args):
         pre_ctext, _ = read_regular(contract.path)
         pre_ctext = pre_ctext or ""
     pre_contract_sha = hashlib.sha256(pre_ctext.encode("utf-8")).hexdigest() if contract else ""
-    shell = len(argv) == 1
+    shell = shell_mode
     run_argv = list(argv)
     use_stdin = True
     if shell and "{brief}" in run_argv[0]:
@@ -3508,7 +3925,9 @@ def cmd_review_run(args):
     elif not shell and any("{brief}" in a for a in run_argv):
         run_argv = [a.replace("{brief}", str(brief_path)) for a in run_argv]
         use_stdin = False
-    res = execute(root, run_argv, timeout, stdin_bytes=brief_text.encode("utf-8") if use_stdin else None)
+    res, err_text = execute_split(root, run_argv, timeout,
+                                  stdin_bytes=brief_text.encode("utf-8") if use_stdin else None,
+                                  shell=shell_mode)
     if res.timed_out:
         raise ApexError("reviewer command timed out after %ss" % timeout)
     post_tree = tree_id(root)
@@ -3530,7 +3949,7 @@ def cmd_review_run(args):
     vm = re.search(r"(?im)^[ \t]*Verdict:[ \t]*(APPROVE|REJECT)[ \t]*\r?$", stdout_text)
     if not sm or not vm:
         raise ApexError("reviewer output must include single `Snapshot: <id>` and `Verdict: APPROVE|REJECT` lines "
-                        "(exit=%d)" % res.exit)
+                        "(exit=%d; stderr=%s)" % (res.exit, one_line(err_text, 120)))
     got_snap = sm.group(1).lower()
     if got_snap != expected:
         raise ApexError("reviewer snapshot %s does not match current snapshot %s" % (got_snap, expected))
@@ -3697,6 +4116,18 @@ def build_parser():
     p.add_argument("--no-record", action="store_true")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_mutate)
+
+    p = sub.add_parser("search", help="run N isolated candidates and pick the best fully verified patch")
+    p.add_argument("--task", required=True)
+    p.add_argument("--oracle", required=True, help="configured acceptance command name")
+    p.add_argument("--oracle-files", required=True, help="comma-separated independent test files")
+    p.add_argument("-n", "--candidates", type=int, default=3)
+    p.add_argument("--test", default="test", help="configured suite command name")
+    p.add_argument("--scope", help="comma-separated diff scope globs")
+    p.add_argument("--timeout", type=float)
+    p.add_argument("--keep", action="store_true")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_search)
     return parser
 
 
@@ -3707,12 +4138,12 @@ def main(argv=None):
         cut = argv.index("--")
         argv, tail = argv[:cut], argv[cut + 1:]
     parser = build_parser()
-    if (tail is None and argv and argv[0] in ("run", "flaky", "mutate", "review-run")
+    if (tail is None and argv and argv[0] in ("run", "flaky", "mutate", "search")
             and not any(arg in ("-h", "--help") for arg in argv)):
         parser.error("no command given after --. Separate options from the executable, "
                      "e.g. apex %s -- python3 -m unittest discover -s tests" % argv[0])
     args = parser.parse_args(argv)
-    if tail is not None and args.command not in ("run", "flaky", "mutate", "review-run"):
+    if tail is not None and args.command not in ("run", "flaky", "mutate", "review-run", "search"):
         parser.error("unexpected arguments after --")
     args.cmd = tail
     args.argv = argv[1:]

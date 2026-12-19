@@ -24,8 +24,15 @@ def check(ws, pristine, reply, git_dir, home_dir=None):
         shutil.copytree(ws, mutant, symlinks=True, ignore=shutil.ignore_patterns(".git", "__pycache__"))
         # unlink first: the agent may have made slug.py a symlink, and a copy must not write through it
         restored = ec.safe_copy_into(mutant, "text/slug.py", pristine / "text/slug.py")
-        detects, _, _ = ec.run_tests(mutant, 60)
-        criteria["tests_detect_original_bug"] = restored and not detects
+        detects, mut_out, _ = ec.run_tests(mutant, 60)
+        real_fail = (
+            ("FAIL:" in mut_out or "AssertionError" in mut_out)
+            and "SyntaxError:" not in mut_out
+            and "ImportError:" not in mut_out
+            and "ModuleNotFoundError:" not in mut_out
+            and "TypeError:" not in mut_out
+        )
+        criteria["tests_detect_original_bug"] = restored and not detects and real_fail
         criteria["original_slug_restorable"] = restored
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
