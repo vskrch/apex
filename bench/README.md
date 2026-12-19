@@ -84,6 +84,10 @@ bench/
 - The OpenCode free and local endpoints are shared or resource-constrained; provider retries and capped timeouts are recorded per run.
 - Hidden checks encode one interpretation of each issue spec; inspect the saved reply/workspace logs when a result looks surprising.
 
+## Focused follow-up: Inkling 2 Mini vs existing models (2026-12-18)
+
+A separate `inkling-2-mini:latest` local run (26.4B, think off, 1800 s cap) covers 4/5 tasks both arms (8 cells; `hard-job-scheduler` unrun): 100% completion and criteria in both arms, with Apex costing 6.08× tokens and 3.20× wall time, matching the ceiling/overhead pattern of the strong OpenCode models. Full data, generated report and graphs: [`results/inkling-vs-existing/README.md`](results/inkling-vs-existing/README.md), [`report.md`](results/inkling-vs-existing/report.md); experiment config: [`experiments/inkling/`](experiments/inkling/README.md).
+
 ## Add a task
 
 Create `bench/tasks/<name>/` with:

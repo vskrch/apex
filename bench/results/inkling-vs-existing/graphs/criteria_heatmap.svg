@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1074" height="642" viewBox="0 0 1074 642" role="img" aria-label="Criteria score by model, arm and task">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="537" y="32" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="21" font-weight="700" fill="#111827">Criteria score by model, arm and task</text>
+<text x="537" y="55" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12.5" fill="#4b5563">Each cell shows criteria passed / total (hidden tests + candidate suite + pristine suite)</text>
+<text x="345.0" y="100.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#374151">simple-interval-merge</text>
+<text x="499.0" y="100.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#374151">simple-parse-size</text>
+<text x="653.0" y="100.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#374151">medium-order-pricing</text>
+<text x="807.0" y="100.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#374151">hard-job-scheduler</text>
+<text x="961.0" y="100.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#374151">hard-ledger-replay</text>
+<text x="16" y="153.0" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#374151">DeepSeek V4.1 Flash (free) · with</text>
+<rect x="270.0" y="130.0" width="150" height="38" rx="5" fill="#e5e7eb" stroke="#ffffff" stroke-width="1"/>
+<text x="345.0" y="153.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">—</text>
+<rect x="424.0" y="130.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="499.0" y="153.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">9/9  100%</text>
+<rect x="578.0" y="130.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="653.0" y="153.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">13/13  100%</text>
+<rect x="732.0" y="130.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="807.0" y="153.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">10/10  100%</text>
+<rect x="886.0" y="130.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="961.0" y="153.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">12/12  100%</text>
+<text x="16" y="189.0" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#374151">DeepSeek V4.1 Flash (free) ·</text>
+<text x="16" y="202.0" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#374151">without</text>
+<rect x="270.0" y="172.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="345.0" y="195.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">9/9  100%</text>
+<rect x="424.0" y="172.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="499.0" y="195.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">9/9  100%</text>
+<rect x="578.0" y="172.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="653.0" y="195.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">13/13  100%</text>
+<rect x="732.0" y="172.0" width="150" height="38" rx="5" fill="#e5e7eb" stroke="#ffffff" stroke-width="1"/>
+<text x="807.0" y="195.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">—</text>
+<rect x="886.0" y="172.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="961.0" y="195.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">12/12  100%</text>
+<text x="16" y="237.0" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#374151">Muse Ember 1.1 (free) · with</text>
+<rect x="270.0" y="214.0" width="150" height="38" rx="5" fill="#e5e7eb" stroke="#ffffff" stroke-width="1"/>
+<text x="345.0" y="237.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">—</text>
+<rect x="424.0" y="214.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="499.0" y="237.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">9/9  100%</text>
+<rect x="578.0" y="214.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="653.0" y="237.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">13/13  100%</text>
+<rect x="732.0" y="214.0" width="150" height="38" rx="5" fill="#e5e7eb" stroke="#ffffff" stroke-width="1"/>
+<text x="807.0" y="237.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">—</text>
+<rect x="886.0" y="214.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="961.0" y="237.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">12/12  100%</text>
+<text x="16" y="279.0" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#374151">Muse Ember 1.1 (free) · without</text>
+<rect x="270.0" y="256.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="345.0" y="279.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">9/9  100%</text>
+<rect x="424.0" y="256.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="499.0" y="279.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">9/9  100%</text>
+<rect x="578.0" y="256.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="653.0" y="279.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">13/13  100%</text>
+<rect x="732.0" y="256.0" width="150" height="38" rx="5" fill="#e5e7eb" stroke="#ffffff" stroke-width="1"/>
+<text x="807.0" y="279.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">—</text>
+<rect x="886.0" y="256.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="961.0" y="279.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">12/12  100%</text>
+<text x="16" y="321.0" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#374151">SubQ Savant 1.4 (free) · with</text>
+<rect x="270.0" y="298.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="345.0" y="321.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">9/9  100%</text>
+<rect x="424.0" y="298.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="499.0" y="321.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">9/9  100%</text>
+<rect x="578.0" y="298.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="653.0" y="321.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">13/13  100%</text>
+<rect x="732.0" y="298.0" width="150" height="38" rx="5" fill="#e5e7eb" stroke="#ffffff" stroke-width="1"/>
+<text x="807.0" y="321.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">—</text>
+<rect x="886.0" y="298.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="961.0" y="321.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">12/12  100%</text>
+<text x="16" y="363.0" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#374151">SubQ Savant 1.4 (free) · without</text>
+<rect x="270.0" y="340.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="345.0" y="363.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">9/9  100%</text>
+<rect x="424.0" y="340.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="499.0" y="363.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">9/9  100%</text>
+<rect x="578.0" y="340.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="653.0" y="363.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">13/13  100%</text>
+<rect x="732.0" y="340.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="807.0" y="363.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">10/10  100%</text>
+<rect x="886.0" y="340.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="961.0" y="363.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">12/12  100%</text>
+<text x="16" y="399.0" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#374151">Ornith 1.5 9B (local Ollama, think</text>
+<text x="16" y="412.0" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#374151">off) · with</text>
+<rect x="270.0" y="382.0" width="150" height="38" rx="5" fill="#a5d3a8" stroke="#ffffff" stroke-width="1"/>
+<text x="345.0" y="405.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">8/9  89%</text>
+<rect x="424.0" y="382.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="499.0" y="405.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">9/9  100%</text>
+<rect x="578.0" y="382.0" width="150" height="38" rx="5" fill="#e5e7eb" stroke="#ffffff" stroke-width="1"/>
+<text x="653.0" y="405.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">—</text>
+<rect x="732.0" y="382.0" width="150" height="38" rx="5" fill="#e5e7eb" stroke="#ffffff" stroke-width="1"/>
+<text x="807.0" y="405.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">—</text>
+<rect x="886.0" y="382.0" width="150" height="38" rx="5" fill="#e5e7eb" stroke="#ffffff" stroke-width="1"/>
+<text x="961.0" y="405.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">—</text>
+<text x="16" y="441.0" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#374151">Ornith 1.5 9B (local Ollama, think</text>
+<text x="16" y="454.0" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#374151">off) · without</text>
+<rect x="270.0" y="424.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="345.0" y="447.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">9/9  100%</text>
+<rect x="424.0" y="424.0" width="150" height="38" rx="5" fill="#ecab88" stroke="#ffffff" stroke-width="1"/>
+<text x="499.0" y="447.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">2/9  22%</text>
+<rect x="578.0" y="424.0" width="150" height="38" rx="5" fill="#e5e7eb" stroke="#ffffff" stroke-width="1"/>
+<text x="653.0" y="447.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">—</text>
+<rect x="732.0" y="424.0" width="150" height="38" rx="5" fill="#e5e7eb" stroke="#ffffff" stroke-width="1"/>
+<text x="807.0" y="447.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">—</text>
+<rect x="886.0" y="424.0" width="150" height="38" rx="5" fill="#b0d4a3" stroke="#ffffff" stroke-width="1"/>
+<text x="961.0" y="447.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">10/12  83%</text>
+<text x="16" y="483.0" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#374151">Inkling 2 Mini (local Ollama, think</text>
+<text x="16" y="496.0" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#374151">off) · with</text>
+<rect x="270.0" y="466.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="345.0" y="489.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">9/9  100%</text>
+<rect x="424.0" y="466.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="499.0" y="489.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">9/9  100%</text>
+<rect x="578.0" y="466.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="653.0" y="489.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">13/13  100%</text>
+<rect x="732.0" y="466.0" width="150" height="38" rx="5" fill="#e5e7eb" stroke="#ffffff" stroke-width="1"/>
+<text x="807.0" y="489.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">—</text>
+<rect x="886.0" y="466.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="961.0" y="489.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">12/12  100%</text>
+<text x="16" y="525.0" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#374151">Inkling 2 Mini (local Ollama, think</text>
+<text x="16" y="538.0" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#374151">off) · without</text>
+<rect x="270.0" y="508.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="345.0" y="531.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">9/9  100%</text>
+<rect x="424.0" y="508.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="499.0" y="531.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">9/9  100%</text>
+<rect x="578.0" y="508.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="653.0" y="531.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">13/13  100%</text>
+<rect x="732.0" y="508.0" width="150" height="38" rx="5" fill="#e5e7eb" stroke="#ffffff" stroke-width="1"/>
+<text x="807.0" y="531.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">—</text>
+<rect x="886.0" y="508.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="961.0" y="531.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">12/12  100%</text>
+<text x="16" y="618" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" fill="#6b7280">Cell text: criteria passed / total. Color: red = 0% to green = 100%.</text>
+</svg>

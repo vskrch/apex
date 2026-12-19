@@ -1,0 +1,13 @@
+{
+  "models": [
+    {
+      "key": "inkling-2-mini",
+      "display": "Inkling 2 Mini (local Ollama, think off)",
+      "backend": "codex-ollama",
+      "model": "inkling-2-mini:latest",
+      "timeout": 1800,
+      "think": false,
+      "ollama_context": 32768
+    }
+  ]
+}

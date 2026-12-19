@@ -1,0 +1,98 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 0,
+    "apex_commands": {},
+    "apex_used": false,
+    "skill_md_mentions": 0
+  },
+  "arm": "without",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 66.02,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "codex-ollama",
+  "cleanup_removed": [],
+  "completed": true,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_build_order_case_insensitive_and_order": true,
+    "hidden_build_order_unknown_raises": true,
+    "hidden_coupon_application_order": true,
+    "hidden_coupon_sequence_and_min_subtotals": true,
+    "hidden_fixed_coupon_capped_at_remaining_subtotal": true,
+    "hidden_inactive_coupon_ignored": true,
+    "hidden_min_subtotal_uses_original_subtotal": true,
+    "hidden_percent_rounding_is_floor": true,
+    "hidden_tax_and_shipping_use_discounted_subtotal": true,
+    "hidden_tax_excludes_shipping": true,
+    "hidden_tax_rounds_half_up_in_basis_points": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "medium",
+  "display": "Inkling 2 Mini (local Ollama, think off)",
+  "duration_s": 67.46,
+  "events": 247,
+  "grade": {
+    "completed": true,
+    "criteria": {
+      "hidden_build_order_case_insensitive_and_order": true,
+      "hidden_build_order_unknown_raises": true,
+      "hidden_coupon_application_order": true,
+      "hidden_coupon_sequence_and_min_subtotals": true,
+      "hidden_fixed_coupon_capped_at_remaining_subtotal": true,
+      "hidden_inactive_coupon_ignored": true,
+      "hidden_min_subtotal_uses_original_subtotal": true,
+      "hidden_percent_rounding_is_floor": true,
+      "hidden_tax_and_shipping_use_discounted_subtotal": true,
+      "hidden_tax_excludes_shipping": true,
+      "hidden_tax_rounds_half_up_in_basis_points": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 13,
+    "score": 1.0,
+    "task": "medium-order-pricing",
+    "total": 13
+  },
+  "grade_completed": true,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
+  "log_chars": 9222,
+  "log_gz": "bench/results/inkling-vs-existing/logs/inkling-2-mini__without__medium-order-pricing.log.gz",
+  "model": "inkling-2-mini:latest",
+  "model_key": "inkling-2-mini",
+  "rc": 0,
+  "reply": "Fixed. Changes:\n\n- `orders/service.py:4` \u2014 code matching is case-insensitive and trims surrounding whitespace; unknown codes raise `ValueError`; known inactive coupons are kept.\n- `orders/pricing.py:9` \u2014 percent coupons discount the current remaining subtotal (`remaining * value // 100`), not the original; remaining clamped at 0 after each coupon.\n- `orders/pricing.py:21` \u2014 `taxable` is the discounted subtotal (was the original); `tax` rounds half-up via `(taxable * bps + 5000) // 10000` (was truncation); shipping threshold and total now use `taxable`.\n\nExisting tests pass.",
+  "reply_chars": 580,
+  "run_id": "inkling-2-mini__without__medium-order-pricing",
+  "score": 1.0,
+  "steps": null,
+  "task": "medium-order-pricing",
+  "task_title": "Order pricing and coupon resolution",
+  "timed_out": false,
+  "timeout_s": 1800,
+  "timestamp": 1797659343.316,
+  "tokens": {
+    "cache_read": null,
+    "cache_write": null,
+    "input": null,
+    "output": null,
+    "reasoning": null,
+    "total": 15336
+  },
+  "tool_count": 3,
+  "tool_names": {},
+  "total_tokens": 15336
+}

@@ -1,0 +1,90 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 0,
+    "apex_commands": {},
+    "apex_used": false,
+    "skill_md_mentions": 0
+  },
+  "arm": "without",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 159.16,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "codex-ollama",
+  "cleanup_removed": [],
+  "completed": true,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_binary_units": true,
+    "hidden_decimal_units": true,
+    "hidden_exact_fraction_required": true,
+    "hidden_format_size_unchanged": true,
+    "hidden_invalid_strings": true,
+    "hidden_non_strings_raise_type_error": true,
+    "hidden_plain_and_bytes": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "simple",
+  "display": "Inkling 2 Mini (local Ollama, think off)",
+  "duration_s": 160.59,
+  "events": 282,
+  "grade": {
+    "completed": true,
+    "criteria": {
+      "hidden_binary_units": true,
+      "hidden_decimal_units": true,
+      "hidden_exact_fraction_required": true,
+      "hidden_format_size_unchanged": true,
+      "hidden_invalid_strings": true,
+      "hidden_non_strings_raise_type_error": true,
+      "hidden_plain_and_bytes": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 9,
+    "score": 1.0,
+    "task": "simple-parse-size",
+    "total": 9
+  },
+  "grade_completed": true,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
+  "log_chars": 11338,
+  "log_gz": "bench/results/inkling-vs-existing/logs/inkling-2-mini__without__simple-parse-size.log.gz",
+  "model": "inkling-2-mini:latest",
+  "model_key": "inkling-2-mini",
+  "rc": 0,
+  "reply": "Done. `parse_size` in `sizeof.py` now parses the string with a strict regex (digits, optional `.` + digits, optional suffix of letters), maps the suffix case-insensitively (`KB/MB/GB/TB` \u2192 powers of 1000, `KiB/MiB/GiB/TiB` \u2192 powers of 1024, `B` \u2192 1, no suffix \u2192 bytes), and computes with `Fraction` for exact arithmetic \u2014 raising `ValueError` if the result isn't a whole number of bytes or the input is otherwise invalid. `TypeError` is raised for non-`str` input. `format_size` is unchanged.\n\nThe existing tests pass.",
+  "reply_chars": 518,
+  "run_id": "inkling-2-mini__without__simple-parse-size",
+  "score": 1.0,
+  "steps": null,
+  "task": "simple-parse-size",
+  "task_title": "Byte size parser feature",
+  "timed_out": false,
+  "timeout_s": 1800,
+  "timestamp": 1797658874.873,
+  "tokens": {
+    "cache_read": null,
+    "cache_write": null,
+    "input": null,
+    "output": null,
+    "reasoning": null,
+    "total": 39327
+  },
+  "tool_count": 5,
+  "tool_names": {},
+  "total_tokens": 39327
+}

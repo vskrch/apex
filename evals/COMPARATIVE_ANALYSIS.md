@@ -364,6 +364,25 @@ Apex is not free, and on easy ceiling tasks it does not improve completion—its
 
 ---
 
+## 9. Addendum (2026-12-18): Inkling 2 Mini focused comparison
+
+A focused follow-up tested a capable local open model, `inkling-2-mini:latest` (26.4B, nvfp4, Ollama/Codex harness with `think:false`, context 32768), on 4 of the 5 tasks in both arms (8 cells; `hard-job-scheduler` was not run) and compared it with the saved runs for DeepSeek V4.1 Flash (free), Ember, SubQ, and the Qwen3.5-based Ornith 1.5 9B. Full data and graphs: [`bench/results/inkling-vs-existing/`](../bench/results/inkling-vs-existing/README.md) (generated [`report.md`](../bench/results/inkling-vs-existing/report.md)).
+
+| Task | With Apex | Without Apex |
+|---|---|---|
+| `simple-interval-merge` | 9/9, 230.2 s, 83,106 tok | 9/9, 315.1 s, 34,878 tok |
+| `simple-parse-size` | 9/9, 266.5 s, 85,983 tok | 9/9, 160.6 s, 39,327 tok |
+| `medium-order-pricing` | 13/13, 694.2 s, 246,456 tok | 13/13, 67.5 s, 15,336 tok |
+| `hard-ledger-replay` | 12/12, 1040.2 s, 329,164 tok | 12/12, 153.1 s, 33,006 tok |
+
+Aggregate: 100% completion and 100% criteria in both arms (criteria wins/losses/ties 0/0/4), **6.08× tokens** and **3.20× wall time** with Apex. All 8 records have clean `leak_audit`. This matches the OpenCode ceiling result: for Inkling, which already solves the covered tasks without help, Apex adds verification overhead without a completion benefit. The main exception remains the weaker local Ornith 9B (`simple-parse-size`: 2/9 → 9/9) and trap-style conflict/verification cases.
+
+**Code quality review** ([`bench/results/inkling-vs-existing/CODE_QUALITY.md`](../bench/results/inkling-vs-existing/CODE_QUALITY.md)): final source recovered from transcripts shows no meaningful quality difference. `medium-order-pricing` was **byte-identical** in both arms (31-line `pricing.py`, 19-line `service.py`) despite the 16.1× token / 10.3× time overhead; `simple-interval-merge` was 35 lines in both with only validation style differing; `simple-parse-size` used equivalent regex + exact arithmetic (`Decimal` vs `Fraction`); `hard-ledger-replay` was ~130 lines in both with slightly more top-level validation helpers under Apex. Neither arm added durable repository tests on these four tasks; with-Apex additionally wrote `.apex` contract/evidence files (removed before grading) and a temporary `/tmp` verification script. No debug leftovers or leak-audit hits appeared.
+
+OpenCode Go Beam Contributor could not be included: the route works via the existing OpenCode login, but the isolated harness would need access to the user's real OpenCode data/credential store (declined; isolated Go auth was not set up). The local Qwen3.8-27B model was not separately run; the existing Ornith 1.5 9B is Qwen3.5-based and is included in the comparison.
+
+---
+
 ## References and artifact map
 
 - Apex skill: `skills/apex/SKILL.md`, `skills/apex/references/*.md`, `skills/apex/scripts/apex`

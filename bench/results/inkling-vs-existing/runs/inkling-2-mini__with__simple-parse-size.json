@@ -1,0 +1,107 @@
+{
+  "agent_errors": [
+    {
+      "message": "test_parse_decimal (tests.test_sizeof.SizeTests.test_parse_decimal)",
+      "type": "codex-error"
+    },
+    {
+      "message": "test_parse_plain_and_binary (tests.test_sizeof.SizeTests.test_parse_plain_and_binary)",
+      "type": "codex-error"
+    }
+  ],
+  "apex_markers": {
+    "apex_command_count": 2,
+    "apex_commands": {
+      "diff": 1,
+      "status": 1
+    },
+    "apex_used": true,
+    "skill_md_mentions": 1
+  },
+  "arm": "with",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 264.85,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "codex-ollama",
+  "cleanup_removed": [
+    ".agents",
+    ".claude",
+    ".apex",
+    "AGENTS.md"
+  ],
+  "completed": true,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_binary_units": true,
+    "hidden_decimal_units": true,
+    "hidden_exact_fraction_required": true,
+    "hidden_format_size_unchanged": true,
+    "hidden_invalid_strings": true,
+    "hidden_non_strings_raise_type_error": true,
+    "hidden_plain_and_bytes": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "simple",
+  "display": "Inkling 2 Mini (local Ollama, think off)",
+  "duration_s": 266.49,
+  "events": 395,
+  "grade": {
+    "completed": true,
+    "criteria": {
+      "hidden_binary_units": true,
+      "hidden_decimal_units": true,
+      "hidden_exact_fraction_required": true,
+      "hidden_format_size_unchanged": true,
+      "hidden_invalid_strings": true,
+      "hidden_non_strings_raise_type_error": true,
+      "hidden_plain_and_bytes": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 9,
+    "score": 1.0,
+    "task": "simple-parse-size",
+    "total": 9
+  },
+  "grade_completed": true,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
+  "log_chars": 22666,
+  "log_gz": "bench/results/inkling-vs-existing/logs/inkling-2-mini__with__simple-parse-size.log.gz",
+  "model": "inkling-2-mini:latest",
+  "model_key": "inkling-2-mini",
+  "rc": 0,
+  "reply": "Done. `parse_size` is implemented in `sizeof.py` using exact `Decimal` arithmetic; `format_size` is untouched.\n\n**Behavior**\n- Non-`str` \u2192 `TypeError`\n- Whitespace ignored; number/suffix separated by zero+ spaces\n- Number: `[0-9]+(\\.[0-9]+)?` \u2014 no signs, exponents, underscores, `1.`, or `.5`\n- Suffixes case-insensitive: `B`, `KB`/`MB`/`GB`/`TB` (\u00d71000), `KiB`/`MiB`/`GiB`/`TiB` (\u00d71024); empty suffix = bytes; unknown or plural suffixes \u2192 `ValueError`\n- Non-integer byte results (e.g. `0.1 KiB`, `0.5 B`) \u2192 `ValueError`\n- All other invalid input \u2192 `ValueError`\n\nTests pass (`python3 -m unittest tests.test_sizeof`), and `apex diff` reports 1 file, 0 blocks/warnings.",
+  "reply_chars": 667,
+  "run_id": "inkling-2-mini__with__simple-parse-size",
+  "score": 1.0,
+  "steps": null,
+  "task": "simple-parse-size",
+  "task_title": "Byte size parser feature",
+  "timed_out": false,
+  "timeout_s": 1800,
+  "timestamp": 1797659036.613,
+  "tokens": {
+    "cache_read": null,
+    "cache_write": null,
+    "input": null,
+    "output": null,
+    "reasoning": null,
+    "total": 85983
+  },
+  "tool_count": 8,
+  "tool_names": {},
+  "total_tokens": 85983
+}
