@@ -10,7 +10,7 @@ Start from `.apex/work/review-brief.md` if it exists; it holds the requirements,
 
 Then:
 1. Read the diff yourself: `git diff <base>` plus untracked files listed in the brief. Read the surrounding code, the callers of anything whose signature or behaviour changed, and the repository's trusted rules (`AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, CI).
-2. For each criterion, find the code that satisfies it and the evidence that proves it. Confirm the oracle in the contract actually tests the criterion (not a nearby behaviour), and rerun an oracle when its result decides your verdict and it is stale, missing, doubtful or a zero-test run. Record the commands you ran.
+2. Check the original source for omitted requirements. Flag unavailable evidence and challenge any proof limits. For each criterion, find the code that satisfies it and the evidence that proves it. Confirm the oracle in the contract actually tests the criterion (not a nearby behaviour), and rerun an oracle when its result decides your verdict and it is stale, missing, doubtful or a zero-test run. Record the commands you ran.
 3. Review in passes: requirements, correctness and edge cases, regressions, security and data, test validity (would the new tests fail without the change?), scope/simplicity, operability and docs. Follow the skill's `references/code-review.md` if you can find it under `.claude/skills/apex/` or `.agents/skills/apex/`.
 4. Give each finding `file:line`, the criterion or invariant, impact and fix. Do not count linter/style noise. For especially risky changes, run a second independent pass or say a second reviewer is needed.
 5. Reply in exactly this format and nothing else:

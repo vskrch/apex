@@ -321,7 +321,9 @@ block_text() {
   done
   printf '%s\n' "$START_MARK" '## Engineering quality' ''
   printf '%s\n' "Before changing code, read \`.agents/skills/$SKILL_NAME/SKILL.md\` and follow it."
-  printf '%s\n' "Verified commands and repo facts live in \`.apex/config.json\`; lessons in \`.apex/lessons.md\`."
+  printf '%s\n' "Start with \`python3 .agents/skills/$SKILL_NAME/scripts/apex status\` before editing."
+  printf '%s\n' 'Risk takes priority over patch size. Use Rigorous for privacy, security, and shared data isolation, even for one line.'
+  printf '%s\n' "Before reporting success, run \`python3 .agents/skills/$SKILL_NAME/scripts/apex diff\` for Lightweight work or \`python3 .agents/skills/$SKILL_NAME/scripts/apex check\` for Standard and Rigorous work. Report the result or blocker."
   printf '%s\n' "$END_MARK"
 }
 

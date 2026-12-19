@@ -238,6 +238,41 @@ class PromiseTests(unittest.TestCase):
 
     # ------------------------------------------------------------ gates and flow
 
+    def test_nested_projects_need_coverage_confirmation(self):
+        repo = self.repo()
+        repo.write("apps/web/package.json", "{}")
+        repo.write("apps/api/tests/test_orders.py", "")
+        repo.write("package.json", '{"scripts":{"test":"node --test"}}')
+        result = repo.apex("discover")
+        self.assertEqual(json.loads(result.stdout)["commands"]["test"]["run"], "npm test")
+        self.assertIn("apps/web", result.stderr)
+        self.assertIn("apps/api", result.stderr)
+
+    def test_empty_and_skipped_runner_summaries(self):
+        repo = self.repo()
+        for summary, expected in (
+            ("ℹ tests 0\nℹ suites 0\nℹ pass 0\nℹ fail 0", 1),
+            ("# tests 0\n# suites 0\n# pass 0\n# fail 0", 1),
+            ("# tests 2\n# suites 0\n# pass 0\n# fail 0\n# skipped 2", 1),
+            ("Ran 2 tests in 0.001s\n\nOK (skipped=2)", 1),
+            ("2 skipped in 0.02s", 1),
+            ("2 skipped, 1 warning in 0.04s", 1),
+            ("1..0 # SKIP no tests", 1),
+            ("TAP version 13\n1..2\nok 1 # SKIP\nok 2 # skip later", 1),
+            ("TAP version 13\n1..2\nok 1 # SKIP\nok 2 - genuine pass", 0),
+            ("Tests: 2 skipped, 2 total", 1),
+            ("ℹ tests 2\nℹ suites 0\nℹ pass 1\nℹ fail 0\nℹ skipped 1", 0),
+            ("Ran 2 tests in 0.001s\n\nOK (skipped=1)", 0),
+            ("1 passed, 2 skipped in 0.02s", 0),
+            ("Tests: 2 skipped, 1 passed, 3 total", 0),
+            ("build successful, 0 warnings", 0),
+        ):
+            with self.subTest(summary=summary):
+                proc = repo.apex("run", "--", sys.executable, "-c", "print(%r)" % summary)
+                self.assertEqual(proc.returncode, expected, proc.stdout)
+        repo.write_config({"commands": {"test": {"run": "echo '# tests 0'"}}})
+        self.assertEqual(repo.apex("verify", "test").returncode, 1)
+
     def test_evidence_gate_matrix(self):
         # stale evidence
         repo = self.repo()

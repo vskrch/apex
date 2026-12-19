@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "base": "origin/main",
+  "commands": {
+    "test": {
+      "run": "python3 -m unittest discover -s tests",
+      "source": "tests/ contains test_*.py",
+      "verified": false
+    },
+    "test_one": {
+      "run": "python3 -m unittest {target}",
+      "source": "derived from test",
+      "verified": false
+    }
+  },
+  "test_globs": [
+    "**/test_*.py",
+    "**/*_test.py",
+    "**/tests/**",
+    "**/test/**",
+    "**/Tests/**",
+    "**/__tests__/**",
+    "**/*.test.*",
+    "**/*.spec.*",
+    "**/*Test.java",
+    "**/*Tests.java",
+    "**/*IT.java",
+    "**/*_test.go",
+    "**/*_test.rb",
+    "**/*_spec.rb",
+    "**/*Test.php",
+    "**/Test*.php",
+    "**/*Test.cs",
+    "**/*Tests.cs",
+    "**/*Test.kt",
+    "**/*Spec.kt",
+    "**/*Test.swift",
+    "**/*Tests.swift",
+    "**/*Test.scala",
+    "**/*Spec.scala",
+    "**/*.feature",
+    "**/spec/**",
+    "**/specs/**",
+    "**/e2e/**",
+    "**/cypress/**"
+  ],
+  "protected": [
+    ".github/workflows/check.yml",
+    "**/.env",
+    "**/.env.*",
+    "!**/.env.example",
+    "!**/.env.sample",
+    "!**/.env.template"
+  ],
+  "sleep_paths": [],
+  "issue_key": "[A-Z][A-Z0-9]+-[0-9]+",
+  "instructions": [],
+  "frameworks": [],
+  "ci": [
+    ".github/workflows/check.yml"
+  ],
+  "sauce": false,
+  "notes": ""
+}

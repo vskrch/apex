@@ -183,6 +183,10 @@ t_pointer() {
   [ "$(count_lines "$repo/AGENTS.md" "$START")" = 1 ] || return 1
   [ "$(count_lines "$repo/AGENTS.md" "$END")" = 1 ] || return 1
 
+  grep -qF 'Risk takes priority' "$repo/AGENTS.md" || return 1
+  grep -qF 'python3 .agents/skills/apex/scripts/apex status' "$repo/AGENTS.md" || return 1
+  grep -qF 'python3 .agents/skills/apex/scripts/apex check' "$repo/AGENTS.md" || return 1
+
   repo=$TMP/ptr2
   make_repo "$repo"
   printf '# Rules\n\nkeep me\n' >"$repo/AGENTS.md"
@@ -427,6 +431,9 @@ t_e2e() {
   python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$repo/.apex/config.json" || return 1
   grep -qx 'work/' "$repo/.apex/.gitignore" || return 1
   [ -L "$repo/.claude/skills/apex" ] || return 1
+  if [ "$pkg" = "$ROOT" ]; then
+    (cd "$repo" && HOME=$HOME_DIR python3 .agents/skills/apex/scripts/apex diff --no-record) || return 1
+  fi
   before=$(snapshot "$repo")
   run_install "$pkg" "$repo" --pointer
   [ "$RC" = 0 ] && [ "$(snapshot "$repo")" = "$before" ]

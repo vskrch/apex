@@ -163,6 +163,9 @@ class EnvironmentTests(unittest.TestCase):
             proc = repo.apex("run")
             self.assertEqual(proc.returncode, 2)
             self.assertIn("no command given", proc.stderr)
+            missing_separator = repo.apex("run", "--expect-fail", "python3", "-m", "unittest")
+            self.assertEqual(missing_separator.returncode, 2)
+            self.assertIn("-- python3 -m unittest", missing_separator.stderr)
 
     def test_unknown_subcommand_exits_2(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -2508,8 +2511,122 @@ class ReviewAndCheckTests(ApexCase):
         return json.loads(self.repo.apex("status", "--json").stdout)["contract"]["snapshot"]
 
     def review(self, verdict="APPROVE", reviewer="rev", *extra):
-        return self.repo.apex("review-record", "--reviewer", reviewer, "--verdict", verdict,
-                              "--snapshot", self.snapshot(), *extra)
+        report = self.repo.write(".apex/work/result.md",
+                                 "Snapshot: %s\nVerdict: %s\nBlocking: none\n" % (self.snapshot(), verdict))
+        return self.repo.apex("review-record", "--reviewer", reviewer, "--file", str(report), *extra)
+
+    def test_guard_contract_boundaries(self):
+        self.setup_standard()
+        path = ".apex/work/contract.md"
+        original = self.repo.read(path)
+        extra = "| AC2 | new requirement | `echo new` | must | BLOCKED | |"
+        for suffix in (extra, original, "## More\n\n" + extra):
+            self.repo.write(path, original + "\n" + suffix + "\n")
+            for cmd in ("status", "evidence", "check", "review-brief"):
+                with self.subTest(cmd=cmd, suffix=suffix):
+                    bad = self.repo.apex(cmd)
+                    self.assertEqual(bad.returncode, 2, bad.stdout)
+                    self.assertIn("line", bad.stderr)
+        self.repo.write(path, original + "\n| Term | Level | Meaning | Owner | Area |\n|-|-|-|-|-|\n"
+                        "| launch | must | available | team | UI |\n")
+        self.assertEqual(self.repo.apex("check").returncode, 0)
+        self.repo.write(path, original.replace("works", "<observable behaviour, pass/fail>"))
+        self.assertEqual(self.repo.apex("check").returncode, 1)
+
+    def test_guard_rerun_and_resume(self):
+        cmd = 'test -z "$APEX_TEST_FAIL"'
+        self.repo.apex("run", "--", cmd)
+        self.repo.apex("diff")
+        path = ".apex/work/contract.md"
+        original = contract_text("Standard", [("AC1", "works", "`%s`" % cmd, "must", "PASS", "E1")])
+        self.repo.write(path, original)
+        self.assertEqual(self.repo.apex("check", "--no-record").returncode, 0)
+        self.repo.apex("run", "--label", "suite", "--", cmd.replace("test ", "test   "), env={"APEX_TEST_FAIL": "1"})
+        self.assertEqual(self.repo.apex("check", "--no-record").returncode, 1)
+        self.repo.apex("run", "--", cmd)
+        self.assertEqual(self.repo.apex("check", "--no-record").returncode, 1)
+        self.repo.write(path, original.replace("E1", "E4"))
+        self.assertEqual(self.repo.apex("check", "--no-record").returncode, 0)
+        self.repo.write("changed", "later")
+        status = json.loads(self.repo.apex("status", "--json").stdout)
+        self.assertEqual(status["contract"]["must_validated"], 0)
+        self.assertTrue(any("AC1" in msg and "stale" in msg for msg in status["next"]))
+
+    def test_guard_review_order_and_source(self):
+        self.setup_standard()
+        path = ".apex/work/contract.md"
+        self.repo.write(path, self.repo.read(path).replace("Standard", "Rigorous"))
+        self.assertEqual(self.review("REJECT", "spec").returncode, 1)
+        self.assertEqual(self.review("APPROVE", "standards").returncode, 0)
+        self.assertEqual(self.repo.apex("check").returncode, 1)
+        self.assertEqual(json.loads(self.repo.apex("status", "--json").stdout)["review"]["verdict"], "REJECT")
+        self.repo.apex("review-brief")
+        brief = self.repo.read(".apex/work/review-brief.md")
+        self.assertIn("Source: test", brief)
+        self.assertNotIn("--verdict", brief)
+        self.assertEqual(self.review("APPROVE", "spec").returncode, 0)
+        self.assertEqual(self.repo.apex("check").returncode, 0)
+
+    def test_guard_dependency_floor(self):
+        for path, body in (("pyproject.toml", '[project]\ndependencies=["foo"]'),
+                           ("Cargo.toml", '[dependencies]\nfoo="1"'), ("requirements.txt", "pytest==8.3.1"),
+                           ("pom.xml", "<project><dependencies/></project>"),
+                           ("app.csproj", "<Project/>"), ("package.json", '{"dependencies":{"foo":"1"}}')):
+            with self.subTest(path=path):
+                self.repo.write(path, body)
+                self.repo.apex("run", "--", "echo", "ok")
+                eid = self.repo.evidence()[-1]["id"]
+                self.repo.write(".apex/work/contract.md", contract_text("Standard", [
+                    ("AC1", "works", "`echo ok`", "must", "PASS", eid)]))
+                result = self.repo.apex("check")
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("Rigorous", result.stdout)
+                self.repo.remove(path)
+
+    def test_guard_initialized_base(self):
+        base = self.repo.git("rev-parse", "HEAD").strip()
+        self.repo.apex("contract", "init", "--base", base)
+        self.repo.write("src/change.py", "value = 1")
+        self.repo.commit("new change")
+        self.repo.apex("run", "--", "echo", "ok")
+        self.repo.write(".apex/work/contract.md", contract_text("Standard", [
+            ("AC1", "works", "`echo ok`", "must", "PASS", "E1")], base=base))
+        self.assertEqual(self.repo.apex("check", "--base", "HEAD~1").returncode, 0)
+        self.assertEqual(self.repo.apex("check", "--base", "HEAD").returncode, 1)
+
+    def test_guard_initialized_review_and_mode(self):
+        self.repo.apex("contract", "init", "--mode", "Rigorous", "--source", "TKT")
+        self.setup_standard()
+        self.assertEqual(self.repo.apex("check").returncode, 1)
+        path = ".apex/work/contract.md"
+        self.repo.write(path, self.repo.read(path).replace("Standard", "Rigorous").replace("Source: test", "Source: TKT"))
+        self.assertEqual(self.review("APPROVE", "self").returncode, 2)
+        self.assertEqual(self.repo.apex("review-record", "--reviewer", "someone", "--verdict", "APPROVE",
+                                        "--snapshot", self.snapshot()).returncode, 2)
+
+    def test_guard_negative_proof_and_review_file(self):
+        cmd = "test -e fixed || { echo missing; exit 1; }"
+        self.repo.apex("contract", "init", "--mode", "Rigorous")
+        self.repo.write("tests/test_new.py", "# new coverage\n")
+        self.repo.apex("run", "--expect-fail", "--expect-match", "missing", "--", cmd)
+        self.repo.write("fixed", "ok")
+        self.repo.apex("run", "--", cmd)
+        self.repo.apex("diff")
+        path = ".apex/work/contract.md"
+        body = contract_text("Rigorous", [("AC1", "works", "`%s`" % cmd.replace("|", r"\|"), "must", "PASS", "E2")])
+        self.repo.write(path, body)
+        self.assertIn("changed tests", self.repo.apex("check").stdout)
+        self.repo.write(path, body.replace("E2 |", "E1 E2 |"))
+        snap = self.snapshot()
+        review = "Snapshot: %s\nVerdict: APPROVE\nBlocking: none\n" % snap
+        verdict = self.repo.write(".apex/work/review.md", review + "Verdict: REJECT\n")
+        args = ("review-record", "--reviewer", "qa", "--file", str(verdict))
+        self.assertEqual(self.repo.apex(*args).returncode, 2)
+        verdict.write_text(review.replace("APPROVE", "APPROVE | REJECT"))
+        self.assertEqual(self.repo.apex(*args).returncode, 2)
+        verdict.write_text(review)
+        self.assertEqual(self.repo.apex(*args).returncode, 0)
+        self.assertEqual(self.repo.apex("check").returncode, 0)
 
     def test_rigorous_requires_a_fresh_recorded_review(self):
         self.repo.apex("run", "--", "echo", "ok")
@@ -3162,8 +3279,8 @@ class ReviewLogIntegrityTests(ApexCase):
                 ("Q1", "diff clean", "`apex diff`", "must", "PASS", "E2")]
         self.repo.write(".apex/work/contract.md", contract_text(mode="Rigorous", rows=rows))
         snap = json.loads(self.repo.apex("status", "--json").stdout)["contract"]["snapshot"]
-        self.assertEqual(self.repo.apex("review-record", "--reviewer", "r", "--verdict", "APPROVE",
-                                        "--snapshot", snap).returncode, 0)
+        report = self.repo.write(".apex/work/result.md", "Snapshot: %s\nVerdict: APPROVE\nBlocking: none\n" % snap)
+        self.assertEqual(self.repo.apex("review-record", "--reviewer", "r", "--file", str(report)).returncode, 0)
         review = self.repo.evidence()[-1]
         self.repo.remove(review["log"])
         out = self.repo.apex("evidence").stdout

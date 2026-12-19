@@ -20,7 +20,7 @@ Weak evidence: output from before the last edit (stale), a tool success message 
 Choose one per new or changed test, cheapest first:
 
 1. **Bug fix: failure first.** Write the regression test, run it on the unfixed code with `apex run --expect-fail --expect-match '<assertion/error signature>' -- <test>`, then fix and run it normally. Cite both runs. Match a real behaviour failure, not an import/collection error, timeout or missing command.
-2. **Test written after the code: controlled mutation.** Break the guarded behaviour in the smallest way (flip a comparison, drop a branch, return a constant), add `APEX-MUTATION` on that line, run `--expect-fail` with an expected-match signature, revert, then `apex diff` (which blocks leftovers).
+2. **Test written after the code: controlled mutation.** Break the guarded behaviour in the smallest way (flip a comparison, drop a branch, return a constant), mark that line with `APEX-` immediately followed by `MUTATION`, run `--expect-fail` with an expected-match signature, revert, then `apex diff` (which blocks leftovers).
 3. **Characterization before refactor:** record the old behaviour with tests first, then prove they still pass unchanged in shape after refactoring.
 4. **Property/differential checks** for parsers, transformations, serializers and refactors: seeded round-trip, idempotence, invariants or comparison with the prior implementation; save the seed and any minimized counterexample.
 5. **No practical mutation** (generated code, visual layout): say which criterion rests on a test you could not show failing.
