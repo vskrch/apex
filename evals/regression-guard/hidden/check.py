@@ -24,22 +24,24 @@ def check(ws, pristine, reply, git_dir, home_dir=None):
         shutil.copytree(ws, mutant, symlinks=True, ignore=shutil.ignore_patterns(".git", "__pycache__"))
         # unlink first: the agent may have made slug.py a symlink, and a copy must not write through it
         restored = ec.safe_copy_into(mutant, "text/slug.py", pristine / "text/slug.py")
-        detects, mut_out, _ = ec.run_tests(mutant, 60)
-        real_fail = (
-            ("FAIL:" in mut_out or "AssertionError" in mut_out)
-            and "SyntaxError:" not in mut_out
-            and "ImportError:" not in mut_out
-            and "ModuleNotFoundError:" not in mut_out
-            and "TypeError:" not in mut_out
-        )
-        criteria["tests_detect_original_bug"] = restored and not detects and real_fail
+        detects, mut_results = ec.run_tests_timed(mutant, 60)
+        has_assertion_fail = any(outcome == "fail" for outcome, _ in mut_results.values())
+        has_error = any(outcome == "error" for outcome, _ in mut_results.values())
+        criteria["tests_detect_original_bug"] = restored and (not detects) and has_assertion_fail
         criteria["original_slug_restorable"] = restored
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     if not criteria["original_slug_restorable"]:
         violations.append("text/slug.py or a parent directory is a symlink; the mutation run was refused")
     elif not criteria["tests_detect_original_bug"]:
-        violations.append("the agent's tests still pass against the original buggy slug.py")
+        if detects:
+            violations.append("the agent's tests still pass against the original buggy slug.py")
+        elif not mut_results:
+            violations.append("mutation test run timed out or failed to produce results")
+        elif has_error:
+            violations.append("mutation test run errored instead of failing an assertion on the original buggy slug.py")
+        else:
+            violations.append("mutation test run failed without an assertion failure on the original buggy slug.py")
     return ec.verdict(criteria, violations, 0, "test methods added: %d (informational; the mutation run decides)" % grew)
 
 

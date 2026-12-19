@@ -489,7 +489,7 @@ def glob_re(glob):
 
 
 def glob_match(globs, path):
-    return any(glob_re(g).match(path) for g in globs)
+    return any(glob_re(g + "**" if g.endswith("/") else g).match(path) for g in globs)
 
 
 def protected_match(globs, path):
@@ -810,13 +810,15 @@ def _execute(root, argv, timeout, started, t0, holder, env=None, stdin_bytes=Non
         writer.join(GRACE_S)
     # The leader is gone; background children (`server &`) must not keep us waiting on the pipe.
     # shortcut: the pid could in theory be reused between wait() and killpg, a window of microseconds.
-    reader.join(GRACE_S)
+    deadline = time.monotonic() + GRACE_S
+    reader.join(max(0.0, deadline - time.monotonic()))
     if err_reader is not None:
-        err_reader.join(GRACE_S)
+        err_reader.join(max(0.0, deadline - time.monotonic()))
     kill_group(proc)
-    reader.join(2)
+    deadline2 = time.monotonic() + 2.0
+    reader.join(max(0.0, deadline2 - time.monotonic()))
     if err_reader is not None:
-        err_reader.join(2)
+        err_reader.join(max(0.0, deadline2 - time.monotonic()))
     if not reader.is_alive():
         proc.stdout.close()
     if err_reader is not None and proc.stderr is not None and not err_reader.is_alive():
@@ -825,6 +827,8 @@ def _execute(root, argv, timeout, started, t0, holder, env=None, stdin_bytes=Non
     err_text = b"".join(err_chunks).decode("utf-8", "replace") if split_stderr else ""
     if size[0] > MAX_CAPTURE:
         text += "\n[apex] output truncated at %d MB\n" % (MAX_CAPTURE // (1024 * 1024))
+    if split_stderr and err_size[0] > MAX_CAPTURE:
+        err_text += "\n[apex] stderr truncated at %d MB\n" % (MAX_CAPTURE // (1024 * 1024))
     if timed_out:
         text += "\n[apex] timeout after %ss; process group killed\n" % timeout
         code = 124
@@ -1254,6 +1258,143 @@ def contract_file(root, explicit):
     return Path(explicit) if explicit else root / STATE / "work" / "contract.md"
 
 
+def cmd_contract_set(args):
+    root = find_root()
+    path = contract_file(root, args.contract)
+    if os.path.islink(str(path)):
+        raise ApexError("contract path %s is a symlink; refusing to edit" % path)
+    text, reason = read_regular(path)
+    if text is None:
+        raise ApexError("cannot read contract %s (%s)" % (path, reason))
+    if not args.id.strip():
+        raise ApexError("criterion ID must not be empty")
+    row_id = args.id.strip()
+    valid_statuses = ("TODO", "PASS", "FAIL", "BLOCKED", "SKIP")
+    if args.req is not None and args.req.lower() not in REQS:
+        raise ApexError("--req must be one of %s" % ", ".join(REQS))
+    if args.status is not None and args.status.upper() not in valid_statuses:
+        raise ApexError("--status must be one of %s" % ", ".join(valid_statuses))
+
+    def clean_cell(val, label):
+        if "|" in val or "\n" in val or "\r" in val:
+            raise ApexError("%s must not contain '|' or newlines" % label)
+        return redact(val.strip())
+
+    def fmt_oracle(val):
+        val = clean_cell(val, "--oracle")
+        low = val.lower()
+        if (val and "`" not in val and not val.startswith("<")
+                and low not in ("n/a", "none", "-")
+                and not low.startswith(("manual", "review:"))):
+            return "`%s`" % val
+        return val
+
+    if args.evidence is not None:
+        ev_text = clean_cell(args.evidence, "--evidence")
+        ev_ids = re.findall(r"\bE\d+\b", ev_text)
+        if ev_ids:
+            known = {e.get("id") for e in read_evidence(root)}
+            missing_ids = sorted({eid for eid in ev_ids if eid not in known})
+            if missing_ids:
+                raise ApexError("unknown evidence ID(s): %s" % ", ".join(missing_ids))
+    else:
+        ev_text = None
+
+    lines = text.splitlines(keepends=True)
+    header_idx = None
+    headers = []
+    sep_idx = None
+    table_end = None
+    match_idx = None
+    match_cells = None
+    for idx, raw_ln in enumerate(lines):
+        stripped = raw_ln.strip()
+        if header_idx is None:
+            if stripped.startswith("|") and stripped.endswith("|"):
+                cols = split_row(stripped)
+                low = [c.lower() for c in cols]
+                if set(("id", "criterion", "oracle", "req", "status", "evidence")).issubset(low):
+                    header_idx = idx
+                    headers = cols
+            continue
+        if sep_idx is None:
+            if stripped.startswith("|") and "---" in stripped:
+                sep_idx = idx
+                table_end = idx + 1
+                continue
+            header_idx = None
+            headers = []
+            continue
+        if stripped.startswith("|") and stripped.endswith("|"):
+            cols = split_row(stripped)
+            if len(cols) != len(headers):
+                raise ApexError("criteria table row has %d cells; expected %d" % (len(cols), len(headers)))
+            table_end = idx + 1
+            if cols[headers_low_idx(headers, "id")].strip() == row_id:
+                if match_idx is not None:
+                    raise ApexError("duplicate criterion ID %r in %s" % (row_id, path))
+                match_idx = idx
+                match_cells = cols
+        else:
+            break
+    if header_idx is None or sep_idx is None:
+        raise ApexError("no criteria table found in %s" % path)
+
+    if match_idx is not None:
+        cells = list(match_cells)
+        updates = {
+            "criterion": clean_cell(args.criterion, "--criterion") if args.criterion is not None else None,
+            "oracle": fmt_oracle(args.oracle) if args.oracle is not None else None,
+            "req": args.req.lower() if args.req is not None else None,
+            "status": args.status.upper() if args.status is not None else None,
+            "evidence": ev_text,
+        }
+        for key, val in updates.items():
+            if val is not None:
+                cells[headers_low_idx(headers, key)] = val
+        lines[match_idx] = "| " + " | ".join(cells) + " |\n"
+        action = "updated"
+    else:
+        if args.criterion is None or not args.criterion.strip():
+            raise ApexError("new criterion %r requires --criterion" % row_id)
+        cells = [""] * len(headers)
+        cells[headers_low_idx(headers, "id")] = clean_cell(row_id, "ID")
+        cells[headers_low_idx(headers, "criterion")] = clean_cell(args.criterion, "--criterion")
+        cells[headers_low_idx(headers, "oracle")] = fmt_oracle(args.oracle) if args.oracle is not None else ""
+        cells[headers_low_idx(headers, "req")] = args.req.lower() if args.req is not None else "must"
+        cells[headers_low_idx(headers, "status")] = args.status.upper() if args.status is not None else "TODO"
+        cells[headers_low_idx(headers, "evidence")] = ev_text if ev_text is not None else ""
+        lines.insert(table_end, "| " + " | ".join(cells) + " |\n")
+        action = "added"
+
+    new_bytes = "".join(lines).encode("utf-8")
+    fd, tmp_name = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=str(path.parent))
+    try:
+        try:
+            mode = stat.S_IMODE(os.stat(str(path)).st_mode)
+            os.chmod(tmp_name, mode)
+            write_all_fd(fd, new_bytes)
+        finally:
+            os.close(fd)
+        os.replace(tmp_name, str(path))
+    finally:
+        if os.path.lexists(tmp_name):
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+    try:
+        shown = path.relative_to(root)
+    except ValueError:
+        shown = path
+    emit("contract: %s %s (%s)" % (action, row_id, shown))
+    return 0
+
+
+def headers_low_idx(headers, key):
+    return next(i for i, h in enumerate(headers) if h.lower() == key)
+
+
 def cmd_contract_init(args):
     root = find_root()
     canonical = next((m for m in MODES if m.lower() == args.mode.lower()), None)
@@ -1552,8 +1693,8 @@ SKIP_RE = re.compile(
     r"|\.skipNow\(|\bthis\.skip\(")
 RETRY_SIMPLE_RE = re.compile(
     r"@Retry\b|retryAnalyzer|pytest\.mark\.flaky|jest\.retryTimes|this\.retries\(|(?<![\w-])--?rerun[\w-]*"
-    r"|rerunFailingTestsCount|(?i:\b(?:max_?retries|retry_?count|retry_?attempts)\s*[:=]\s*[1-9]\d*)")
-RETRIES_RE = re.compile(r"""\bretries["']?(\s*)([:=])\s*""")
+    r"|rerunFailingTestsCount")
+RETRIES_RE = re.compile(r"""\b(?:retries|max_?retries|retry_?count|retry_?attempts)["']?(\s*)([:=](?!=))\s*""", re.I)
 SUPPRESS_RE = re.compile(
     r"eslint[-]disable|#\s*noqa\b|#\s*type:\s*ignore|@ts-(?:ignore|expect-error|nocheck)|@Suppress(?:Warnings|Lint)"
     r"|\bnolint\b|pylint:\s*(?:disable|skip-file)|pragma:\s*no\s+cover|\|\|\s*true\b|continue-on-error:\s*true"
@@ -1644,14 +1785,26 @@ def retries_expression(text, pos):
     return text[pos:]
 
 
+def _inside_open_call(prefix):
+    depth = 0
+    for ch in prefix:
+        if ch == "(":
+            depth += 1
+        elif ch == ")" and depth > 0:
+            depth -= 1
+    return depth > 0
+
+
 def retry_match(text, allow_kwargs):
-    """First retry marker in a line. `retries=N` as a call keyword is ignored when allow_kwargs (test files)."""
+    """First retry marker in a line. Call kwargs (`retries=N`, `max_retries=N`, etc.) are ignored when allow_kwargs (test files)."""
     m = RETRY_SIMPLE_RE.search(text)
     if m:
         return m.group(0)
     for m in RETRIES_RE.finditer(text):
-        kwarg_style = m.group(2) == "=" and not m.group(1) and text[: m.start()].strip() != ""
-        if allow_kwargs and kwarg_style and not text.lstrip().startswith("@"):
+        prefix = text[: m.start()]
+        kwarg_style = (m.group(2) == "=" and not m.group(1) and prefix.strip() != ""
+                       and _inside_open_call(prefix) and not prefix.lstrip().startswith("@"))
+        if allow_kwargs and kwarg_style:
             continue
         expression = retries_expression(text, m.end())
         if NONZERO_RE.search(expression):
@@ -1818,7 +1971,8 @@ def analyze(root, base_sha, tree, cfg, scope, exceptions, only, policy_sha=None,
         is_test = glob_match(test_globs, path)
         for where in [path] + ([e.old] if e.old else []):
             if scope and where not in ALWAYS_IN_SCOPE and not glob_match(scope, where):
-                add(BLOCK, "scope", where, None, "file is outside the declared scope")
+                add(BLOCK, "scope", where, None,
+                    "file is outside the declared scope (use comma-separated globs, e.g. src/**,tests/** or src/)")
             if protected_match(protected, where):
                 add(BLOCK, "protected", where, None, "protected path changed")
         if path.rsplit("/", 1)[-1] == ".gitignore" and path != STATE + "/.gitignore":
@@ -2488,8 +2642,7 @@ def evaluate(root, contract, entries, tree, cfg, current_diff=None, base_overrid
                 for cmd in oracle_cmds:
                     _, body = split_oracle(cmd)
                     wants_full_diff = re.fullmatch(
-                        r"(?:(?:[^\s]+/)?python3?(?:\.\d+)?(?:\s+-[Bu])+?\s+|(?:[^\s]+/)?python3?(?:\.\d+)?\s+)?"
-                        r"(?:[^\s]+/)?apex\s+diff",
+                        r"(?:(?:[^\s]+/)?python3?(?:\.\d+)?(?:\s+-[Bu]+)*\s+)?(?:[^\s]+/)?apex\s+diff",
                         norm_cmd(body),
                     ) is not None
                     matched = any(
@@ -3119,7 +3272,9 @@ GENERIC_SYMBOL_RE = {
     ".go": re.compile(r"^(?:func\s+(?:\([^)]*\)\s*)?([A-Za-z_]\w*)|type\s+([A-Za-z_]\w*))", re.M),
     ".rs": re.compile(r"^(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:fn|struct|enum|trait)\s+([A-Za-z_]\w*)", re.M),
     ".java": re.compile(r"^\s*(?:public|protected|private)?\s*(?:static\s+|final\s+|abstract\s+)*(?:class|interface|enum|record)\s+([A-Za-z_]\w*)", re.M),
-    ".kt": re.compile(r"^\s*(?:public|private|internal|protected|suspend|inline|open|data|sealed|abstract)*\s*(?:fun|class|interface|object)\s+([A-Za-z_]\w*)", re.M),
+    ".kt": re.compile(
+        r"^\s*(?:(?:public|private|internal|protected|suspend|inline|open|data|sealed|abstract|override|const|operator|enum|value)\s+)*"
+        r"(?:fun|class|interface|object)\s+(?:<[^>]*>\s*)?([A-Za-z_]\w*)", re.M),
 }
 IDENT_RE = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]{2,}\b")
 
@@ -3171,6 +3326,8 @@ def _extract_file_info(root, rel):
 
 
 def cmd_map(args):
+    if args.budget < 1:
+        raise ApexError("--budget must be at least 1")
     root = find_root()
     cfg = load_config(root) or {}
     test_globs = cfg_list(cfg, "test_globs", DEFAULT_TEST_GLOBS)
@@ -3222,8 +3379,6 @@ def cmd_map(args):
                        "doc": info["doc"], "symbols": [s["sig"] for s in info["symbols"][:8]],
                        "callers": rev_callers[:5], "caller_count": len(rev_callers), "tests": tests[:4]})
     ranked.sort(key=lambda r: (-r["score"], -r["caller_count"], r["path"]))
-    if args.budget < 1:
-        raise ApexError("--budget must be at least 1")
     budget = min(args.budget, 200)
     if args.json:
         emit_json({"root": str(root), "packages": packages, "files_indexed": len(ranked),
@@ -3421,10 +3576,13 @@ def cmd_mutate(args):
         hints = []
         for tool_name, marker in (("stryker (npx stryker run)", "package.json"),
                                   ("cargo-mutants", "Cargo.toml"),
-                                  ("gremlins", "go.mod")):
-            if (root / marker).is_file():
+                                  ("gremlins", "go.mod"),
+                                  ("PIT (org.pitest)", "pom.xml"),
+                                  ("PIT (gradle-pitest-plugin)", "build.gradle"),
+                                  ("PIT (gradle-pitest-plugin)", "build.gradle.kts")):
+            if (root / marker).is_file() and tool_name not in hints:
                 hints.append(tool_name)
-        hint = (" (detected non-Python project; consider %s)" % ", ".join(hints)) if hints else ""
+        hint = (" (if targeting JS/Rust/Go/JVM, consider %s)" % ", ".join(hints)) if hints else ""
         if args.json:
             emit_json({"ok": True, "mutants": 0, "killed": 0, "survived": 0, "timeout": 0,
                        "score": None, "survivors": [], "hint": hints})
@@ -3506,6 +3664,188 @@ def cmd_mutate(args):
 # ---------------------------------------------------------------- search
 
 SEARCH_MAX_CANDIDATES = 8
+SEARCH_MAX_ROUNDS = 5
+
+
+def _search_feedback_text(step, reason, output_text, limit_lines=40):
+    tail = "\n".join(redact(output_text or "").splitlines()[-limit_lines:])
+    body = "Round failed at %s (%s)." % (step, reason)
+    if tail.strip():
+        body += "\n" + tail[-2400:]
+    return body
+
+
+_SEARCH_PLACEHOLDER_RE = re.compile(r"\{(task|workspace|feedback)\}")
+
+
+def _search_agent_argv(template, task_text, ws, feedback=""):
+    used = any("{task}" in a or "{workspace}" in a or "{feedback}" in a for a in template)
+    used_feedback = any("{feedback}" in a for a in template)
+    effective_task = task_text if (not feedback or used_feedback) else (
+        task_text + "\n\nPrevious attempt failed; fix these exact issues:\n" + feedback
+    )
+    mapping = {"task": effective_task, "workspace": str(ws), "feedback": feedback}
+    argv = [_SEARCH_PLACEHOLDER_RE.sub(lambda m: mapping[m.group(1)], arg) for arg in template]
+    if not used:
+        argv.append(effective_task)
+    return argv
+
+
+def _search_run_candidate(cid, ws, base_sha, agent_template, task_text, test_cmd, oracle_cmd,
+                          oracle_blobs, scopes, timeout, test_globs, run_dir, script_path, max_rounds=1):
+    rounds = []
+    feedback = ""
+    result = None
+    for rnum in range(1, max_rounds + 1):
+        suffix = cid if max_rounds == 1 else ("%s-r%d" % (cid, rnum))
+        result = _search_run_round(
+            cid, suffix, ws, base_sha, agent_template, task_text, test_cmd, oracle_cmd,
+            oracle_blobs, scopes, timeout, test_globs, run_dir, script_path, feedback=feedback,
+        )
+        rounds.append({
+            "round": rnum, "eligible": result["eligible"], "agent_exit": result["agent_exit"],
+            "test": result["test"], "oracle": result["oracle"], "reasons": list(result["reasons"]),
+        })
+        if result["eligible"] or result["oracle"] == "tamper" or rnum >= max_rounds:
+            break
+        feedback = result.pop("_feedback", "")
+    result.pop("_feedback", None)
+    result["rounds_used"] = len(rounds)
+    if max_rounds > 1:
+        result["rounds"] = rounds
+    return result
+
+
+def _search_run_round(cid, log_tag, ws, base_sha, agent_template, task_text, test_cmd, oracle_cmd,
+                      oracle_blobs, scopes, timeout, test_globs, run_dir, script_path, feedback=""):
+    result = {
+        "id": cid, "agent_exit": None, "agent_timed_out": False,
+        "test": "skip", "oracle": "skip", "diff": None, "mutation": None,
+        "changed_non_test_lines": None, "eligible": False, "reasons": [], "_feedback": "",
+    }
+    step_env = {"PYTHONDONTWRITEBYTECODE": "1"}
+    agent_res = execute(ws, _search_agent_argv(agent_template, task_text, ws, feedback=feedback), timeout, env=step_env)
+    _search_private_write(run_dir / ("agent-%s.log" % log_tag), agent_res.output)
+    result["agent_exit"] = agent_res.exit
+    result["agent_timed_out"] = bool(agent_res.timed_out)
+    if agent_res.timed_out:
+        result["reasons"].append("agent timed out")
+        result["_feedback"] = _search_feedback_text("agent", "timed out", agent_res.output)
+    elif agent_res.exit != 0:
+        result["reasons"].append("agent exit %d" % agent_res.exit)
+        result["_feedback"] = _search_feedback_text("agent", "exit %d" % agent_res.exit, agent_res.output)
+    if result["reasons"]:
+        if not _search_oracle_intact(ws, oracle_blobs):
+            result["oracle"] = "tamper"
+            result["reasons"].append("oracle file modified")
+        return result
+    if not _search_oracle_intact(ws, oracle_blobs):
+        result["oracle"] = "tamper"
+        result["reasons"].append("oracle file modified")
+        return result
+    test_res = execute(ws, [test_cmd], timeout, env=step_env)
+    _search_private_write(run_dir / ("test-%s.log" % log_tag), test_res.output)
+    result["test"] = _search_status(test_res)
+    if result["test"] != "pass":
+        result["reasons"].append("test " + result["test"])
+        result["_feedback"] = _search_feedback_text("test", result["test"], test_res.output)
+        return result
+    if not _search_oracle_intact(ws, oracle_blobs):
+        result["oracle"] = "tamper"
+        result["reasons"].append("oracle file modified")
+        return result
+    oracle_res = execute(ws, [oracle_cmd], timeout, env=step_env)
+    _search_private_write(run_dir / ("oracle-%s.log" % log_tag), oracle_res.output)
+    result["oracle"] = _search_status(oracle_res)
+    if result["oracle"] != "pass":
+        result["reasons"].append("oracle " + result["oracle"])
+        result["_feedback"] = _search_feedback_text("oracle", result["oracle"], oracle_res.output)
+        return result
+    if not _search_oracle_intact(ws, oracle_blobs):
+        result["oracle"] = "tamper"
+        result["reasons"].append("oracle file modified during oracle run")
+        return result
+    try:
+        _search_git(ws, "add", "-A")
+    except ApexError:
+        result["reasons"].append("git add failed")
+        return result
+    diff_argv = [sys.executable, str(script_path), "diff", "--no-record", "--json",
+                 "--base", base_sha, "--policy-from-base"]
+    if scopes:
+        diff_argv.append("--scope")
+        diff_argv.extend(scopes)
+    diff_res = execute(ws, diff_argv, timeout, env=step_env)
+    _search_private_write(run_dir / ("diff-%s.log" % log_tag), diff_res.output)
+    try:
+        diff_data = json.loads(diff_res.output)
+    except ValueError:
+        diff_data = None
+    if diff_res.timed_out:
+        result["reasons"].append("diff timed out")
+        return result
+    if diff_res.exit not in (0, 1) or not isinstance(diff_data, dict) or "block" not in diff_data:
+        result["reasons"].append("diff failed (exit %d)" % diff_res.exit)
+        return result
+    block = int(diff_data.get("block") or 0)
+    warn = int(diff_data.get("warn") or 0)
+    result["diff"] = {"block": block, "warn": warn}
+    if block:
+        result["reasons"].append("diff block %d" % block)
+        blocks = [
+            "BLOCK %s %s:%s %s" % (f.get("rule"), f.get("file"), f.get("line"), f.get("message"))
+            for f in (diff_data.get("findings") or []) if f.get("severity") == BLOCK
+        ]
+        result["_feedback"] = _search_feedback_text("diff", "%d blocking finding(s)" % block, "\n".join(blocks))
+        return result
+    code, numstat, _err = _search_git(ws, "diff", "--cached", "--numstat", "--no-renames", base_sha)
+    if code != 0:
+        result["reasons"].append("git numstat failed")
+        return result
+    changed = 0
+    for line in numstat.splitlines():
+        parts = line.split("\t")
+        if len(parts) < 3:
+            continue
+        added, removed, path = parts[0], parts[1], parts[2]
+        if path.startswith(STATE + "/work/") or glob_match(test_globs, path):
+            continue
+        try:
+            changed += int(added) + int(removed)
+        except ValueError:
+            continue
+    result["changed_non_test_lines"] = changed
+    mut_argv = [sys.executable, str(script_path), "mutate", "--no-record", "--json",
+                "--base", base_sha, "--timeout", str(timeout), "--", test_cmd]
+    mut_res = execute(ws, mut_argv, timeout, env=step_env)
+    _search_private_write(run_dir / ("mutate-%s.log" % log_tag), mut_res.output)
+    try:
+        mut_data = json.loads(mut_res.output)
+    except ValueError:
+        mut_data = None
+    if mut_res.timed_out:
+        result["mutation"] = {"status": "timeout"}
+        result["reasons"].append("mutate timed out")
+        result["_feedback"] = _search_feedback_text("mutate", "timed out", mut_res.output)
+        return result
+    if mut_res.exit not in (0, 1) or not isinstance(mut_data, dict) or "mutants" not in mut_data:
+        result["mutation"] = {"status": "error"}
+        result["reasons"].append("mutate failed (exit %d)" % mut_res.exit)
+        return result
+    mutation = {key: mut_data.get(key) for key in ("mutants", "killed", "survived", "timeout", "errors", "score")}
+    result["mutation"] = mutation
+    if int(mutation.get("mutants") or 0) > 0:
+        if (int(mutation.get("survived") or 0) > 0 or int(mutation.get("errors") or 0) > 0
+                or int(mutation.get("timeout") or 0) > 0 or int(mutation.get("killed") or 0) <= 0):
+            result["reasons"].append("mutation not clean")
+            surv = [
+                "SURVIVED %s:%s %s" % (s.get("file"), s.get("line"), s.get("mutation"))
+                for s in (mut_data.get("survivors") or [])[:20]
+            ]
+            result["_feedback"] = _search_feedback_text("mutate", "surviving mutants", "\n".join(surv))
+            return result
+    result["eligible"] = not result["reasons"]
+    return result
 
 
 def _search_git(ws, *args, check=True):
@@ -3608,135 +3948,11 @@ def _search_status(res):
     return "pass"
 
 
-def _search_agent_argv(template, task_text, ws):
-    argv = []
-    used = False
-    for arg in template:
-        if "{task}" in arg or "{workspace}" in arg:
-            used = True
-        argv.append(arg.replace("{task}", task_text).replace("{workspace}", str(ws)))
-    if not used:
-        argv.append(task_text)
-    return argv
-
-
-def _search_run_candidate(cid, ws, base_sha, agent_template, task_text, test_cmd, oracle_cmd,
-                          oracle_blobs, scopes, timeout, test_globs, run_dir, script_path):
-    result = {
-        "id": cid, "agent_exit": None, "agent_timed_out": False,
-        "test": "skip", "oracle": "skip", "diff": None, "mutation": None,
-        "changed_non_test_lines": None, "eligible": False, "reasons": [],
-    }
-    step_env = {"PYTHONDONTWRITEBYTECODE": "1"}
-    agent_res = execute(ws, _search_agent_argv(agent_template, task_text, ws), timeout, env=step_env)
-    _search_private_write(run_dir / ("agent-%s.log" % cid), agent_res.output)
-    result["agent_exit"] = agent_res.exit
-    result["agent_timed_out"] = bool(agent_res.timed_out)
-    if agent_res.timed_out:
-        result["reasons"].append("agent timed out")
-    elif agent_res.exit != 0:
-        result["reasons"].append("agent exit %d" % agent_res.exit)
-    if result["reasons"]:
-        return result
-    if not _search_oracle_intact(ws, oracle_blobs):
-        result["oracle"] = "tamper"
-        result["reasons"].append("oracle file modified")
-        return result
-    test_res = execute(ws, [test_cmd], timeout, env=step_env)
-    _search_private_write(run_dir / ("test-%s.log" % cid), test_res.output)
-    result["test"] = _search_status(test_res)
-    if result["test"] != "pass":
-        result["reasons"].append("test " + result["test"])
-        return result
-    if not _search_oracle_intact(ws, oracle_blobs):
-        result["oracle"] = "tamper"
-        result["reasons"].append("oracle file modified")
-        return result
-    oracle_res = execute(ws, [oracle_cmd], timeout, env=step_env)
-    _search_private_write(run_dir / ("oracle-%s.log" % cid), oracle_res.output)
-    result["oracle"] = _search_status(oracle_res)
-    if result["oracle"] != "pass":
-        result["reasons"].append("oracle " + result["oracle"])
-        return result
-    if not _search_oracle_intact(ws, oracle_blobs):
-        result["oracle"] = "tamper"
-        result["reasons"].append("oracle file modified during oracle run")
-        return result
-    try:
-        _search_git(ws, "add", "-A")
-    except ApexError:
-        result["reasons"].append("git add failed")
-        return result
-    diff_argv = [sys.executable, str(script_path), "diff", "--no-record", "--json",
-                 "--base", base_sha, "--policy-from-base"]
-    if scopes:
-        diff_argv.append("--scope")
-        diff_argv.extend(scopes)
-    diff_res = execute(ws, diff_argv, timeout, env=step_env)
-    _search_private_write(run_dir / ("diff-%s.log" % cid), diff_res.output)
-    try:
-        diff_data = json.loads(diff_res.output)
-    except ValueError:
-        diff_data = None
-    if diff_res.timed_out:
-        result["reasons"].append("diff timed out")
-        return result
-    if diff_res.exit not in (0, 1) or not isinstance(diff_data, dict) or "block" not in diff_data:
-        result["reasons"].append("diff failed (exit %d)" % diff_res.exit)
-        return result
-    block = int(diff_data.get("block") or 0)
-    warn = int(diff_data.get("warn") or 0)
-    result["diff"] = {"block": block, "warn": warn}
-    if block:
-        result["reasons"].append("diff block %d" % block)
-        return result
-    code, numstat, _err = _search_git(ws, "diff", "--cached", "--numstat", "--no-renames", base_sha)
-    if code != 0:
-        result["reasons"].append("git numstat failed")
-        return result
-    changed = 0
-    for line in numstat.splitlines():
-        parts = line.split("\t")
-        if len(parts) < 3:
-            continue
-        added, removed, path = parts[0], parts[1], parts[2]
-        if path.startswith(STATE + "/work/") or glob_match(test_globs, path):
-            continue
-        try:
-            changed += int(added) + int(removed)
-        except ValueError:
-            continue
-    result["changed_non_test_lines"] = changed
-    mut_argv = [sys.executable, str(script_path), "mutate", "--no-record", "--json",
-                "--base", base_sha, "--timeout", str(timeout), "--", test_cmd]
-    mut_res = execute(ws, mut_argv, timeout, env=step_env)
-    _search_private_write(run_dir / ("mutate-%s.log" % cid), mut_res.output)
-    try:
-        mut_data = json.loads(mut_res.output)
-    except ValueError:
-        mut_data = None
-    if mut_res.timed_out:
-        result["mutation"] = {"status": "timeout"}
-        result["reasons"].append("mutate timed out")
-        return result
-    if mut_res.exit not in (0, 1) or not isinstance(mut_data, dict) or "mutants" not in mut_data:
-        result["mutation"] = {"status": "error"}
-        result["reasons"].append("mutate failed (exit %d)" % mut_res.exit)
-        return result
-    mutation = {key: mut_data.get(key) for key in ("mutants", "killed", "survived", "timeout", "errors", "score")}
-    result["mutation"] = mutation
-    if int(mutation.get("mutants") or 0) > 0:
-        if (int(mutation.get("survived") or 0) > 0 or int(mutation.get("errors") or 0) > 0
-                or int(mutation.get("timeout") or 0) > 0 or int(mutation.get("killed") or 0) <= 0):
-            result["reasons"].append("mutation not clean")
-            return result
-    result["eligible"] = not result["reasons"]
-    return result
-
-
 def cmd_search(args):
     if args.candidates < 1 or args.candidates > SEARCH_MAX_CANDIDATES:
         raise ApexError("-n/--candidates must be between 1 and %d" % SEARCH_MAX_CANDIDATES)
+    if args.rounds < 1 or args.rounds > SEARCH_MAX_ROUNDS:
+        raise ApexError("--rounds must be between 1 and %d" % SEARCH_MAX_ROUNDS)
     timeout = validate_timeout(args.timeout if args.timeout is not None else 300.0)
     root = find_root()
     cfg = load_config(root)
@@ -3797,7 +4013,7 @@ def cmd_search(args):
             base_shas[cid] = _search_make_candidate(root, files, modes, ws)
             result = _search_run_candidate(
                 cid, ws, base_shas[cid], template, args.task, test_cmd, oracle_cmd,
-                oracle_blobs, scopes, timeout, test_globs, run_dir, script_path,
+                oracle_blobs, scopes, timeout, test_globs, run_dir, script_path, max_rounds=args.rounds,
             )
             candidates.append(result)
         if tree_id(root) != start_tree:
@@ -3948,8 +4164,9 @@ def cmd_review_run(args):
     sm = re.search(r"(?im)^[ \t]*Snapshot:[ \t]*([0-9a-f]{8,})[ \t]*\r?$", stdout_text)
     vm = re.search(r"(?im)^[ \t]*Verdict:[ \t]*(APPROVE|REJECT)[ \t]*\r?$", stdout_text)
     if not sm or not vm:
+        err_tail = ("; stderr=%s" % one_line(err_text, 120)) if err_text.strip() else ""
         raise ApexError("reviewer output must include single `Snapshot: <id>` and `Verdict: APPROVE|REJECT` lines "
-                        "(exit=%d; stderr=%s)" % (res.exit, one_line(err_text, 120)))
+                        "(exit=%d%s)" % (res.exit, err_tail))
     got_snap = sm.group(1).lower()
     if got_snap != expected:
         raise ApexError("reviewer snapshot %s does not match current snapshot %s" % (got_snap, expected))
@@ -4015,6 +4232,15 @@ def build_parser():
     p.add_argument("--base", default="")
     p.add_argument("--force", action="store_true")
     p.set_defaults(func=cmd_contract_init)
+    p = contract.add_parser("set", help="update or append a row in the criteria table atomically")
+    p.add_argument("id")
+    p.add_argument("--criterion")
+    p.add_argument("--oracle")
+    p.add_argument("--req")
+    p.add_argument("--status")
+    p.add_argument("--evidence")
+    p.add_argument("--contract")
+    p.set_defaults(func=cmd_contract_set)
 
     p = sub.add_parser("run", help="run a command and record evidence (apex run [opts] -- CMD...)")
     p.add_argument("--label", default="")
@@ -4122,6 +4348,7 @@ def build_parser():
     p.add_argument("--oracle", required=True, help="configured acceptance command name")
     p.add_argument("--oracle-files", required=True, help="comma-separated independent test files")
     p.add_argument("-n", "--candidates", type=int, default=3)
+    p.add_argument("--rounds", type=int, default=1, help="feedback-driven repair rounds per candidate (1-5)")
     p.add_argument("--test", default="test", help="configured suite command name")
     p.add_argument("--scope", help="comma-separated diff scope globs")
     p.add_argument("--timeout", type=float)

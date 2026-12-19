@@ -5,6 +5,17 @@ All notable changes to Apex are documented here. Versioning tracks [`.claude-plu
 ## Unreleased
 
 ### Added
+- **`apex contract set <ID>`:** atomic row update/append in `.apex/work/contract.md` (validates symlinks, `|`/newlines, duplicate IDs, and unknown `E<n>` evidence IDs; preserves `start.json` and leaves `N/A`/`manual*`/`review:*` unquoted).
+- **`apex search --rounds K` (1–5):** redacted failure-feedback repair loop per isolated candidate with single-pass placeholder substitution, `tail[-2400:]`, and immediate stop on oracle tamper (including non-zero/timeout agent exits).
+- **`bench/harness.py`:** `think` boolean/level-string proxy support (e.g. `think: "xhigh"` for `bonsai-2:27b`), `reasoning_effort`, isolated 65k-context Ollama server for thinking-on runs, and `search` in `APEX_CMD_RE`.
+- **Phase 1 local validation (`bench/results/phase1-local/`):** 5 leak-clean runs — `inkling-2-mini` `hard-job-scheduler` before/after (**`1,803 s` timeout / `528,856` tok → `779.8 s` `rc=0` / `222,300` tok, -58% tokens**) plus `bonsai-2:27b` (`xhigh`) and `ornith-1.5:9b` (`high`) on non-ceiling `medium-config-layers`.
+
+### Fixed
+- **Log-proven efficiency & accuracy bugs:** `retry_match` no longer blocks domain kwargs inside open calls (`submit(make_job(), max_retries=2)`) or `==` assertions (`assert job.max_retries == 2`); trailing `/` scope globs (`jobqueue/`) expand to `/**`.
+- **Adaptive, token-lean loading:** trimmed `skills/apex/SKILL.md` from `9,827` to `6,852` bytes (-30.3% per load), fixed the unconditional `apex status` contradiction, added batching rules, and updated `install.sh`'s `AGENTS.md` pointer to skip `SKILL.md`/`status` on Fast/Lightweight work.
+- **Review hardening fixes:** `evals/evalcommon.py` `run_tests_timed` returns `(False, {})` on `code not in (0, 1)`; Kotlin multi-modifier/generic symbol regex; `evals/ambiguous-ac/hidden/check.py` clause splitting/negation/uncertainty phrasing; `evals/flaky-wait/hidden/check.py` targeted rigging attributes + `AnnAssign` value guard + dotted `setattr`; `evals/regression-guard/hidden/check.py` `run_tests_timed` `fail` vs `error`/timeout; `bench/analyze.py` scoped `checklist` arm + `timeout` marker.
+
+### Earlier in Unreleased
 - **`apex search`** (17th CLI command): deterministic Best-of-N tournament in isolated snapshot copies with `{task}`/`{workspace}` argv templates, frozen oracle-file integrity checks, configured test/oracle commands, fresh `diff --policy-from-base` gate, diff-scoped mutation gating, redacted per-candidate logs/`report.json`/`winner.patch` under `.apex/work/search/<run-id>/`, and no edits to the parent tree.
 - **Config-driven reviewer commands** in `apex review-run`: when `-- CMD` is omitted, `reviewers[NAME]` from `.apex/config.json` (argv list or shlex-split string, `{brief}` substitution, no shell) is used; this repo wires `reviewers.codex = ["codex", "exec", "-s", "read-only", "-"]`. Explicit `-- CMD` still overrides; malformed/missing config fails closed.
 - **Benchmark Phase 1 increment:** `codex-cli` frontier backend + `bench/models.frontier.json` (`frontier-ref`), non-ceiling validation gate (`meta.json` `"non_ceiling": true`, ≥2 hidden failures, ≥2 reference source files, `shortcut/` overlay), and the multi-module `medium-config-layers` candidate task.

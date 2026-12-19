@@ -3412,13 +3412,19 @@ class FrontierUpgradeTests(unittest.TestCase):
         self.repo.write("a.py", "x = 2\n")
         self.repo.apex("run", "--", "echo", "ok")
         self.repo.apex("diff")
-        rows = [
-            ("AC1", "works", "`echo ok`", "must", "PASS", "E1"),
-            ("Q2", "diff", "`python3 -B .agents/skills/apex/scripts/apex diff`", "must", "PASS", "E2"),
-        ]
-        self.repo.write(".apex/work/contract.md", contract_text(mode="Standard", rows=rows))
-        proc = self.repo.apex("evidence")
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        for oracle_cmd in (
+            "`python3 .agents/skills/apex/scripts/apex diff`",
+            "`python3 -B .agents/skills/apex/scripts/apex diff`",
+            "`python3 -Bu .agents/skills/apex/scripts/apex diff`",
+        ):
+            with self.subTest(oracle_cmd=oracle_cmd):
+                rows = [
+                    ("AC1", "works", "`echo ok`", "must", "PASS", "E1"),
+                    ("Q2", "diff", oracle_cmd, "must", "PASS", "E2"),
+                ]
+                self.repo.write(".apex/work/contract.md", contract_text(mode="Standard", rows=rows))
+                proc = self.repo.apex("evidence")
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
     def test_secret_placeholders_env_substring_and_url_placeholder(self):
         self.repo.write("cfg.py", "a = 1\n")
@@ -3902,7 +3908,15 @@ class FrontierUpgradeTests(unittest.TestCase):
         self.assertIn("oracle file modified during oracle run", candidate["reasons"])
 
     def test_map_kotlin_budget_and_mutate_non_python_hint(self):
-        self.repo.write("app/Main.kt", "class App\nsuspend fun fetchUser(id: String) = id\n")
+        self.repo.write(
+            "app/Main.kt",
+            "class App\n"
+            "public suspend fun fetchUser(id: String) = id\n"
+            "private data class UserDto(val id: String)\n"
+            "internal sealed class ResultState\n"
+            "inline fun <T> parseValue(x: T) = x\n"
+            "publicsuspend fun brokenMod() = 1\n",
+        )
         self.repo.write("package.json", '{"name":"demo"}\n')
         self.repo.commit("base")
         self.repo.write("package.json", '{"name":"demo","version":"1.0.0"}\n')
@@ -3910,10 +3924,150 @@ class FrontierUpgradeTests(unittest.TestCase):
         mp = self.repo.apex("map", "--query", "fetchUser", "--json")
         self.assertEqual(mp.returncode, 0, mp.stderr)
         syms = json.loads(mp.stdout)["entries"][0]["symbols"]
-        self.assertIn("fetchUser", syms)
+        for expected in ("App", "fetchUser", "UserDto", "ResultState", "parseValue"):
+            self.assertIn(expected, syms)
+        self.assertNotIn("brokenMod", syms)
         mut = self.repo.apex("mutate", "--json", "--", sys.executable, "-c", "print('ok')")
         self.assertEqual(mut.returncode, 0, mut.stderr)
         self.assertIn("stryker (npx stryker run)", json.loads(mut.stdout)["hint"])
+
+    def test_scope_trailing_slash_and_retry_domain_kwargs(self):
+        self.repo.write("jobqueue/scheduler.py", "def submit(job, max_retries=0):\n    return max_retries\n")
+        self.repo.write("tests/test_scheduler.py", "def test_ok():\n    assert True\n")
+        self.repo.commit("base")
+        self.repo.write("jobqueue/scheduler.py", "def submit(job, max_retries=0, retry_count=0):\n    return max_retries + retry_count\n")
+        self.repo.write(
+            "tests/test_scheduler.py",
+            "from jobqueue.scheduler import submit\n"
+            "def test_ok():\n"
+            "    job = submit(make_job(), max_retries=1, retry_count=2)\n"
+            "    assert job.max_retries == 2\n"
+            "    assert job.retry_count == 1\n"
+            "    assert job.retry_attempts == 3\n",
+        )
+        ok_diff = self.repo.apex("diff", "--no-record", "--json", "--scope", "jobqueue/", "tests/")
+        self.assertEqual(ok_diff.returncode, 0, ok_diff.stdout)
+        self.assertEqual(json.loads(ok_diff.stdout)["block"], 0)
+        # Real retry markers, decorators and bare assignments must still BLOCK.
+        self.repo.write(
+            "tests/test_scheduler.py",
+            "@flaky(max_retries=2)\n"
+            "def test_bad():\n"
+            "    max_retries = 2\n"
+            "    submit('j', max_retries=1); max_retries = 3\n"
+            "    assert True\n",
+        )
+        bad_diff = self.repo.apex("diff", "--no-record", "--json", "--only", "retry-added")
+        self.assertEqual(bad_diff.returncode, 1, bad_diff.stdout)
+        lines = [f["line"] for f in json.loads(bad_diff.stdout)["findings"]]
+        self.assertEqual(lines, [1, 3, 4])
+
+    def test_contract_set_updates_and_appends_atomically(self):
+        self.repo.write("a.py", "x = 1\n")
+        self.repo.commit("base")
+        self.repo.write("a.py", "x = 2\n")
+        init = self.repo.apex("contract", "init", "--mode", "Standard", "--task", "demo", "--scope", "a.py")
+        self.assertEqual(init.returncode, 0, init.stderr)
+        before_start = (self.repo.path / ".apex" / "work" / "start.json").read_text(encoding="utf-8")
+        self.repo.apex("run", "--label", "AC1", "--", "echo", "ok")
+        self.repo.apex("diff")
+        upd = self.repo.apex("contract", "set", "AC1", "--criterion", "works",
+                             "--oracle", "echo ok", "--status", "PASS", "--evidence", "E1")
+        self.assertEqual(upd.returncode, 0, upd.stderr)
+        q1 = self.repo.apex("contract", "set", "Q1", "--oracle", "echo ok", "--status", "PASS", "--evidence", "E1")
+        self.assertEqual(q1.returncode, 0, q1.stderr)
+        q2 = self.repo.apex("contract", "set", "Q2", "--status", "PASS", "--evidence", "E2")
+        self.assertEqual(q2.returncode, 0, q2.stderr)
+        add = self.repo.apex("contract", "set", "AC2", "--criterion", "diff clean",
+                             "--oracle", "apex diff", "--req", "must", "--status", "PASS", "--evidence", "E2")
+        self.assertEqual(add.returncode, 0, add.stderr)
+        self.assertEqual(self.repo.apex("contract", "set", "AC1", "--evidence", "E99").returncode, 2)
+        self.assertEqual(self.repo.apex("contract", "set", "AC1", "--criterion", "bad|pipe").returncode, 2)
+        self.assertEqual((self.repo.path / ".apex" / "work" / "start.json").read_text(encoding="utf-8"), before_start)
+        ev = self.repo.apex("evidence")
+        self.assertEqual(ev.returncode, 0, ev.stdout + ev.stderr)
+        self.assertEqual(self.repo.apex("contract", "set", "AC3", "--criterion", "doc note", "--oracle", "N/A").returncode, 0)
+        self.assertIn("| N/A |", (self.repo.path / ".apex" / "work" / "contract.md").read_text(encoding="utf-8"))
+
+    def test_search_rounds_feeds_back_failure_and_stops_on_tamper(self):
+        agent_script = Path(self._tmp.name) / "refine_agent.py"
+        agent_script.write_text(
+            "import os, pathlib, sys\n"
+            "name = os.path.basename(os.getcwd())\n"
+            "fb = sys.argv[1] if len(sys.argv) > 1 else ''\n"
+            "if name == 'c1':\n"
+            "    if 'AssertionError' in fb:\n"
+            "        pathlib.Path('calc.py').write_text('def add(a, b):\\n    return a + b\\n')\n"
+            "    else:\n"
+            "        pathlib.Path('calc.py').write_text('def add(a, b):\\n    return a - b\\n')\n"
+            "elif name == 'c2':\n"
+            "    pathlib.Path('tests/test_oracle.py').write_text('tampered = True\\n')\n",
+            encoding="utf-8",
+        )
+        self.repo.write("calc.py", "def add(a, b):\n    return a - b\n")
+        self.repo.write("tests/test_calc.py",
+                        "import unittest\nfrom calc import add\n"
+                        "class Visible(unittest.TestCase):\n"
+                        "    def test_small(self):\n        self.assertEqual(add(1, 2), 3)\n")
+        self.repo.write("tests/test_oracle.py",
+                        "import unittest\nfrom calc import add\n"
+                        "class Oracle(unittest.TestCase):\n"
+                        "    def test_add(self):\n        self.assertEqual(add(2, 3), 5)\n")
+        self.repo.write_config({"version": 1, "commands": {
+            "test": {"run": "python3 -B -m unittest discover -s tests -p 'test_calc.py' -q"},
+            "oracle": {"run": "python3 -B -m unittest discover -s tests -p 'test_oracle.py' -q"},
+        }, "test_globs": ["**/test_*.py", "**/tests/**"]})
+        self.repo.commit("base")
+        base_args = ["search", "--task", "fix add", "--oracle", "oracle", "--oracle-files", "tests/test_oracle.py"]
+        self.assertEqual(self.repo.apex(*base_args, "--rounds", "0", "--", sys.executable, str(agent_script)).returncode, 2)
+        self.assertEqual(self.repo.apex(*base_args, "--rounds", "6", "--", sys.executable, str(agent_script)).returncode, 2)
+        proc = self.repo.apex(*base_args, "-n", "2", "--rounds", "2", "--timeout", "20", "--json", "--",
+                              sys.executable, str(agent_script), "{feedback}")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        data = json.loads(proc.stdout)
+        by_id = {c["id"]: c for c in data["candidates"]}
+        self.assertTrue(by_id["c1"]["eligible"])
+        self.assertEqual(by_id["c1"]["rounds_used"], 2)
+        self.assertFalse(by_id["c2"]["eligible"])
+        self.assertEqual(by_id["c2"]["oracle"], "tamper")
+        self.assertEqual(by_id["c2"]["rounds_used"], 1)
+        # Non-zero exit after tampering oracle must still stop on round 1 with oracle=tamper.
+        tamper_exit = Path(self._tmp.name) / "tamper_exit.py"
+        tamper_exit.write_text("import pathlib, sys\npathlib.Path('tests/test_oracle.py').write_text('bad')\nsys.exit(3)\n", encoding="utf-8")
+        proc_te = self.repo.apex(*base_args, "-n", "1", "--rounds", "2", "--timeout", "15", "--json", "--",
+                                 sys.executable, str(tamper_exit))
+        self.assertEqual(proc_te.returncode, 1)
+        te = json.loads(proc_te.stdout)["candidates"][0]
+        self.assertEqual(te["oracle"], "tamper")
+        self.assertEqual(te["rounds_used"], 1)
+        # {task} before {feedback} must not duplicate feedback or re-expand {task} inside feedback.
+        echo_args = Path(self._tmp.name) / "echo_args.py"
+        echo_args.write_text(
+            "import pathlib, sys\n"
+            "args = sys.argv[1:]\n"
+            "assert args[0] == 'SECRET_TASK', args\n"
+            "assert '{task}' in args[1] or args[1] == '', args\n"
+            "pathlib.Path('calc.py').write_text('def add(a, b):\\n    return a + b\\n')\n",
+            encoding="utf-8",
+        )
+        proc_ph = self.repo.apex("search", "--task", "SECRET_TASK", "--oracle", "oracle",
+                                 "--oracle-files", "tests/test_oracle.py", "-n", "1", "--rounds", "2",
+                                 "--timeout", "15", "--json", "--",
+                                 sys.executable, str(echo_args), "{task}", "{feedback}")
+        self.assertEqual(proc_ph.returncode, 0, proc_ph.stdout + proc_ph.stderr)
+        # Direct unit check of placeholder order + tail preservation.
+        import importlib.machinery
+        import importlib.util
+        spec = importlib.util.spec_from_loader(
+            "apex_mod_chk",
+            importlib.machinery.SourceFileLoader("apex_mod_chk", str(ROOT / "skills" / "apex" / "scripts" / "apex")),
+        )
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        rendered = mod._search_agent_argv(["cmd", "{task}", "{feedback}"], "SECRET_TASK", Path("/tmp/ws"), "saw {task} err")
+        self.assertEqual(rendered, ["cmd", "SECRET_TASK", "saw {task} err"])
+        long_fb = mod._search_feedback_text("oracle", "fail", ("x" * 200 + "\n") * 15 + "FINAL_ASSERTION_ERROR")
+        self.assertIn("FINAL_ASSERTION_ERROR", long_fb)
 
 
 if __name__ == "__main__":

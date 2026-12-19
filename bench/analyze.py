@@ -18,8 +18,8 @@ BENCH = ROOT / "bench"
 TASKS_DIR = BENCH / "tasks"
 RESULTS_DIR = BENCH / "results"
 DIFF_ORDER = {"simple": 0, "medium": 1, "hard": 2, "unknown": 3}
-COLORS = {"with": "#2563eb", "without": "#ea580c"}
-ARM_LABEL = {"with": "With Apex", "without": "Without Apex"}
+COLORS = {"with": "#2563eb", "without": "#ea580c", "checklist": "#0d9488"}
+ARM_LABEL = {"with": "With Apex", "without": "Without Apex", "checklist": "Checklist"}
 
 
 def load_models(path):
@@ -272,7 +272,9 @@ def run_cells(record, total_criteria):
     return {"score": record.get("score") if record.get("score") is not None else 0.0,
             "passed": passed, "total": len(criteria) or total_criteria,
             "completed": bool(record.get("completed")),
-            "timed_out": bool(record.get("timed_out"))}
+            "timed_out": bool(record.get("timed_out")),
+            "tokens": record_tokens(record),
+            "duration_s": record.get("duration_s")}
 
 
 def build_data(runs, models, tasks):
@@ -295,9 +297,13 @@ def build_data(runs, models, tasks):
             model_meta[key] = {"key": key, "display": sample.get("display", key),
                                "backend": sample.get("backend", "unknown"), "model": sample.get("model", "")}
     arms = ["with", "without"]
-    if any(r.get("arm") == "checklist" for r in runs):
+    has_checklist = any(r.get("arm") == "checklist" for r in runs)
+    if has_checklist:
         arms.append("checklist")
-    expected_pairs = [(key, name, arm) for key in model_keys for name in task_names for arm in arms]
+    expected_pairs = [(key, name, arm) for key in model_keys for name in task_names for arm in ("with", "without")]
+    if has_checklist:
+        checklist_cells = sorted({(r.get("model_key"), r.get("task")) for r in runs if r.get("arm") == "checklist"})
+        expected_pairs += [(k, t, "checklist") for k, t in checklist_cells if k in model_meta and t in task_meta]
     missing = [{"model_key": k, "task": t, "arm": a} for k, t, a in expected_pairs
                if (k, t, a) not in by_key and not any(
                    r.get("infra_error") and r.get("model_key") == k and r.get("task") == t and r.get("arm") == a
@@ -537,6 +543,27 @@ def write_report(data, out_dir):
                 stats.get("timeout_runs", 0),
                 coverage,
             ))
+    checklist_models = [k for k in models if summary[k]["arms"].get("checklist", {}).get("runs", 0) > 0]
+    if checklist_models:
+        lines += [
+            "",
+            "## Checklist control arm",
+            "",
+            "| Model | Task | Completed | Criteria | Tokens | Duration |",
+            "|---|---|---|---:|---:|---:|",
+        ]
+        for key in checklist_models:
+            display = data["model_meta"][key]["display"]
+            for name in data["tasks"]:
+                cell = data["matrix"][key][name].get("checklist")
+                if cell is None:
+                    continue
+                dur = "—" if cell.get("duration_s") is None else "%.1f s" % float(cell["duration_s"])
+                lines.append("| %s | `%s` | %s%s | %d/%d | %s | %s |" % (
+                    display, name, "✓" if cell["completed"] else "✗",
+                    " timeout" if cell.get("timed_out") else "",
+                    cell["passed"], cell["total"], fmt_int(cell.get("tokens")), dur,
+                ))
     lines += [
         "",
         "## Completion by model",

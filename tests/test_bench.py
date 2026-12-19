@@ -432,6 +432,30 @@ class NonCeilingGateTests(unittest.TestCase):
             self.assertTrue(any("pristine visible suite" in e for e in result["errors"]), result["errors"])
             self.assertFalse(result["shortcut"]["pristine_suite"])
 
+    def test_analyze_checklist_arm_scopes_missing_and_renders_section(self):
+        import analyze
+        models = [{"key": "m1", "display": "Model 1", "backend": "codex-ollama", "model": "m1", "timeout": 600}]
+        tasks = [
+            {"name": "t1", "title": "T1", "difficulty": "medium", "description": "d1", "hidden_criteria": 2},
+            {"name": "t2", "title": "T2", "difficulty": "simple", "description": "d2", "hidden_criteria": 2},
+        ]
+        runs = [
+            {"run_id": "m1__with__t1", "model_key": "m1", "task": "t1", "arm": "with", "completed": True, "score": 1.0,
+             "total_tokens": 200, "duration_s": 10.0, "criteria": {"a": True, "b": True}},
+            {"run_id": "m1__without__t1", "model_key": "m1", "task": "t1", "arm": "without", "completed": False, "score": 0.5,
+             "total_tokens": 100, "duration_s": 5.0, "criteria": {"a": True, "b": False}},
+            {"run_id": "m1__checklist__t1", "model_key": "m1", "task": "t1", "arm": "checklist", "completed": True, "score": 1.0,
+             "total_tokens": 150, "duration_s": 8.0, "criteria": {"a": True, "b": True}},
+        ]
+        data = analyze.build_data(runs, models, tasks)
+        self.assertFalse(any(m["arm"] == "checklist" for m in data["missing"]), data["missing"])
+        with tempfile.TemporaryDirectory() as tmp:
+            analyze.write_report(data, Path(tmp))
+            report = (Path(tmp) / "report.md").read_text(encoding="utf-8")
+            self.assertIn("## Checklist control arm", report)
+            self.assertIn("150", report)
+            self.assertIn("8.0 s", report)
+
 
 if __name__ == "__main__":
     unittest.main()

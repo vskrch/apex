@@ -43,7 +43,7 @@ sys.path.insert(0, str(BENCH))
 import grade  # noqa: E402
 
 APEX_CMD_RE = re.compile(
-    r"\bapex[\"'\s]+(status|discover|verify|contract|run|flaky|diff|secrets|evidence|check|review-brief|review-record|review-run|oracle|map|mutate)\b"
+    r"\bapex[\"'\s]+(status|discover|verify|contract|run|flaky|diff|secrets|evidence|check|review-brief|review-record|review-run|oracle|map|mutate|search)\b"
 )
 SKILL_RE = re.compile(r"SKILL\.md")
 SKILL_TOOL_RE = re.compile(r'"(?:id|skill)"\s*:\s*"(?:apex:)?apex"', re.I)
@@ -374,21 +374,27 @@ def run_opencode(model_cfg, ws, extract_dir, prompt, timeout, retries, retry_sle
     return parsed
 
 
-def force_think_false(body):
-    """Return an Ollama /v1/responses request body with `think: false`."""
+def force_think_value(body, value):
+    """Return an Ollama /v1/responses request body with `think` set to the given bool or level string."""
     try:
         data = json.loads(body.decode("utf-8"))
     except (ValueError, UnicodeDecodeError):
         return body
-    if isinstance(data, dict) and data.get("think") is not False:
-        data["think"] = False
+    if isinstance(data, dict) and data.get("think") != value:
+        data["think"] = value
         return json.dumps(data).encode("utf-8")
     return body
+
+
+def force_think_false(body):
+    """Return an Ollama /v1/responses request body with `think: false`."""
+    return force_think_value(body, False)
 
 
 class _ShimHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     upstream_port = 11434
+    think_value = False
 
     def log_message(self, *_args):
         return
@@ -396,8 +402,8 @@ class _ShimHandler(BaseHTTPRequestHandler):
     def _forward(self):
         length = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(length) if length else b""
-        if self.path.startswith("/v1/responses"):
-            body = force_think_false(body)
+        if self.path.startswith("/v1/responses") and self.think_value is not None:
+            body = force_think_value(body, self.think_value)
         headers = {k: v for k, v in self.headers.items()
                    if k.lower() not in ("host", "content-length", "connection")}
         headers["Content-Length"] = str(len(body))
@@ -430,16 +436,21 @@ class _ShimHandler(BaseHTTPRequestHandler):
 
 
 class ThinkFalseShim:
-    """Loopback Ollama proxy that forces disabled model thinking on /v1/responses."""
+    """Loopback Ollama proxy that forces a configured `think` boolean on /v1/responses."""
 
-    def __init__(self, upstream_port=11434):
+    def __init__(self, upstream_port=11434, think_value=False):
         self.upstream_port = upstream_port
+        self.think_value = think_value
         self.server = None
         self.thread = None
         self.port = None
 
     def __enter__(self):
-        handler_cls = type("BoundShimHandler", (_ShimHandler,), {"upstream_port": self.upstream_port})
+        handler_cls = type(
+            "BoundShimHandler",
+            (_ShimHandler,),
+            {"upstream_port": self.upstream_port, "think_value": self.think_value},
+        )
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
         self.port = self.server.server_address[1]
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -531,20 +542,24 @@ def run_codex_ollama(model_cfg, ws, extract_dir, prompt, timeout, retries, retry
     codex_home.mkdir(parents=True, exist_ok=True)
     env["CODEX_HOME"] = str(codex_home)
     reply_path = extract_dir / "codex-reply.md"
-    think_off = model_cfg.get("think") is False
+    think_cfg = model_cfg.get("think")
+    reasoning_effort = model_cfg.get("reasoning_effort")
     ollama_ctx = model_cfg.get("ollama_context")
     ollama = None
     shim = None
-    if think_off:
+    if think_cfg is not None or ollama_ctx:
         upstream_port = 11434
         if ollama_ctx:
             ollama = OllamaServer(int(ollama_ctx))
             ollama.__enter__()
             upstream_port = ollama.port
-        shim = ThinkFalseShim(upstream_port)
+        shim = ThinkFalseShim(upstream_port, think_value=think_cfg if isinstance(think_cfg, (bool, str)) else None)
         shim.__enter__()
         env["OLLAMA_SHIM_KEY"] = "local-shim"
     try:
+        extra_cfg = []
+        if reasoning_effort:
+            extra_cfg += ["-c", 'model_reasoning_effort="%s"' % reasoning_effort]
         if shim is not None:
             cmd = [
                 "codex", "exec", "-m", cfg, "--ignore-user-config", "--ephemeral",
@@ -556,15 +571,14 @@ def run_codex_ollama(model_cfg, ws, extract_dir, prompt, timeout, retries, retry
                 "-c", 'model_providers.ollama-shim.base_url="http://127.0.0.1:%d/v1"' % shim.port,
                 "-c", 'model_providers.ollama-shim.wire_api="responses"',
                 "-c", 'model_providers.ollama-shim.env_key="OLLAMA_SHIM_KEY"',
-                prompt,
-            ]
+            ] + extra_cfg + [prompt]
         else:
             cmd = [
                 "codex", "exec", "--oss", "--local-provider", "ollama", "-m", cfg,
                 "--ignore-user-config", "--ephemeral", "--sandbox", "workspace-write",
                 "-C", str(ws), "--output-last-message", str(reply_path),
-                "-c", 'approval_policy="never"', prompt,
-            ]
+                "-c", 'approval_policy="never"',
+            ] + extra_cfg + [prompt]
         attempt_records = []
         total_start = time.monotonic()
         rc = None

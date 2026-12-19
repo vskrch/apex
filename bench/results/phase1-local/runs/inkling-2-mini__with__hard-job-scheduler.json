@@ -1,0 +1,106 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 22,
+    "apex_commands": {
+      "check": 2,
+      "contract": 12,
+      "diff": 3,
+      "evidence": 2,
+      "run": 2,
+      "status": 1
+    },
+    "apex_used": true,
+    "skill_md_mentions": 1,
+    "skill_tool_calls": 0
+  },
+  "arm": "with",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 777.93,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "codex-ollama",
+  "cleanup_removed": [
+    ".agents",
+    ".claude",
+    ".apex",
+    "AGENTS.md"
+  ],
+  "completed": true,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_add_validation": true,
+    "hidden_cycles_raise_before_handler": true,
+    "hidden_dependencies_gate_readiness": true,
+    "hidden_dependency_failure_does_not_block_unrelated_high_priority_jobs": true,
+    "hidden_priority_and_fifo_tiebreak": true,
+    "hidden_retry_exhaustion_blocks_transitive_dependents": true,
+    "hidden_retry_succeeds_after_transient_failure": true,
+    "hidden_unknown_dependency_raises_before_handler": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "hard",
+  "display": "Inkling 2 Mini (local Ollama, think off)",
+  "duration_s": 779.84,
+  "events": 695,
+  "final_attempt_duration_s": 777.93,
+  "grade": {
+    "completed": true,
+    "criteria": {
+      "hidden_add_validation": true,
+      "hidden_cycles_raise_before_handler": true,
+      "hidden_dependencies_gate_readiness": true,
+      "hidden_dependency_failure_does_not_block_unrelated_high_priority_jobs": true,
+      "hidden_priority_and_fifo_tiebreak": true,
+      "hidden_retry_exhaustion_blocks_transitive_dependents": true,
+      "hidden_retry_succeeds_after_transient_failure": true,
+      "hidden_unknown_dependency_raises_before_handler": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 10,
+    "score": 1.0,
+    "task": "hard-job-scheduler",
+    "total": 10
+  },
+  "grade_completed": true,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
+  "log_chars": 39108,
+  "log_gz": "bench/results/phase1-local/logs/inkling-2-mini__with__hard-job-scheduler.log.gz",
+  "model": "inkling-2-mini:latest",
+  "model_key": "inkling-2-mini",
+  "rc": 0,
+  "reply": "Done \u2014 scheduler is implemented and `apex check` passes.\n\n**Changes**\n- `jobqueue/scheduler.py`: graph validation (`UnknownDependency`, `CycleError` incl. self-deps, no handler calls on failure), ready-job selection by priority then insertion order, immediate retry of a failed job while retries remain, `failed`/`blocked`/`succeeded` bookkeeping with transitive dependent blocking, and `order`/`attempts` per attempt. `add()` also rejects empty/whitespace ids and negative/non-int `max_retries` (bools excluded).\n- `tests/test_scheduler.py`: added behavior tests covering validation, deps, retries, and blocking.\n\n**Verification** \u2014 `apex check` PASS; 10/10 tests pass via `apex run --label AC1` (E2).",
+  "reply_chars": 702,
+  "run_id": "inkling-2-mini__with__hard-job-scheduler",
+  "score": 1.0,
+  "steps": null,
+  "task": "hard-job-scheduler",
+  "task_title": "Dependency-aware retrying scheduler",
+  "timed_out": false,
+  "timeout_s": 900,
+  "timestamp": 1797681122.687,
+  "tokens": {
+    "cache_read": null,
+    "cache_write": null,
+    "input": null,
+    "output": null,
+    "reasoning": null,
+    "total": 222300
+  },
+  "tool_count": 22,
+  "tool_names": {},
+  "total_tokens": 222300
+}

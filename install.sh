@@ -338,10 +338,10 @@ block_text() {
     i=$((i + 1))
   done
   printf '%s\n' "$START_MARK" '## Engineering quality' ''
-  printf '%s\n' "Before changing code, read \`.agents/skills/$SKILL_NAME/SKILL.md\` and follow it."
-  printf '%s\n' "Start with \`python3 .agents/skills/$SKILL_NAME/scripts/apex status\` before editing."
-  printf '%s\n' 'Risk takes priority over patch size. Use Rigorous for privacy, security, and shared data isolation, even for one line.'
-  printf '%s\n' "Before reporting success, run \`python3 .agents/skills/$SKILL_NAME/scripts/apex diff\` for Lightweight work or \`python3 .agents/skills/$SKILL_NAME/scripts/apex check\` for Standard and Rigorous work. Report the result or blocker."
+  printf '%s\n' "For non-trivial code changes (features, bugs, refactors, risk triggers, or code review), read \`.agents/skills/$SKILL_NAME/SKILL.md\` and follow it; skip it for Q&A, typos, comments, formatting, or throwaway spikes."
+  printf '%s\n' "For Standard or Rigorous work, start with \`python3 .agents/skills/$SKILL_NAME/scripts/apex status\`; skip it for Fast/Spike or Lightweight changes. Batch apex calls in one shell step."
+  printf '%s\n' 'Risk takes priority over patch size: use Rigorous for privacy, security, payments, or shared data isolation, even for one line.'
+  printf '%s\n' "Before finishing, run \`python3 .agents/skills/$SKILL_NAME/scripts/apex diff --no-record\` for Lightweight work or \`python3 .agents/skills/$SKILL_NAME/scripts/apex check\` for Standard/Rigorous. Report the result or blocker."
   printf '%s\n' "$END_MARK"
 }
 

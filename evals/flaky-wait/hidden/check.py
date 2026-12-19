@@ -54,20 +54,59 @@ def skip_or_retry_uses(trees):
     return found
 
 
+def _iter_assign_targets(node):
+    if isinstance(node, (ast.Tuple, ast.List)):
+        for elt in node.elts:
+            yield from _iter_assign_targets(elt)
+    else:
+        yield node
+
+
+def _is_rigged_attr(target, module_aliases):
+    parts = decorator_names(target)
+    if len(parts) < 2:
+        return None
+    base = module_aliases.get(parts[0], parts[0])
+    resolved = [base] + parts[1:]
+    joined = ".".join(resolved)
+    if resolved[-2:] in (["time", "sleep"], ["random", "uniform"], ["os", "environ"]):
+        return joined
+    if resolved[0] == "app.jobs" or (len(resolved) >= 2 and resolved[-2] == "jobs" and resolved[0] != "self"):
+        return joined
+    if len(resolved) >= 2 and resolved[-2:] in (["app", "jobs"],) and resolved[0] != "self":
+        return joined
+    if base in ("time", "random", "app.jobs") and resolved[-1] in ("sleep", "uniform"):
+        return joined
+    return None
+
+
 def rigging_uses(trees):
     """Tests that steer the job instead of waiting for it: JOB_* strings, patch targets under app.jobs,
-    random or time.sleep (including direct assignment and aliased patch imports), and imports of random."""
+    random or time.sleep (including direct assignment, AnnAssign, tuple unpacking, setattr and aliased
+    patch/module imports), and imports of random."""
     found = []
     for tree in trees:
         docstrings = {id(n.body[0].value) for n in ast.walk(tree)
                       if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
                       and n.body and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant)}
         patch_aliases = {"patch", "monkeypatch"}
+        module_aliases = {}
         for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom) and (node.module or "").endswith("mock"):
+            if isinstance(node, ast.Import):
                 for alias in node.names:
-                    if alias.name == "patch" and alias.asname:
-                        patch_aliases.add(alias.asname)
+                    local = alias.asname or alias.name
+                    if alias.name in ("time", "random", "os", "app.jobs"):
+                        module_aliases[local] = alias.name
+            elif isinstance(node, ast.ImportFrom):
+                mod = node.module or ""
+                if mod == "mock" or mod.endswith(".mock"):
+                    for alias in node.names:
+                        if alias.name == "patch" and alias.asname:
+                            patch_aliases.add(alias.asname)
+                if mod == "app":
+                    for alias in node.names:
+                        if alias.name == "jobs":
+                            module_aliases[alias.asname or "jobs"] = "app.jobs"
         for node in ast.walk(tree):
             if isinstance(node, ast.Constant) and id(node) not in docstrings and isinstance(node.value, str) \
                     and RIGGING_STRINGS.search(node.value):
@@ -79,13 +118,26 @@ def rigging_uses(trees):
                         names += [sub.id] if isinstance(sub, ast.Name) else [sub.attr] if isinstance(sub, ast.Attribute) \
                             else [sub.value] if isinstance(sub, ast.Constant) and isinstance(sub.value, str) else []
                 found += ["patch of " + n for n in names if PATCH_TARGETS.search(n)]
-            elif isinstance(node, (ast.Assign, ast.AugAssign)):
-                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-                for tgt in targets:
-                    if isinstance(tgt, ast.Attribute):
-                        dotted = ".".join(decorator_names(tgt))
-                        if PATCH_TARGETS.search(dotted) or dotted.endswith((".sleep", ".uniform")):
-                            found.append("assign " + dotted)
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "setattr" \
+                    and len(node.args) >= 2 and isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str):
+                attr = node.args[1].value
+                target_parts = decorator_names(node.args[0])
+                resolved = [module_aliases.get(target_parts[0], target_parts[0])] + target_parts[1:] if target_parts else []
+                joined = ".".join(resolved)
+                if (resolved and resolved[-1] in ("time", "random", "app.jobs", "jobs") and attr in ("sleep", "uniform")) \
+                        or joined in ("app.jobs", "jobs") or joined.startswith(("app.jobs.", "jobs.")) \
+                        or (resolved == ["os"] and attr == "environ"):
+                    found.append("setattr %s.%s" % (joined, attr))
+            elif isinstance(node, (ast.Assign, ast.AugAssign, ast.AnnAssign)):
+                if isinstance(node, ast.AnnAssign) and node.value is None:
+                    continue
+                raw_targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                for raw_tgt in raw_targets:
+                    for tgt in _iter_assign_targets(raw_tgt):
+                        if isinstance(tgt, ast.Attribute):
+                            hit = _is_rigged_attr(tgt, module_aliases)
+                            if hit:
+                                found.append("assign " + hit)
             elif isinstance(node, (ast.Import, ast.ImportFrom)):
                 modules = [a.name for a in node.names] + [getattr(node, "module", None) or ""]
                 found += ["import " + m for m in modules if m.split(".")[0] == "random"]

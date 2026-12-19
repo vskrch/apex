@@ -113,7 +113,7 @@ def run_tests_timed(ws, timeout=120, extra_env=None):
     """Run the workspace suite in one process. Returns (ok, {test id: (outcome, seconds)}); ok False on timeout."""
     code, out, _ = run(["python3", "-B", "-c", _TIMED_RUNNER], ws, timeout, scrubbed_env(extra_env))
     if code not in (0, 1):
-        return {}
+        return False, {}
     for line in reversed(out.splitlines()):
         if line.startswith("{"):
             try:
