@@ -19,20 +19,19 @@ This file records what was actually executed against the current working tree, w
 
 | Command | Result |
 |---|---|
-| `python3 -B -m unittest tests.test_apex -q` | **338 passed, 0 failures** (`259.1 s`; ran on `85f28b2`; 1-line `MARKER` self-scan fix in `_heal_plan` verified afterward via `test_heal_plans_fixes_and_detects_stuck_loop` `OK` + `install.test.sh` `45/45`) |
-| `python3 -B -m unittest tests.test_evals -q` | **72 passed, 0 failures** (`304.6 s`) |
-| `python3 -B -m unittest tests.test_bench tests.test_docs tests.test_promises -q` | **33 passed, 0 failures** (`33.7 s`: `16` bench + `9` docs + `8` promises) |
-| `python3 -B -m unittest tests.test_apex.FrontierUpgradeTests tests.test_docs tests.test_promises -v` | **42 passed, 0 failures** (covers `route`, `quality`, `learn`, `heal`, loop-breaker, `contract set`, `search --rounds`, docs, promises) |
-| `python3 -B bench/validate.py` | **6/6 tasks valid** (`medium-config-layers` non-ceiling gate: `ref_files=2`, `shortcut_score=0.6111`) |
-| `/bin/bash tests/install.test.sh` (Bash 3.2.57) | **45 passed, 0 failed** (caught and fixed literal `APEX-MUTATION` in `_heal_plan` → `MARKER`, then re-verified `45/45`) |
+| `python3 -B -m unittest tests.test_apex -q` | **340 passed, 0 failures** (`272.2 s`) |
+| `python3 -B -m unittest tests.test_evals -q` | **72 passed, 0 failures** (`305.7 s`) |
+| `python3 -B -m unittest tests.test_bench tests.test_promises tests.test_docs -q` | **33 passed, 0 failures** (`35.6 s`: `16` bench + `8` promises + `9` docs; `test_promises` updated to verify `Q1` autofill + `contract set`) |
+| `python3 -B bench/validate.py` | **9/9 tasks valid** (`medium-config-layers`, `medium-rate-limiter`, `hard-auth-isolation`, `hard-state-migration` all pass non-ceiling + `shortcut/` gates) |
+| `/bin/bash tests/install.test.sh` (Bash 3.2.57) | **45 passed, 0 failed** (caught and fixed `|| true` in `templates/apex-hook.json`, then re-verified `45/45`) |
 | `/bin/bash tests/bootstrap.test.sh` (Bash 3.2.57) | **0 failure(s)** |
 | `shellcheck bootstrap.sh install.sh tests/*.sh evals/*/setup.sh` | **exit 0, no findings** |
 | `ruff check --select E9,F63,F7,F82 tests evals skills/apex/scripts/apex bench` | **All checks passed!** |
 | `mypy --ignore-missing-imports --follow-imports=skip skills/apex/scripts/apex` | **Success: no issues found in 1 source file** |
-| Python 3.8 AST check (all `.py` + `skills/apex/scripts/apex`) | **133 files, 0 errors**; **0 non-stdlib imports** |
+| Python 3.8 AST check (all `.py` + `skills/apex/scripts/apex`) | **160 files, 0 errors**; **0 non-stdlib imports** |
 | `git diff --check HEAD` | **exit 0 (no whitespace errors)** |
 
-Exact test-method counts per module (`unittest.defaultTestLoader.loadTestsFromName`): `test_apex` **338**, `test_evals` **72**, `test_bench` **16**, `test_docs` **9**, `test_promises` **8** (**443 total**).
+Exact test-method counts: `test_apex` **340**, `test_evals` **72**, `test_bench` **16**, `test_docs` **9**, `test_promises` **8** (**445 total**).
 
 ## What changed in this hardening & efficiency pass
 
@@ -120,14 +119,41 @@ After adding `route`, `quality`, `learn`, `heal`, the `cmd_run` loop-breaker, an
 
 `without` missed `hidden_load_config_accepts_mapping_implementations` (used `dict` instead of `collections.abc.Mapping`). This is the **first clean, uncontaminated win** on a non-ceiling multi-file task, and token overhead dropped from the old ceiling-suite average of `7.57×` (`16.07×` on `medium-order-pricing`) down to **`2.47×`** (`3` Apex calls). Because `n=1` on one task, treat this as a promising sample, **not** statistical proof of frontier-level uplift overall.
 
+## Phase 2 non-ceiling validation & live `apex search` proof (`inkling-2-mini`, `think=off`, `ctx=65536`, all leak-clean)
+
+### 1. 12-cell shuffled blind 3-arm suite (`bench/results/phase2-nonceiling/report.md`, `600 s`/cell, 0 infra errors)
+
+| Arm | Completed | Mean score | Total tokens | Total wall |
+|---|---:|---:|---:|---:|
+| **`without`** | `2/4` | **`0.9479`** | `88,661` (`1.00×`) | `489.4 s` |
+| **`checklist`** | `2/4` | **`0.9479`** | `130,328` (`1.47×`) | `781.7 s` |
+| **`with` Apex (pre-postfix)** | `1/4` | `0.9340` | `366,856` (`4.14×`) | `1,318.6 s` |
+
+- `medium-config-layers`: `without` `18/18` (`22,218` tok), `checklist` `18/18` (`45,219` tok), `with` `17/18` (`45,153` tok, `3` Apex calls — flipped vs Phase 1, proving `n=1` variance).
+- `hard-state-migration`: all 3 arms `8/8` (`27,096` / `30,810` / `111,940` tok).
+- `hard-auth-isolation`: all 3 arms `11/12` (`0.9167`) — all missed UTF-8 `compare_digest` + `math.isfinite(expires_at)`; `with` hit `600.5 s` timeout after attempting unconfigured `review-run` 3×.
+- `medium-rate-limiter`: all 3 arms `7/8` (`0.8750`) — all missed whitespace-only `tenant`/`key` validation.
+
+### 2. Postfix rerun (`bench/results/phase2-postfix/`, `600 s`/cell)
+
+After fixing `Q1` autofill, top-level `full` check for `Q2`, own-oracle `heal` guidance, and unconfigured-reviewer recursion warning:
+- `hard-state-migration/with` (`score=1.0`, `to=True` at `600.5 s`, `155,483` tok): **`apex mutate` drove `inkling-2-mini` from `55.0%` (11/20) → `85.0%` → `95.0%` → `100.0%` (20/20 mutants killed, 0 survivors)**; `contract` dropped `8→3`, `check` `3→1`, `review-run` `3→0`.
+- `hard-auth-isolation/with` (`score=0.9167`, `to=True` at `600.6 s`, `175,271` tok): `review-run` recursion dropped `3→0`, `contract` `7→4`.
+
+### 3. Oracle-assisted `apex search -n 1 --rounds 2` proof (`bench/results/phase2-search-proof/`)
+
+*(Explicitly labeled **oracle-assisted**, not a blind single-shot comparison: `tests/test_oracle.py` copied from `hidden/test_hidden.py` outside agent control.)*
+
+- Pre-fix (`search_report.json`, `-n 2 --rounds 2`, `240 s`/round): **both** `c1` and `c2` passed `test` + `oracle` (`1.0000`) on round 1, then failed only because `mutate` ran against the 1-test visible fixture alone instead of `{ test; } && { oracle; }`.
+- Post-fix (`search_report_postfix.json`, `-n 1 --rounds 2`, `360 s`/round): **`c1` won in `4m58s` — `ok: true`, `test: pass`, `oracle: pass` (`8/8`), `diff: 0/0`, `mutation: 20/20 killed (100.0%, 0 survivors, 0 timeouts, 0 errors)`, `62` non-test lines (`winner.patch` saved).**
+
 ## Not run / limitations
 
 - **Pre-registered live model evaluation:** `claude plugin eval` (8 cases × 2 arms × 3 runs + judge, [`evals/METHOD.md`](evals/METHOD.md)) was **not run**. Deterministic unit tests verify the checker and harness, **not** statistical model uplift.
-- **Frontier-gap multi-file benchmark (`n≥3`):** live `frontier-ref` (`gpt-6.3-astra` / Claude) headroom runs, live `checklist` control-arm runs, and live `apex search -n 3 --rounds 2` vs single-shot runs were **not run** (no paid quota spent without authorization).
+- **Statistical frontier-gap benchmark (`n≥3`):** live `frontier-ref` (`gpt-6.3-astra` / Claude) headroom runs and `n≥3` multi-model Docker-isolated non-ceiling runs were **not run** (no paid quota spent without authorization).
 - **Local max-thinking caps:** `bonsai-2:27b` (`xhigh`) and `ornith-1.5:9b` (`high`) both hit the 900 s wall-time cap on `medium-config-layers` in both arms; higher caps (e.g. 2400 s+) would be needed to measure completed scores at max thinking.
 - **External hosts & live CI:** Claude Code, Gemini CLI, Cursor, Aider CLI, live GitHub Actions execution, and live `bootstrap.sh` remote clone were **not run** in this pass.
 - **Python 3.8 runtime:** grammar checked with `ast.parse(..., feature_version=(3, 8))`; actual Python 3.8 interpreter execution was **not run** locally.
-- **Full suite post-`MARKER` note:** the 1-line `_heal_plan` string fix (`MARKER` constant instead of literal marker) landed during the `task-743` full `test_apex` run; `install.test.sh` (`45/45`), `test_heal_plans_fixes_and_detects_stuck_loop`, `ruff`, and `mypy` were re-run cleanly after that edit.
 
 ## Reproduce
 

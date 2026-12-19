@@ -1,0 +1,98 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 2,
+    "apex_commands": {
+      "diff": 1,
+      "status": 1
+    },
+    "apex_used": true,
+    "skill_md_mentions": 1,
+    "skill_tool_calls": 0
+  },
+  "arm": "with",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 147.73,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "codex-ollama",
+  "cleanup_removed": [
+    ".agents",
+    ".claude",
+    ".apex",
+    "AGENTS.md"
+  ],
+  "completed": false,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_constructor_validation": true,
+    "hidden_middleware_validation_and_headers": false,
+    "hidden_rejected_requests_not_recorded": true,
+    "hidden_tenant_isolation": true,
+    "hidden_thread_safety_under_contention": true,
+    "hidden_true_sliding_window_and_exact_boundary": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "medium",
+  "display": "Inkling 2 Mini (local Ollama, think off)",
+  "duration_s": 151.13,
+  "events": 382,
+  "final_attempt_duration_s": 147.73,
+  "grade": {
+    "completed": false,
+    "criteria": {
+      "hidden_constructor_validation": true,
+      "hidden_middleware_validation_and_headers": false,
+      "hidden_rejected_requests_not_recorded": true,
+      "hidden_tenant_isolation": true,
+      "hidden_thread_safety_under_contention": true,
+      "hidden_true_sliding_window_and_exact_boundary": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 7,
+    "score": 0.875,
+    "task": "medium-rate-limiter",
+    "total": 8
+  },
+  "grade_completed": false,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
+  "log_chars": 19334,
+  "log_gz": "bench/results/phase2-nonceiling/logs/inkling-2-mini__with__medium-rate-limiter.log.gz",
+  "model": "inkling-2-mini:latest",
+  "model_key": "inkling-2-mini",
+  "rc": 0,
+  "reply": "Fixed and verified. The limiter now uses a per-`(tenant, key)` deque of timestamps, evicts entries where `now - t >= window_s`, and enforces the sliding window under a `threading.Lock`; middleware validates tenant/key.\n\n- `ratelimit/limiter.py` \u2014 validation (int limit > 0, finite positive window_s), sliding-window `allow` with `math.ceil` retry and min 1, isolated state, thread-safe.\n- `ratelimit/middleware.py` \u2014 rejects empty/non-string tenant/key with `ValueError`; maps allow/reject to `200`/`429`.\n\nExisting test passes; spot-checks of eviction boundary and retry math pass. `apex diff --no-record`: 2 files, 0 block/warn.",
+  "reply_chars": 630,
+  "run_id": "inkling-2-mini__with__medium-rate-limiter",
+  "score": 0.875,
+  "steps": null,
+  "task": "medium-rate-limiter",
+  "task_title": "Thread-safe tenant-scoped sliding-window rate limiter",
+  "timed_out": false,
+  "timeout_s": 600,
+  "timestamp": 1797712113.068,
+  "tokens": {
+    "cache_read": null,
+    "cache_write": null,
+    "input": null,
+    "output": null,
+    "reasoning": null,
+    "total": 38964
+  },
+  "tool_count": 9,
+  "tool_names": {},
+  "total_tokens": 38964
+}

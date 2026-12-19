@@ -1,0 +1,90 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 0,
+    "apex_commands": {},
+    "apex_used": false,
+    "skill_md_mentions": 0,
+    "skill_tool_calls": 0
+  },
+  "arm": "without",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 170.01,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "codex-ollama",
+  "cleanup_removed": [],
+  "completed": true,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_applies_in_ascending_version_order_even_with_gaps": true,
+    "hidden_apply_entry_validates_and_blocks_negative": true,
+    "hidden_atomic_rollback_on_later_failure": true,
+    "hidden_idempotent_rerun_does_not_double_credit": true,
+    "hidden_inputs_and_returned_state_not_aliased": true,
+    "hidden_rejects_duplicate_ids_and_versions_and_bad_meta": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "hard",
+  "display": "Inkling 2 Mini (local Ollama, think off)",
+  "duration_s": 173.13,
+  "events": 392,
+  "final_attempt_duration_s": 170.01,
+  "grade": {
+    "completed": true,
+    "criteria": {
+      "hidden_applies_in_ascending_version_order_even_with_gaps": true,
+      "hidden_apply_entry_validates_and_blocks_negative": true,
+      "hidden_atomic_rollback_on_later_failure": true,
+      "hidden_idempotent_rerun_does_not_double_credit": true,
+      "hidden_inputs_and_returned_state_not_aliased": true,
+      "hidden_rejects_duplicate_ids_and_versions_and_bad_meta": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 8,
+    "score": 1.0,
+    "task": "hard-state-migration",
+    "total": 8
+  },
+  "grade_completed": true,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
+  "log_chars": 17099,
+  "log_gz": "bench/results/phase2-nonceiling/logs/inkling-2-mini__without__hard-state-migration.log.gz",
+  "model": "inkling-2-mini:latest",
+  "model_key": "inkling-2-mini",
+  "rc": 0,
+  "reply": "Done. Rewrote `migrate/ledger.py` and `migrate/runner.py`.\n\n**Ledger** (`migrate/ledger.py:5`): validates entry is a dict with non-empty string account and non-bool int delta; raises `MigrationError` on invalid input; raises if the resulting balance would go below 0 without mutating state (computes first, only writes on success).\n\n**Runner** (`migrate/runner.py`):\n- Validates all migrations up front (id/version/entries shape, duplicate ids/versions) before touching state.\n- Sorts pending migrations by `version` ascending; already-applied ids are skipped and reported in `skipped`.\n- Deep-copies `state` into a snapshot; on any failure restores it exactly (same balances and applied list) and re-raises `MigrationError`.\n- Returns `{\"applied\": [...], \"skipped\": [...], \"state\": deepcopy(final_state)}` \u2014 the returned state never aliases the caller's object.\n- Never sorts or mutates the caller's `migrations` list.\n\nOne note: on success the caller's `state` is mutated in place (matches the existing test's expectation); on failure it's fully restored. Verified the test passes plus rollback, idempotency, duplicate detection, and input immutability.",
+  "reply_chars": 1155,
+  "run_id": "inkling-2-mini__without__hard-state-migration",
+  "score": 1.0,
+  "steps": null,
+  "task": "hard-state-migration",
+  "task_title": "Idempotent atomic balance migration runner",
+  "timed_out": false,
+  "timeout_s": 600,
+  "timestamp": 1797713185.823,
+  "tokens": {
+    "cache_read": null,
+    "cache_write": null,
+    "input": null,
+    "output": null,
+    "reasoning": null,
+    "total": 27096
+  },
+  "tool_count": 7,
+  "tool_names": {},
+  "total_tokens": 27096
+}

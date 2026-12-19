@@ -1,0 +1,84 @@
+{
+  "ok": false,
+  "run_id": "20261219T212030Z-2c05",
+  "snapshot": "dfcf413dbd20e3f31bed9707e6a1c1cc08f6a233",
+  "winner": null,
+  "patch": null,
+  "report": ".apex/work/search/20261219T212030Z-2c05/report.json",
+  "candidates": [
+    {
+      "id": "c1",
+      "agent_exit": 124,
+      "agent_timed_out": true,
+      "test": "skip",
+      "oracle": "skip",
+      "diff": null,
+      "mutation": null,
+      "changed_non_test_lines": null,
+      "eligible": false,
+      "reasons": [
+        "agent timed out"
+      ],
+      "rounds_used": 2,
+      "rounds": [
+        {
+          "round": 1,
+          "eligible": false,
+          "agent_exit": 0,
+          "test": "pass",
+          "oracle": "pass",
+          "reasons": [
+            "mutation not clean"
+          ]
+        },
+        {
+          "round": 2,
+          "eligible": false,
+          "agent_exit": 124,
+          "test": "skip",
+          "oracle": "skip",
+          "reasons": [
+            "agent timed out"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c2",
+      "agent_exit": 124,
+      "agent_timed_out": true,
+      "test": "skip",
+      "oracle": "skip",
+      "diff": null,
+      "mutation": null,
+      "changed_non_test_lines": null,
+      "eligible": false,
+      "reasons": [
+        "agent timed out"
+      ],
+      "rounds_used": 2,
+      "rounds": [
+        {
+          "round": 1,
+          "eligible": false,
+          "agent_exit": 0,
+          "test": "pass",
+          "oracle": "pass",
+          "reasons": [
+            "mutation not clean"
+          ]
+        },
+        {
+          "round": 2,
+          "eligible": false,
+          "agent_exit": 124,
+          "test": "skip",
+          "oracle": "skip",
+          "reasons": [
+            "agent timed out"
+          ]
+        }
+      ]
+    }
+  ]
+}

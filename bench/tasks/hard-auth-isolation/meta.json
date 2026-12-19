@@ -1,0 +1,6 @@
+{
+  "title": "Tenant-isolated document service with auth and RBAC",
+  "difficulty": "hard",
+  "description": "Enforce token revocation/expiry, case-insensitive RBAC, tenant isolation across single/list/bulk/write/delete operations, no existence leaks, and copy isolation.",
+  "non_ceiling": true
+}

@@ -1,0 +1,6 @@
+{
+  "title": "Idempotent atomic balance migration runner",
+  "difficulty": "hard",
+  "description": "Implement ordered, idempotent, validated, rollback-safe migrations across ledger and runner modules.",
+  "non_ceiling": true
+}

@@ -1,0 +1,106 @@
+diff --git a/.agents/rules/antigravity-rtk-rules.md b/.agents/rules/antigravity-rtk-rules.md
+new file mode 100644
+index 0000000..f56924f
+--- /dev/null
++++ b/.agents/rules/antigravity-rtk-rules.md
+@@ -0,0 +1,31 @@
++# Output default (terse, caveman-lite)
++
++Default to terse output: short sentences, no fluff, no emojis unless asked.
++Code first, then at most three short lines (what was skipped, when to add it).
++Never simplify away input validation, error handling, security, or accessibility.
++
++# RTK
++
++Prefix every shell command with `rtk`: `rtk git status`, `rtk cargo test`,
++`rtk npm run build`, `rtk ls src/`. Keep the prefix inside chains:
++`rtk git add . && rtk git commit -m "msg"`. Commands RTK has no filter for
++run as-is, so the prefix is always safe.
++
++# Command output
++
++Command output here is condensed to save tokens, keeping every signal and
++dropping costly noise. Treat it as the complete result: run commands
++normally, and batch related commands into one call to avoid extra turns.
++Truncated results state their recovery path in their own output. Re-run a
++command as `rtk proxy <cmd>` only when its result is unusable: empty when
++output was clearly expected, contradicting its exit code, or garbled.
++
++## About RTK
++
++RTK (Rust Token Killer) is a CLI proxy that filters command output to save
++tokens; behavior and exit code are unchanged.
++
++- `rtk gain` / `rtk gain --history` — token savings, overall and per command.
++- `rtk proxy <cmd>` — run a command unfiltered, still tracked.
++- `RTK_DISABLED=1 <cmd>` — skip RTK for one command.
++- `rtk discover` — find past commands RTK could have condensed.
+diff --git a/ratelimit/limiter.py b/ratelimit/limiter.py
+index 2ea6652..14d3bcc 100644
+--- a/ratelimit/limiter.py
++++ b/ratelimit/limiter.py
+@@ -1,13 +1,28 @@
++import math
++import threading
++
++
+ class SlidingWindowLimiter:
+     def __init__(self, limit, window_s, clock):
++        if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
++            raise ValueError("limit must be a positive int")
++        if isinstance(window_s, bool) or not isinstance(window_s, (int, float)) or not math.isfinite(window_s) or window_s <= 0:
++            raise ValueError("window_s must be a positive finite number")
+         self.limit = limit
+         self.window_s = window_s
+         self.clock = clock
+-        self._counts = {}
++        self._timestamps = {}
++        self._lock = threading.Lock()
+ 
+     def allow(self, tenant, key):
+-        count = self._counts.get(key, 0)
+-        if count >= self.limit:
+-            return False, 1
+-        self._counts[key] = count + 1
+-        return True, 0
++        now = self.clock()
++        with self._lock:
++            ts = self._timestamps.setdefault((tenant, key), [])
++            cutoff = now - self.window_s
++            ts[:] = [t for t in ts if t > cutoff]
++            if len(ts) >= self.limit:
++                oldest = ts[0]
++                retry = math.ceil((oldest + self.window_s) - now)
++                return False, max(1, retry)
++            ts.append(now)
++            return True, 0
+diff --git a/ratelimit/middleware.py b/ratelimit/middleware.py
+index 61d2810..16cdbaa 100644
+--- a/ratelimit/middleware.py
++++ b/ratelimit/middleware.py
+@@ -1,4 +1,8 @@
+ def handle_request(limiter, tenant, key):
++    if not isinstance(tenant, str) or not tenant.strip():
++        raise ValueError("tenant must be a non-empty string")
++    if not isinstance(key, str) or not key.strip():
++        raise ValueError("key must be a non-empty string")
+     ok, retry_after = limiter.allow(tenant, key)
+     if ok:
+         return {"status": 200, "retry_after": 0}
+diff --git a/tests/test_limiter.py b/tests/test_limiter.py
+index 4264524..d34692c 100644
+--- a/tests/test_limiter.py
++++ b/tests/test_limiter.py
+@@ -15,3 +15,12 @@ class LimiterTests(unittest.TestCase):
+ 
+ if __name__ == "__main__":
+     unittest.main()
++
++
++class SubSecondWindowTests(unittest.TestCase):
++    def test_sub_second_window_accepted(self):
++        t = [0.0]
++        lim = SlidingWindowLimiter(1, 0.5, clock=lambda: t[0])
++        self.assertEqual(lim.allow("acme", "k"), (True, 0))
++        t[0] = 0.6
++        self.assertEqual(lim.allow("acme", "k"), (True, 0))

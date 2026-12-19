@@ -1,0 +1,6 @@
+{
+  "title": "Thread-safe tenant-scoped sliding-window rate limiter",
+  "difficulty": "medium",
+  "description": "Implement injectable-clock sliding-window limiting, per-tenant isolation, validation, thread safety and ceil retry_after across limiter and middleware modules.",
+  "non_ceiling": true
+}

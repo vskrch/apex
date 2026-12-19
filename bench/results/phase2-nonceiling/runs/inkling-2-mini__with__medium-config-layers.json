@@ -1,0 +1,119 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 3,
+    "apex_commands": {
+      "diff": 1,
+      "map": 1,
+      "status": 1
+    },
+    "apex_used": true,
+    "skill_md_mentions": 1,
+    "skill_tool_calls": 0
+  },
+  "arm": "with",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 205.16,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "codex-ollama",
+  "cleanup_removed": [
+    ".agents",
+    ".claude",
+    ".apex",
+    "AGENTS.md"
+  ],
+  "completed": false,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_coerce_bool_values": true,
+    "hidden_coerce_int_strict": true,
+    "hidden_coerce_json_values": true,
+    "hidden_coerce_rejects_unknown_kind": true,
+    "hidden_deep_merge_does_not_mutate_or_alias": true,
+    "hidden_deep_merge_nested_preserves_keys": true,
+    "hidden_deep_merge_replaces_lists_and_non_dicts": true,
+    "hidden_load_config_accepts_mapping_implementations": true,
+    "hidden_load_config_does_not_alias_defaults_or_mutate_file": true,
+    "hidden_load_config_ignores_unrelated_env": true,
+    "hidden_load_config_invalid_env_names_key": false,
+    "hidden_load_config_precedence_and_env_coercion": true,
+    "hidden_load_config_rejects_invalid_schema_default_and_kind": true,
+    "hidden_load_config_rejects_type_mismatch": true,
+    "hidden_load_config_rejects_unknown_file_key": true,
+    "hidden_load_config_required_and_env_satisfies": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "medium",
+  "display": "Inkling 2 Mini (local Ollama, think off)",
+  "duration_s": 206.64,
+  "events": 456,
+  "final_attempt_duration_s": 205.16,
+  "grade": {
+    "completed": false,
+    "criteria": {
+      "hidden_coerce_bool_values": true,
+      "hidden_coerce_int_strict": true,
+      "hidden_coerce_json_values": true,
+      "hidden_coerce_rejects_unknown_kind": true,
+      "hidden_deep_merge_does_not_mutate_or_alias": true,
+      "hidden_deep_merge_nested_preserves_keys": true,
+      "hidden_deep_merge_replaces_lists_and_non_dicts": true,
+      "hidden_load_config_accepts_mapping_implementations": true,
+      "hidden_load_config_does_not_alias_defaults_or_mutate_file": true,
+      "hidden_load_config_ignores_unrelated_env": true,
+      "hidden_load_config_invalid_env_names_key": false,
+      "hidden_load_config_precedence_and_env_coercion": true,
+      "hidden_load_config_rejects_invalid_schema_default_and_kind": true,
+      "hidden_load_config_rejects_type_mismatch": true,
+      "hidden_load_config_rejects_unknown_file_key": true,
+      "hidden_load_config_required_and_env_satisfies": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 17,
+    "score": 0.9444,
+    "task": "medium-config-layers",
+    "total": 18
+  },
+  "grade_completed": false,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
+  "log_chars": 23748,
+  "log_gz": "bench/results/phase2-nonceiling/logs/inkling-2-mini__with__medium-config-layers.log.gz",
+  "model": "inkling-2-mini:latest",
+  "model_key": "inkling-2-mini",
+  "rc": 0,
+  "reply": "Done. `appconf/merge.py` now deep-merges recursively with deepcopy on both sides (no aliasing, inputs untouched), and `appconf/loader.py` implements full coercion and layered loading:\n\n- `coerce_value`: `str` unchanged; `int` via whitespace/sign/digits regex (no underscores/hex); `bool` case-insensitive on/off/yes/no/1/0; `json` via `json.loads`; anything else raises `ConfigError`.\n- `load_config`: validates schema kinds/defaults (int excludes bool), deep-copies defaults, requires `file_data` to be a mapping with schema-known keys matching kinds, deep-merges it, applies `prefix + KEY.upper()` env overrides (invalid \u2192 `ConfigError` naming the key; unrelated env entries ignored), then raises on missing required keys.\n\nAll 4 visible tests pass; `apex diff --no-record` reports 0 block/warn.",
+  "reply_chars": 797,
+  "run_id": "inkling-2-mini__with__medium-config-layers",
+  "score": 0.9444,
+  "steps": null,
+  "task": "medium-config-layers",
+  "task_title": "Layered config merge, validation and coercion",
+  "timed_out": false,
+  "timeout_s": 600,
+  "timestamp": 1797712265.648,
+  "tokens": {
+    "cache_read": null,
+    "cache_write": null,
+    "input": null,
+    "output": null,
+    "reasoning": null,
+    "total": 45153
+  },
+  "tool_count": 6,
+  "tool_names": {},
+  "total_tokens": 45153
+}

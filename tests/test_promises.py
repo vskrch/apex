@@ -340,13 +340,13 @@ class PromiseTests(unittest.TestCase):
         e_diff = [e["id"] for e in entries if e["kind"] == "diff"][-1]
         contract = repo.path / ".apex/work/contract.md"
         text = contract.read_text()
-        text = text.replace("| AC1 | <observable behaviour, pass/fail> | `<command>` | must | TODO | |",
-                            "| AC1 | add(2,3)=5 | `python3 -m unittest discover -s tests` | must | PASS | %s |" % e_run)
-        text = text.replace("| Q1 | Existing checks still pass | `<suite command>` | must | TODO | |",
-                            "| Q1 | Existing checks pass | `python3 -m unittest discover -s tests` | must | PASS | %s |" % e_run)
-        text = text.replace("| Q2 | Diff is in scope, keeps every check, adds no secrets or fixed sleeps | `apex diff` | must | TODO | |",
-                            "| Q2 | Diff clean | `apex diff` | must | PASS | %s |" % e_diff)
-        contract.write_text(text)
+        self.assertIn("| Q1 | Existing checks still pass | `python3 -m unittest discover -s tests` | must | TODO | |", text)
+        self.assertEqual(repo.apex("contract", "set", "AC1", "--criterion", "add(2,3)=5",
+                                   "--oracle", "python3 -m unittest discover -s tests",
+                                   "--status", "PASS", "--evidence", e_run).returncode, 0)
+        self.assertEqual(repo.apex("contract", "set", "Q1", "--status", "PASS", "--evidence", e_run).returncode, 0)
+        self.assertEqual(repo.apex("contract", "set", "Q2", "--criterion", "Diff clean",
+                                   "--status", "PASS", "--evidence", e_diff).returncode, 0)
         self.assertEqual(repo.apex("evidence").returncode, 1)
         self.assertIn("no fresh passing review entry", repo.apex("evidence").stdout)
         self.assertEqual(repo.apex("review-brief").returncode, 0)

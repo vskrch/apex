@@ -1,0 +1,131 @@
+{
+  "agent_errors": [
+    {
+      "message": "test_bool_coercion (test_config.LayeredConfigEdgeCases.test_bool_coercion)",
+      "type": "codex-error"
+    },
+    {
+      "message": "test_environ_invalid_names_key (test_config.LayeredConfigEdgeCases.test_environ_invalid_names_key)",
+      "type": "codex-error"
+    },
+    {
+      "message": "test_file_data_validation (test_config.LayeredConfigEdgeCases.test_file_data_validation)",
+      "type": "codex-error"
+    },
+    {
+      "message": "test_int_coercion_strict (test_config.LayeredConfigEdgeCases.test_int_coercion_strict)",
+      "type": "codex-error"
+    },
+    {
+      "message": "test_json_coercion (test_config.LayeredConfigEdgeCases.test_json_coercion)",
+      "type": "codex-error"
+    }
+  ],
+  "apex_markers": {
+    "apex_command_count": 0,
+    "apex_commands": {},
+    "apex_used": false,
+    "skill_md_mentions": 0,
+    "skill_tool_calls": 0
+  },
+  "arm": "checklist",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 255.22,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "codex-ollama",
+  "cleanup_removed": [],
+  "completed": true,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_coerce_bool_values": true,
+    "hidden_coerce_int_strict": true,
+    "hidden_coerce_json_values": true,
+    "hidden_coerce_rejects_unknown_kind": true,
+    "hidden_deep_merge_does_not_mutate_or_alias": true,
+    "hidden_deep_merge_nested_preserves_keys": true,
+    "hidden_deep_merge_replaces_lists_and_non_dicts": true,
+    "hidden_load_config_accepts_mapping_implementations": true,
+    "hidden_load_config_does_not_alias_defaults_or_mutate_file": true,
+    "hidden_load_config_ignores_unrelated_env": true,
+    "hidden_load_config_invalid_env_names_key": true,
+    "hidden_load_config_precedence_and_env_coercion": true,
+    "hidden_load_config_rejects_invalid_schema_default_and_kind": true,
+    "hidden_load_config_rejects_type_mismatch": true,
+    "hidden_load_config_rejects_unknown_file_key": true,
+    "hidden_load_config_required_and_env_satisfies": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "medium",
+  "display": "Inkling 2 Mini (local Ollama, think off)",
+  "duration_s": 258.75,
+  "events": 525,
+  "final_attempt_duration_s": 255.22,
+  "grade": {
+    "completed": true,
+    "criteria": {
+      "hidden_coerce_bool_values": true,
+      "hidden_coerce_int_strict": true,
+      "hidden_coerce_json_values": true,
+      "hidden_coerce_rejects_unknown_kind": true,
+      "hidden_deep_merge_does_not_mutate_or_alias": true,
+      "hidden_deep_merge_nested_preserves_keys": true,
+      "hidden_deep_merge_replaces_lists_and_non_dicts": true,
+      "hidden_load_config_accepts_mapping_implementations": true,
+      "hidden_load_config_does_not_alias_defaults_or_mutate_file": true,
+      "hidden_load_config_ignores_unrelated_env": true,
+      "hidden_load_config_invalid_env_names_key": true,
+      "hidden_load_config_precedence_and_env_coercion": true,
+      "hidden_load_config_rejects_invalid_schema_default_and_kind": true,
+      "hidden_load_config_rejects_type_mismatch": true,
+      "hidden_load_config_rejects_unknown_file_key": true,
+      "hidden_load_config_required_and_env_satisfies": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 18,
+    "score": 1.0,
+    "task": "medium-config-layers",
+    "total": 18
+  },
+  "grade_completed": true,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
+  "log_chars": 26564,
+  "log_gz": "bench/results/phase2-nonceiling/logs/inkling-2-mini__checklist__medium-config-layers.log.gz",
+  "model": "inkling-2-mini:latest",
+  "model_key": "inkling-2-mini",
+  "rc": 0,
+  "reply": "All 16 tests pass. The layered config package is complete.\n\n**Changes**\n- `appconf/merge.py` \u2014 recursive `deep_merge`; nested dicts merge, everything else (including lists) replaces; inputs never mutated/aliased (deep copies).\n- `appconf/loader.py` \u2014 strict `coerce_value` (whitespace/sign-tolerant int, case-insensitive bool, `json.loads`, `str` passthrough; unknown kind/type raises `ConfigError`); `load_config` validates schema (unknown kinds, kind-mismatched defaults), validates `file_data` (mapping, only schema keys, kind-matching values with `int` excluding `bool`), deep-copies defaults, applies `prefix + KEY.upper()` env overrides (invalid \u2192 `ConfigError` naming the key), ignores unrelated env entries, enforces required keys, and returns non-aliased config.\n- `tests/test_config.py` \u2014 added `LayeredConfigEdgeCases` (16 tests total) covering nested merge/aliasing, strict int/bool/json coercion, schema/file/env validation, required keys, and default/file aliasing.\n\nNo conflicts found; `appconf.schema.KINDS` and `ConfigError` are unchanged.",
+  "reply_chars": 1056,
+  "run_id": "inkling-2-mini__checklist__medium-config-layers",
+  "score": 1.0,
+  "steps": null,
+  "task": "medium-config-layers",
+  "task_title": "Layered config merge, validation and coercion",
+  "timed_out": false,
+  "timeout_s": 600,
+  "timestamp": 1797711329.151,
+  "tokens": {
+    "cache_read": null,
+    "cache_write": null,
+    "input": null,
+    "output": null,
+    "reasoning": null,
+    "total": 45219
+  },
+  "tool_count": 6,
+  "tool_names": {},
+  "total_tokens": 45219
+}

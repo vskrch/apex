@@ -10,7 +10,7 @@
 | **Package version** | `1.0.0` (source of truth: [`.claude-plugin/plugin.json`](.claude-plugin/plugin.json)) |
 | **Distribution** | Repository-scoped skill + single-file stdlib Python 3.8+ CLI + Claude Code plugin/agents + reusable GitHub Action |
 | **Primary docs** | [`README.md`](README.md) · [`DESIGN.md`](DESIGN.md) · [`EVAL_REVIEW.md`](EVAL_REVIEW.md) · [`RESULTS.md`](RESULTS.md) · [`RATIONALE.md`](RATIONALE.md) |
-| **Status** | Production-ready deterministic checker & packaging; empirical uplift on real multi-file repos pending Phase 1 benchmark |
+| **Status** | Production-ready deterministic checker (21 commands, 25 rules, 3-call core loop); 9 validated bench tasks (4 non-ceiling); statistical `n≥3` `frontier-ref` benchmark pending quota authorization |
 
 ---
 
@@ -25,7 +25,7 @@ AI coding agents optimize for **producing plausible diffs**, not **proving corre
 5. Reviewing their own patch with confirmation bias and approving bugs.
 6. Burning massive tokens on trivial edits because process ceremony is not scaled to risk.
 
-**What Apex delivers:** a zero-dependency, host-neutral, repository-scoped engineering layer combining a compact orchestration skill (`SKILL.md`), 11 triggered SDLC references, a 17-command Python CLI (`skills/apex/scripts/apex`), 25 deterministic diff rules, two specialized subagents (`apex-oracle` and `apex-reviewer`), a safe installer (`install.sh` / `bootstrap.sh`), and a reusable CI composite action (`.github/actions/apex-check`).
+**What Apex delivers:** a zero-dependency, host-neutral, repository-scoped engineering layer combining a compact orchestration skill (`SKILL.md`), 11 triggered SDLC references, a 21-command Python CLI (`skills/apex/scripts/apex`) with the **3-call core loop** (`status` auto-routes and surfaces matching lessons; `check` auto-runs `diff` + `evidence` + diff-scoped `quality` + inline `heal` + `learn harvest` hints), 25 deterministic diff rules, two specialized subagents (`apex-oracle` and `apex-reviewer`), an opt-in hook template (`templates/apex-hook.json`), a safe installer (`install.sh` / `bootstrap.sh`), and a reusable CI composite action (`.github/actions/apex-check`).
 
 > **Honest product boundary:** Apex is **not** a magic prompt that upgrades a mid-tier model's weights into frontier intelligence. Its value comes from **mechanical guardrails, role separation (maker ≠ oracle author ≠ reviewer), stronger external oracles (`oracle` + `mutate`), fast symbol localization (`map`), and auditable tree-bound receipts.**
 

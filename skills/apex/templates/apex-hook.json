@@ -1,0 +1,25 @@
+{
+  "_comment": "Optional opt-in Claude Code hooks for zero-friction Apex routing and checking. Merge into .claude/settings.json only if desired; install.sh does not modify host settings.",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -f .agents/skills/apex/scripts/apex ]; then python3 .agents/skills/apex/scripts/apex route --json; fi"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -f .agents/skills/apex/scripts/apex ]; then python3 .agents/skills/apex/scripts/apex check --diff-only --no-record; fi"
+          }
+        ]
+      }
+    ]
+  }
+}

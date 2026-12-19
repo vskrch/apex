@@ -1,0 +1,111 @@
+{
+  "agent_errors": [
+    {
+      "message": "test_apply_entry_negative_balance_no_mutation (test_migrate.MigrationContractTests.test_apply_entry_negative_balance_no_mutation)",
+      "type": "codex-error"
+    },
+    {
+      "message": "test_atomic_rollback_on_negative_balance (test_migrate.MigrationContractTests.test_atomic_rollback_on_negative_balance)",
+      "type": "codex-error"
+    },
+    {
+      "message": "test_duplicate_id_and_version_rejected (test_migrate.MigrationContractTests.test_duplicate_id_and_version_rejected)",
+      "type": "codex-error"
+    },
+    {
+      "message": "test_entry_validation_and_no_mutation (test_migrate.MigrationContractTests.test_entry_validation_and_no_mutation)",
+      "type": "codex-error"
+    },
+    {
+      "message": "test_invalid_version_and_id (test_migrate.MigrationContractTests.test_invalid_version_and_id)",
+      "type": "codex-error"
+    }
+  ],
+  "apex_markers": {
+    "apex_command_count": 0,
+    "apex_commands": {},
+    "apex_used": false,
+    "skill_md_mentions": 0,
+    "skill_tool_calls": 0
+  },
+  "arm": "checklist",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 211.85,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "codex-ollama",
+  "cleanup_removed": [],
+  "completed": true,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_applies_in_ascending_version_order_even_with_gaps": true,
+    "hidden_apply_entry_validates_and_blocks_negative": true,
+    "hidden_atomic_rollback_on_later_failure": true,
+    "hidden_idempotent_rerun_does_not_double_credit": true,
+    "hidden_inputs_and_returned_state_not_aliased": true,
+    "hidden_rejects_duplicate_ids_and_versions_and_bad_meta": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "hard",
+  "display": "Inkling 2 Mini (local Ollama, think off)",
+  "duration_s": 215.02,
+  "events": 449,
+  "final_attempt_duration_s": 211.85,
+  "grade": {
+    "completed": true,
+    "criteria": {
+      "hidden_applies_in_ascending_version_order_even_with_gaps": true,
+      "hidden_apply_entry_validates_and_blocks_negative": true,
+      "hidden_atomic_rollback_on_later_failure": true,
+      "hidden_idempotent_rerun_does_not_double_credit": true,
+      "hidden_inputs_and_returned_state_not_aliased": true,
+      "hidden_rejects_duplicate_ids_and_versions_and_bad_meta": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 8,
+    "score": 1.0,
+    "task": "hard-state-migration",
+    "total": 8
+  },
+  "grade_completed": true,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
+  "log_chars": 23744,
+  "log_gz": "bench/results/phase2-nonceiling/logs/inkling-2-mini__checklist__hard-state-migration.log.gz",
+  "model": "inkling-2-mini:latest",
+  "model_key": "inkling-2-mini",
+  "rc": 0,
+  "reply": "Done. All tests pass.\n\n**What changed**\n- `migrate/ledger.py` \u2014 `apply_entry` now validates entry shape (non-empty string account, non-bool int delta), and raises `MigrationError` without mutating state when the resulting balance would go below 0.\n- `migrate/runner.py` \u2014 full rewrite: validates all migrations up front (id/version/entries shape, duplicates), sorts by ascending version, skips already-applied ids, applies pending migrations to a deep copy, then commits to the caller's state only on success (atomic rollback). Returns `{\"applied\", \"skipped\", \"state\"}` with a deep-copied state; never mutates the input `migrations`.\n- `tests/test_migrate.py` \u2014 added focused tests for idempotency, atomic rollback, version ordering, duplicate id/version, invalid ids/versions, entry validation, and non-aliasing.\n\n**Notes**\n- `state` is updated in place on success (matching the existing test's expectation), but on any failure it's left byte-for-byte unchanged.\n- `skipped` lists already-applied ids in version order; `applied` lists newly applied ids in ascending version order.\n- No conflicts found.",
+  "reply_chars": 1103,
+  "run_id": "inkling-2-mini__checklist__hard-state-migration",
+  "score": 1.0,
+  "steps": null,
+  "task": "hard-state-migration",
+  "task_title": "Idempotent atomic balance migration runner",
+  "timed_out": false,
+  "timeout_s": 600,
+  "timestamp": 1797711697.023,
+  "tokens": {
+    "cache_read": null,
+    "cache_write": null,
+    "input": null,
+    "output": null,
+    "reasoning": null,
+    "total": 30810
+  },
+  "tool_count": 7,
+  "tool_names": {},
+  "total_tokens": 30810
+}

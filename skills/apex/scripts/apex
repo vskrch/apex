@@ -1424,6 +1424,11 @@ def cmd_contract_init(args):
     text = template.read_text(encoding="utf-8")
     for key, value in values.items():
         text = text.replace("{%s}" % key, " ".join(value.split()))
+    cfg = load_config(root) or {}
+    test_spec = (cfg.get("commands") or {}).get("test") if isinstance(cfg.get("commands"), dict) else None
+    test_run = test_spec.get("run") if isinstance(test_spec, dict) else None
+    if isinstance(test_run, str) and test_run.strip() and "|" not in test_run and "\n" not in test_run and "\r" not in test_run and "`" not in test_run:
+        text = text.replace("`<suite command>`", "`%s`" % redact(test_run.strip()))
     initial = {k: " ".join(values[k].split()) for k in ("mode", "source", "scope", "base")}
     if initial["base"] not in ("", "-"):
         resolved = named_base(root, initial["base"])
@@ -2845,21 +2850,45 @@ def cmd_check(args):
                         % (root / STATE / "work" / "contract.md"))
     if record:
         append_diff_evidence(root, res, args, None, started, t0, command="check", allow_base_override=True)
+    entries = read_evidence(root)
+    qfindings = _analyze_quality(root, res.sha, res.tree, res.cfg, None)
+    qhigh_items = [q for q in qfindings if q["severity"] == QUALITY_HIGH]
+    qhigh_count = len(qhigh_items)
+    qwarn_count = len(qfindings) - qhigh_count
+    quality_summary = {"high": qhigh_count, "warn": qwarn_count, "findings": qfindings}
+    harvest = _harvest_candidates(entries)
+    strict_q = bool(getattr(args, "strict_quality", False)) or (res.contract is not None and res.contract.mode == "Rigorous")
+    quality_blocked = strict_q and qhigh_count > 0
     if res.contract is None:
-        count = 0 if res.block == 0 else res.block
+        ok = res.block == 0 and not quality_blocked
+        heal = _heal_plan(root, base_arg=args.base, contract_arg=None, analysis=res, qfindings=qfindings,
+                          quality_strict=strict_q, record_state=record) if not ok else None
         if args.json:
-            emit_json({"ok": count == 0, "contract": False, "diff": {
+            payload = {"ok": ok, "contract": False, "diff": {
                 "base": res.label, "base_sha": res.sha, "tree": res.tree,
                 "files": [e.path for e in res.entries], "findings": res.findings,
-                "block": res.block, "warn": res.warn}, "evidence": None})
-            return 1 if res.block else 0
+                "block": res.block, "warn": res.warn},
+                "quality": quality_summary, "evidence": None, "harvest_candidates": len(harvest)}
+            if heal is not None:
+                payload["heal"] = heal
+            emit_json(payload)
+            return 0 if ok else 1
         lines = [fmt_finding(f) for f in res.findings]
-        lines = cap_lines(lines, MAX_LINES - 2)
+        lines = cap_lines(lines, MAX_LINES - 6)
         lines.append("diff: " + summary)
-        lines.append("check: %s (no contract; diff only)" % ("PASS" if res.block == 0 else "FAIL"))
+        if qfindings:
+            lines.append("quality: %d high, %d warn%s (run `apex quality`)" % (
+                qhigh_count, qwarn_count, " [BLOCK]" if quality_blocked else ""))
+        if heal is not None:
+            for a in heal["actions"][:3]:
+                lines.append("heal: %s -> %s" % (a["issue"], a["cmd"]))
+            if heal["stuck"]:
+                lines.append("heal: " + heal["advice"])
+        elif ok and harvest:
+            lines.append("learn: %d resolved failure(s) in evidence log — run `apex learn harvest` if recurring" % len(harvest))
+        lines.append("check: %s (no contract; diff only)" % ("PASS" if ok else "FAIL"))
         emit("\n".join(lines))
-        return 1 if res.block else 0
-    entries = read_evidence(root)
+        return 0 if ok else 1
     current_diff = {"kind": "diff", "ok": res.block == 0, "tree": res.tree,
                     "full": scan_full_for_evidence(root, res, args, None, allow_base_override=True),
                     "base_sha": res.sha, "scope": res.scope,
@@ -2869,22 +2898,41 @@ def cmd_check(args):
     rows, extra, _ = evaluate(root, res.contract, entries, res.tree, res.cfg, current_diff=current_diff,
                               base_override=args.base, paths=[p for e in res.entries for p in (e.old, e.path) if p])
     problem_count = sum(len(r["problems"]) for r in rows) + len(extra)
-    ok = res.block == 0 and problem_count == 0
+    ok = res.block == 0 and problem_count == 0 and not quality_blocked
+    heal = _heal_plan(root, base_arg=args.base, contract_arg=args.contract, analysis=res,
+                      qfindings=qfindings, eval_result=(rows, extra), quality_strict=strict_q,
+                      record_state=record) if not ok else None
     if args.json:
-        emit_json({"ok": ok, "contract": str(res.contract.path), "diff": {
+        payload = {"ok": ok, "contract": str(res.contract.path), "diff": {
             "base": res.label, "base_sha": res.sha, "tree": res.tree,
             "files": [e.path for e in res.entries], "findings": res.findings,
             "block": res.block, "warn": res.warn},
-            "evidence": {"rows": rows, "problems": extra, "count": problem_count}})
+            "quality": quality_summary,
+            "evidence": {"rows": rows, "problems": extra, "count": problem_count},
+            "harvest_candidates": len(harvest)}
+        if heal is not None:
+            payload["heal"] = heal
+        emit_json(payload)
         return 0 if ok else 1
     lines = [fmt_finding(f) for f in res.findings] + ["diff: " + summary]
+    if qfindings:
+        lines.append("quality: %d high, %d warn%s (run `apex quality`)" % (
+            qhigh_count, qwarn_count, " [BLOCK]" if quality_blocked else ""))
     ev = row_lines(rows, extra, problem_count)
     if ev:
         lines.append("evidence: ok" if problem_count == 0 else "evidence: %d problem(s)" % problem_count)
         if problem_count:
-            lines += cap_lines(ev, MAX_LINES - len(lines) - 2)
-    lines.append("check: %s (diff: %d block, %d warn; evidence: %d problem(s))" % (
-        "PASS" if ok else "FAIL", res.block, res.warn, problem_count))
+            lines += cap_lines(ev, max(2, MAX_LINES - len(lines) - 6))
+    if heal is not None:
+        for a in heal["actions"][:3]:
+            lines.append("heal: %s -> %s" % (a["issue"], a["cmd"]))
+        if heal["stuck"]:
+            lines.append("heal: " + heal["advice"])
+    elif ok and harvest:
+        lines.append("learn: %d resolved failure(s) in evidence log — run `apex learn harvest` if recurring" % len(harvest))
+    lines.append("check: %s (diff: %d block, %d warn; evidence: %d problem(s)%s)" % (
+        "PASS" if ok else "FAIL", res.block, res.warn, problem_count,
+        ("; quality: %d high [BLOCK]" % qhigh_count) if quality_blocked else ""))
     emit("\n".join(cap_lines(lines, MAX_LINES)))
     return 0 if ok else 1
 
@@ -3162,6 +3210,15 @@ def cmd_status(args):
             len(entries), "y" if len(entries) == 1 else "ies", fresh_count))
     lines.append("note: gitignored files are not part of the tree id, so changing them leaves evidence fresh")
     data["evidence"] = {"entries": len(entries), "fresh": fresh_count}
+    if tree is not None:
+        rplan = _route_plan(root, task_text=contract.task if contract else "", base_arg=None)
+        data["route"] = {k: rplan[k] for k in ("mode", "risks", "files", "source_files", "changed_lines", "budget")}
+        data["lessons_matched"] = rplan["lessons"]
+        hint = " (clean tree; re-check with `apex route --task '…'`)" if (not dirty and not contract) else ""
+        lines.append("route: %s  risks=%s  max_calls=%d%s" % (
+            rplan["mode"], ",".join(rplan["risks"]) or "none", rplan["budget"]["max_apex_calls"], hint))
+        for ls in rplan["lessons"]:
+            lines.append("lesson: %s" % one_line(ls["rule"], 110))
     if args.json:
         emit_json(data)
         return 0
@@ -3843,8 +3900,9 @@ def _search_run_round(cid, log_tag, ws, base_sha, agent_template, task_text, tes
         except ValueError:
             continue
     result["changed_non_test_lines"] = changed
+    mut_cmd = ("{ %s\n} && { %s\n}" % (test_cmd, oracle_cmd)) if oracle_cmd != test_cmd else test_cmd
     mut_argv = [sys.executable, str(script_path), "mutate", "--no-record", "--json",
-                "--base", base_sha, "--timeout", str(timeout), "--", test_cmd]
+                "--base", base_sha, "--timeout", str(timeout), "--", mut_cmd]
     mut_res = execute(ws, mut_argv, timeout, env=step_env)
     _search_private_write(run_dir / ("mutate-%s.log" % log_tag), mut_res.output)
     try:
@@ -4297,10 +4355,32 @@ def _atomic_write_text(path, text, default_mode=0o644):
                 pass
 
 
+def _harvest_candidates(entries):
+    failed = {}
+    candidates = []
+    for e in entries:
+        if e.get("kind") != "run" or e.get("expect") != "pass":
+            continue
+        key = norm_cmd(e.get("cmd", ""))
+        if not key:
+            continue
+        if not e.get("ok"):
+            failed[key] = e
+        elif key in failed:
+            prev = failed.pop(key)
+            candidates.append({
+                "cmd": key,
+                "failed_id": prev.get("id"),
+                "failed_summary": one_line(str(prev.get("summary") or "exit %s" % prev.get("exit")), 100),
+                "passed_id": e.get("id"),
+            })
+    return candidates
+
+
 def cmd_learn(args):
     root = find_root()
     action = args.learn_action
-    if action in ("list", "match", "record"):
+    if action in ("list", "match", "record", "prune"):
         guard_state(root)
     if action == "list":
         lessons = _parse_structured_lessons(root)
@@ -4333,25 +4413,7 @@ def cmd_learn(args):
             emit("- [%s] %s (%s)" % (", ".join(ls["globs"]) or "*", ls["rule"], ls["evidence"] or ls["verified_by"] or "-"))
         return 0
     if action == "harvest":
-        entries = read_evidence(root)
-        failed = {}
-        candidates = []
-        for e in entries:
-            if e.get("kind") != "run" or e.get("expect") != "pass":
-                continue
-            key = norm_cmd(e.get("cmd", ""))
-            if not key:
-                continue
-            if not e.get("ok"):
-                failed[key] = e
-            elif key in failed:
-                prev = failed.pop(key)
-                candidates.append({
-                    "cmd": key,
-                    "failed_id": prev.get("id"),
-                    "failed_summary": one_line(str(prev.get("summary") or "exit %s" % prev.get("exit")), 100),
-                    "passed_id": e.get("id"),
-                })
+        candidates = _harvest_candidates(read_evidence(root))
         if args.json:
             emit_json({"count": len(candidates), "candidates": candidates})
             return 0
@@ -4362,6 +4424,43 @@ def cmd_learn(args):
             len(candidates), " (showing last 5)" if len(candidates) > 5 else "")]
         for c in candidates[-5:]:
             lines.append("  %s -> %s: %s (%s)" % (c["failed_id"], c["passed_id"], c["cmd"], c["failed_summary"]))
+        emit("\n".join(lines))
+        return 0
+    if action == "prune":
+        files = repo_files(root)
+        lessons = _parse_structured_lessons(root)
+        stale = [ls for ls in lessons if ls["globs"] and not any(glob_match(ls["globs"], f) for f in files)]
+        removed = 0
+        if args.apply and stale:
+            path = _lessons_path(root)
+            if path.exists():
+                text, reason = read_regular(path)
+                if text is None:
+                    raise ApexError("cannot read %s (%s)" % (path, reason))
+                kept_lines = []
+                for ln in text.splitlines(keepends=True):
+                    m = LESSON_META_RE.search(ln)
+                    if m:
+                        try:
+                            meta = json.loads(m.group(1))
+                        except ValueError:
+                            meta = {}
+                        globs = [str(g).strip() for g in (meta.get("globs") if isinstance(meta, dict) and isinstance(meta.get("globs"), list) else []) if str(g).strip()]
+                        if isinstance(meta, dict) and isinstance(meta.get("rule"), str) and meta["rule"].strip() and globs and not any(glob_match(globs, f) for f in files):
+                            removed += 1
+                            continue
+                    kept_lines.append(ln)
+                _atomic_write_text(path, "".join(kept_lines))
+        if args.json:
+            emit_json({"ok": True, "stale": len(stale), "removed": removed, "applied": bool(args.apply), "lessons": stale})
+            return 0
+        if not stale:
+            emit("learn: 0 stale lesson(s)")
+            return 0
+        lines = ["learn: %d stale lesson(s) (globs match 0 repo files)%s:" % (
+            len(stale), (" — removed %d" % removed) if args.apply else " (re-run with --apply to remove)")]
+        for ls in stale:
+            lines.append("  [%s] %s (%s)" % (",".join(ls["globs"]), ls["rule"], ls["sig"]))
         emit("\n".join(lines))
         return 0
     if action == "record":
@@ -4421,7 +4520,7 @@ def cmd_learn(args):
 
 # ---------------------------------------------------------------- quality (diff-scoped standards)
 
-JS_EMPTY_CATCH_RE = re.compile(r"\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}")
+JS_EMPTY_CATCH_RE = re.compile(r"\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}", re.S)
 QUALITY_HIGH = "HIGH"
 QUALITY_WARN = "WARN"
 
@@ -4486,16 +4585,19 @@ def _analyze_quality(root, base_sha, tree, cfg, files_override=None):
             continue
         lines = text.splitlines()
         if ext in (".js", ".jsx", ".ts", ".tsx", ".java", ".kt", ".go", ".mjs", ".cjs"):
-            for idx, ln_text in enumerate(lines, 1):
-                if added_lines is not None and idx not in added_lines:
+            scrubbed = re.sub(
+                r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|`(?:\\.|[^`\\])*`|//[^\n]*|/\*.*?\*/',
+                lambda m: re.sub(r"[^\n]", " ", m.group(0)),
+                text,
+                flags=re.S,
+            )
+            for cm in JS_EMPTY_CATCH_RE.finditer(scrubbed):
+                start_ln = scrubbed.count("\n", 0, cm.start()) + 1
+                end_ln = scrubbed.count("\n", 0, cm.end()) + 1
+                if added_lines is not None and not any(start_ln <= ln <= end_ln for ln in added_lines):
                     continue
-                if COMMENT_ONLY_RE.match(ln_text):
-                    continue
-                scrubbed = re.sub(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|`(?:\\.|[^`\\])*`', '""', ln_text)
-                scrubbed = re.sub(r"//.*", "", scrubbed)
-                if JS_EMPTY_CATCH_RE.search(scrubbed):
-                    findings.append({"severity": QUALITY_HIGH, "rule": "silent-except", "file": rel,
-                                     "line": idx, "message": "empty catch block swallows errors"})
+                findings.append({"severity": QUALITY_HIGH, "rule": "silent-except", "file": rel,
+                                 "line": start_ln, "message": "empty catch block swallows errors"})
         if ext == ".py":
             try:
                 mod = ast.parse(text, filename=rel)
@@ -4574,9 +4676,10 @@ def _analyze_quality(root, base_sha, tree, cfg, files_override=None):
     seen_dup = set()
     for _chunk, locs in dup_index.items():
         if len(locs) >= 2:
-            # Collapse overlapping consecutive windows starting on adjacent lines.
-            key = locs[1]
-            if (locs[1][0], locs[1][1] - 1) in seen_dup:
+            # Collapse overlapping consecutive windows for the same pair of locations.
+            key = (locs[0][0], locs[0][1], locs[1][0], locs[1][1])
+            prev_key = (locs[0][0], locs[0][1] - 1, locs[1][0], locs[1][1] - 1)
+            if prev_key in seen_dup:
                 seen_dup.add(key)
                 continue
             seen_dup.add(key)
@@ -4727,8 +4830,9 @@ def _heal_state_path(root):
     return root / STATE / "work" / "heal.json"
 
 
-def _heal_plan(root, base_arg=None, contract_arg=None):
-    cfg = load_config(root)
+def _heal_plan(root, base_arg=None, contract_arg=None, analysis=None, qfindings=None,
+               eval_result=None, quality_strict=False, record_state=True):
+    cfg = load_config(root) if analysis is None else analysis.cfg
     actions = []
     blockers = []
     if cfg is None:
@@ -4736,15 +4840,15 @@ def _heal_plan(root, base_arg=None, contract_arg=None):
         actions.append({"issue": "missing .apex/config.json", "cmd": "apex discover --write"})
         cfg = {}
     contract_path = contract_file(root, contract_arg)
-    contract = None
-    if os.path.lexists(str(contract_path)):
+    contract = analysis.contract if analysis is not None else None
+    if contract is None and os.path.lexists(str(contract_path)) and analysis is None:
         try:
             contract = parse_contract(contract_path)
         except ApexError as exc:
             blockers.append("bad-contract:" + one_line(str(exc), 60))
             actions.append({"issue": "malformed contract: %s" % exc,
-                            "cmd": "apex contract init --mode Standard --force --task '<task>'"})
-    res = run_analysis(root, base_arg, None, contract_arg, None)
+                            "cmd": "cp .apex/work/contract.md .apex/work/contract.md.bak && apex contract init --mode Standard --force --task '<task>'"})
+    res = analysis if analysis is not None else run_analysis(root, base_arg, None, contract_arg, None)
     for f in res.findings:
         if f["severity"] != BLOCK:
             continue
@@ -4767,29 +4871,54 @@ def _heal_plan(root, base_arg=None, contract_arg=None):
         else:
             cmd = "fix %s in %s:%s and run apex diff --only %s" % (rule, fpath, fline, rule)
         actions.append({"issue": "BLOCK %s %s" % (rule, fpath), "cmd": cmd})
-    qhigh = [q for q in _analyze_quality(root, res.sha, res.tree, cfg, None) if q["severity"] == QUALITY_HIGH]
+    all_q = qfindings if qfindings is not None else _analyze_quality(root, res.sha, res.tree, cfg, None)
+    qhigh = [q for q in all_q if q["severity"] == QUALITY_HIGH]
     for q in qhigh[:5]:
+        if quality_strict:
+            blockers.append("quality:%s:%s:%d" % (q["rule"], q["file"], q["line"]))
         actions.append({"issue": "QUALITY HIGH %s %s:%d" % (q["rule"], q["file"], q["line"]),
                         "cmd": "fix %s (%s) at %s:%d" % (q["rule"], q["message"], q["file"], q["line"])})
     entries = read_evidence(root)
+    fresh_diff_id = next(
+        (e.get("id") for e in reversed(entries) if e.get("tree") == res.tree and e.get("kind") == "diff"
+         and e.get("ok") and e.get("full") is True),
+        None,
+    )
+    row_oracles = {r.id: r.oracle.strip().strip("`") for r in contract.rows} if contract is not None else {}
+    test_spec = (cfg.get("commands") or {}).get("test") if isinstance(cfg.get("commands"), dict) else None
+    cfg_test_run = test_spec.get("run").strip() if isinstance(test_spec, dict) and isinstance(test_spec.get("run"), str) and test_spec["run"].strip() else None
     if contract is not None:
-        rows, extra, review = evaluate(root, contract, entries, res.tree, cfg, base_override=base_arg)
+        if eval_result is not None:
+            rows, extra = eval_result
+        else:
+            rows, extra, _review = evaluate(root, contract, entries, res.tree, cfg, base_override=base_arg)
         for r in rows:
             for prob in r["problems"]:
                 blockers.append("ev:%s:%s" % (r["id"], one_line(prob, 40)))
-                if "TODO" in prob or "PASS without evidence" in prob:
-                    cmd = "apex run --label %s -- <oracle> && apex contract set %s --status PASS --evidence <E-id>" % (r["id"], r["id"])
-                elif "stale" in prob:
-                    cmd = "apex run --label %s -- <oracle> && apex contract set %s --status PASS --evidence <E-id>" % (r["id"], r["id"])
+                rid = r["id"]
+                if "placeholder oracle" in prob:
+                    sug = cfg_test_run if (rid == "Q1" and cfg_test_run) else "<command>"
+                    cmd = "apex contract set %s --oracle %s" % (rid, shlex.quote(sug))
+                elif rid == "Q2" and ("TODO" in prob or "PASS without evidence" in prob or "matches no cited command" in prob):
+                    cmd = ("apex contract set Q2 --status PASS --evidence %s" % fresh_diff_id) if fresh_diff_id else "apex diff"
+                elif "matches no cited command" in prob:
+                    own_oracle = row_oracles.get(rid) or (cfg_test_run if rid == "Q1" else None) or "<contract oracle>"
+                    cmd = "apex run --label %s -- %s && apex contract set %s --status PASS --evidence <E-id>" % (rid, own_oracle, rid)
+                elif "TODO" in prob or "PASS without evidence" in prob or "stale" in prob:
+                    sug = cfg_test_run if (rid == "Q1" and cfg_test_run) else "<oracle>"
+                    cmd = "apex run --label %s -- %s && apex contract set %s --status PASS --evidence <E-id>" % (rid, sug, rid)
                 else:
-                    cmd = "apex contract set %s --status PASS --evidence <E-id>" % r["id"]
-                actions.append({"issue": "%s: %s" % (r["id"], prob), "cmd": cmd})
+                    cmd = "apex contract set %s --status PASS --evidence <E-id>" % rid
+                actions.append({"issue": "%s: %s" % (rid, prob), "cmd": cmd})
         for msg in extra:
             blockers.append("extra:" + one_line(msg, 40))
             if "review" in msg.lower():
                 revs = cfg.get("reviewers") if isinstance(cfg.get("reviewers"), dict) else {}
-                rname = next(iter(revs), "<reviewer>")
-                cmd = "apex review-run --reviewer %s" % rname
+                rname = next(iter(revs), None)
+                if rname:
+                    cmd = "apex review-run --reviewer %s" % rname
+                else:
+                    cmd = "no reviewer configured in .apex/config.json; do not recursively invoke this agent — report BLOCKED (independent review unavailable)"
             elif "diff" in msg.lower():
                 cmd = "apex check"
             else:
@@ -4798,7 +4927,7 @@ def _heal_plan(root, base_arg=None, contract_arg=None):
     fp = hashlib.sha256("\n".join(sorted(blockers)).encode("utf-8")).hexdigest()[:12] if blockers else ""
     stuck = False
     seen_count = 0
-    if fp:
+    if fp and record_state:
         ensure_work(root)
         hpath = _heal_state_path(root)
         state = {}
@@ -4950,6 +5079,7 @@ def build_parser():
     p.add_argument("--no-record", action="store_true")
     p.add_argument("--diff-only", action="store_true")
     p.add_argument("--policy-from-base", action="store_true")
+    p.add_argument("--strict-quality", action="store_true")
     p.set_defaults(func=cmd_check)
 
     p = sub.add_parser("review-brief", help="write .apex/work/review-brief.md")
@@ -5053,6 +5183,10 @@ def build_parser():
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_learn)
     p = learn.add_parser("list", help="list structured lessons in .apex/lessons.md")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_learn)
+    p = learn.add_parser("prune", help="find (or with --apply, remove) lessons whose globs match zero repo files")
+    p.add_argument("--apply", action="store_true")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_learn)
 

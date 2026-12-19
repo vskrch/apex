@@ -409,26 +409,25 @@ class _ShimHandler(BaseHTTPRequestHandler):
         headers["Content-Length"] = str(len(body))
         headers["Connection"] = "close"
         conn = http.client.HTTPConnection("127.0.0.1", self.upstream_port, timeout=3600)
-        conn.request(self.command, self.path, body=body, headers=headers)
-        resp = conn.getresponse()
-        self.send_response(resp.status)
-        for key, value in resp.getheaders():
-            if key.lower() in ("transfer-encoding", "connection", "content-length"):
-                continue
-            self.send_header(key, value)
-        self.send_header("Connection", "close")
-        self.end_headers()
-        self.close_connection = True
         try:
+            conn.request(self.command, self.path, body=body, headers=headers)
+            resp = conn.getresponse()
+            self.send_response(resp.status)
+            for key, value in resp.getheaders():
+                if key.lower() in ("transfer-encoding", "connection", "content-length"):
+                    continue
+                self.send_header(key, value)
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
             while True:
                 chunk = resp.read(4096)
                 if not chunk:
                     break
-                try:
-                    self.wfile.write(chunk)
-                    self.wfile.flush()
-                except (BrokenPipeError, ConnectionResetError):
-                    break
+                self.wfile.write(chunk)
+                self.wfile.flush()
+        except (http.client.IncompleteRead, http.client.HTTPException, OSError):
+            self.close_connection = True
         finally:
             conn.close()
 

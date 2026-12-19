@@ -13,7 +13,16 @@ The latest comparative report is in [`results/report.md`](results/report.md), wi
 
 The latest comparative report is in [`results/report.md`](results/report.md), with raw per-run JSON in [`results/runs/`](results/runs/), compressed logs in [`results/logs/`](results/logs/), aggregate data in [`results/benchmark.json`](results/benchmark.json), and SVG graphs in [`results/graphs/`](results/graphs/).
 
-## Increment added 2026-12-19 (no live runs yet)
+## Phase 2 non-ceiling validation (2026-12-19, `inkling-2-mini`, all leak-clean)
+
+- **12-cell shuffled blind 3-arm suite** (`results/phase2-nonceiling/report.md`, `medium-config-layers`, `medium-rate-limiter`, `hard-auth-isolation`, `hard-state-migration`, `600 s`/cell, `think=off`, `ctx=65536`, 0 infra errors):
+  - `without`: `2/4` completed · mean score **`0.9479`** · `88,661` tok (`1.00×`) · `489.4 s`.
+  - `checklist`: `2/4` completed · mean score **`0.9479`** · `130,328` tok (`1.47×`) · `781.7 s`.
+  - `with` Apex (pre-postfix): `1/4` completed · mean score **`0.9340`** · `366,856` tok (`4.14×`) · `1,318.6 s`.
+- **Postfix rerun** (`results/phase2-postfix/`): `hard-state-migration/with` drove `inkling-2-mini` from `55%` → **`100%` mutation score (20/20 killed)**; `contract` dropped `8→3`, `check` `3→1`, `review-run` `3→0` (both postfix runs still hit the `600 s` cap).
+- **Oracle-assisted `apex search -n 1 --rounds 2` proof** (`results/phase2-search-proof/`): on `medium-rate-limiter` (where all 3 single-shot arms plateaued at `0.8750`), **`c1` succeeded (`ok: true`, `test: pass`, `oracle: pass`, `diff: 0/0`, `mutation: 20/20 killed (100.0%)`, `62` lines, `4m58s`)** after switching `apex search` mutation checks to `{ test_cmd\n} && { oracle_cmd\n}`.
+
+## Increment added 2026-12-19 (frontier backend + non-ceiling gate)
 
 - **`codex-cli` frontier backend** (`bench/harness.py`): runs a logged-in Codex CLI as a workspace-write reference arm with isolated `CODEX_HOME` containing only a 0600 copy of `auth.json`, `--ignore-user-config --ephemeral`, explicit `approval_policy="never"`, and provider-error/usage-limit retry classification. Frontier entries live in [`models.frontier.json`](models.frontier.json) so `--models all` on `models.json` stays free/local.
 - **Non-ceiling task gate**: `validate.py` now enforces extra checks for tasks whose `meta.json` sets `"non_ceiling": true` — the baseline visible suite must pass while ≥2 hidden criteria fail, the reference must touch ≥2 non-test source code files (documentation does not count), and a `shortcut/` overlay must pass both its own and the pristine visible suite without completing.
@@ -22,7 +31,7 @@ The latest comparative report is in [`results/report.md`](results/report.md), wi
 
 ## Design
 
-- **Six Python tasks** across difficulty levels: two simple (`simple-interval-merge`, `simple-parse-size`), two medium (`medium-config-layers`, `medium-order-pricing`), and two hard (`hard-job-scheduler`, `hard-ledger-replay`). Each task has an issue-style `prompt.md`, a runnable fixture, hidden tests outside the workspace, and a reference overlay used only to validate the task. `medium-config-layers` is the first task marked `"non_ceiling": true` and carries a `shortcut/` overlay for the validation gate.
+- **Nine Python tasks** across difficulty levels: two simple (`simple-interval-merge`, `simple-parse-size`), three medium (`medium-config-layers`, `medium-order-pricing`, `medium-rate-limiter`), and four hard (`hard-auth-isolation`, `hard-job-scheduler`, `hard-ledger-replay`, `hard-state-migration`). Four tasks are marked `"non_ceiling": true` and carry `shortcut/` overlays for the validation gate: `medium-config-layers`, `medium-rate-limiter`, `hard-auth-isolation`, and `hard-state-migration`.
 - **Blind deterministic grading.** The agent only sees `prompt.md` and the fixture; prompts never mention Apex, benchmarks, or hidden tests. `grade.py` receives a copy of the candidate workspace and the pristine fixture, never the model or arm. It checks the hidden tests in `tasks/<task>/hidden/test_hidden.py`, the candidate's own test suite, and the original fixture tests restored against the candidate code.
 - **Two arms per model.** The `with` arm runs `install.sh --repo <ws> --pointer` and commits the tooling into the base commit; the `without` arm stays pristine. Each run uses a fresh git repository and isolated agent home/config directories. Tooling (`.agents`, `.claude`, `.apex`, generated `AGENTS.md`) and caches are removed before grading.
 - **Blind/graded separation.** Hidden tests live in this repository, not in the agent's workspace, and the grader has no model/arm metadata. Run order is shuffled per model with a recorded seed; temporary workspace paths are random.
@@ -35,10 +44,13 @@ The latest comparative report is in [`results/report.md`](results/report.md), wi
 |---|---|---|
 | `simple-interval-merge` | simple | Half-open interval merging, validation, input immutability, total coverage |
 | `simple-parse-size` | simple | Exact decimal/binary byte-size parsing, validation, existing helper preserved |
-| `medium-config-layers` | medium | Multi-module layered config: recursive merge, strict coercion, schema/type validation, env precedence, input isolation |
+| `medium-config-layers` | medium | Multi-module layered config: recursive merge, strict coercion, schema/type validation, env precedence, input isolation (`non_ceiling`) |
 | `medium-order-pricing` | medium | Multi-module coupon ordering, capping, tax rounding, discounted thresholds, case-insensitive lookup |
+| `medium-rate-limiter` | medium | Injectable-clock, thread-safe, tenant-scoped sliding-window limiter + middleware validation (`non_ceiling`, `concurrency`) |
+| `hard-auth-isolation` | hard | Constant-time token auth, revocation/expiry, case-insensitive RBAC, tenant isolation across single/list/bulk/write/delete, no existence leaks (`non_ceiling`, `security-auth`) |
 | `hard-job-scheduler` | hard | Graph validation/cycles, dynamic priority, dependency gating, retries, blocked propagation |
 | `hard-ledger-replay` | hard | Deterministic ordering, duplicate ids, overdrafts, atomic transfers, reversals, account semantics |
+| `hard-state-migration` | hard | Ordered, idempotent, validated, rollback-safe balance migrations across ledger and runner modules (`non_ceiling`, `payments-data`) |
 
 Every task is validated by `validate.py`: the untouched fixture must fail at least one hidden criterion, and the `reference/` overlay must pass every criterion (`score == 1.0`). Tasks with `"non_ceiling": true` additionally require a passing baseline visible suite alongside ≥2 failed hidden criteria, a reference touching ≥2 non-test source code files (documentation/artifacts do not count), and a `shortcut/` overlay that passes both its own and the pristine visible suite without completing.
 

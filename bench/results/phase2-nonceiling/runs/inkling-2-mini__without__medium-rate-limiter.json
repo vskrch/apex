@@ -1,0 +1,90 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 0,
+    "apex_commands": {},
+    "apex_used": false,
+    "skill_md_mentions": 0,
+    "skill_tool_calls": 0
+  },
+  "arm": "without",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 65.62,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "codex-ollama",
+  "cleanup_removed": [],
+  "completed": false,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_constructor_validation": true,
+    "hidden_middleware_validation_and_headers": false,
+    "hidden_rejected_requests_not_recorded": true,
+    "hidden_tenant_isolation": true,
+    "hidden_thread_safety_under_contention": true,
+    "hidden_true_sliding_window_and_exact_boundary": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "medium",
+  "display": "Inkling 2 Mini (local Ollama, think off)",
+  "duration_s": 68.0,
+  "events": 211,
+  "final_attempt_duration_s": 65.62,
+  "grade": {
+    "completed": false,
+    "criteria": {
+      "hidden_constructor_validation": true,
+      "hidden_middleware_validation_and_headers": false,
+      "hidden_rejected_requests_not_recorded": true,
+      "hidden_tenant_isolation": true,
+      "hidden_thread_safety_under_contention": true,
+      "hidden_true_sliding_window_and_exact_boundary": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 7,
+    "score": 0.875,
+    "task": "medium-rate-limiter",
+    "total": 8
+  },
+  "grade_completed": false,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
+  "log_chars": 8694,
+  "log_gz": "bench/results/phase2-nonceiling/logs/inkling-2-mini__without__medium-rate-limiter.log.gz",
+  "model": "inkling-2-mini:latest",
+  "model_key": "inkling-2-mini",
+  "rc": 0,
+  "reply": "Fixed. The limiter now:\n\n- Validates `limit` (int, non-bool, > 0) and `window_s` (finite number, non-bool, > 0) with `ValueError`.\n- Tracks per-`(tenant, key)` timestamp lists, evicting entries where `now - t >= window_s`, so at exactly `t + window_s` a new request is allowed.\n- Returns `(True, 0)` when under the limit; otherwise does not record and returns `(False, max(1, math.ceil(oldest + window_s - now)))`.\n- Guards all state with a `threading.Lock`.\n\n`middleware.handle_request` rejects empty/non-string `tenant` or `key` with `ValueError`, and maps the result to `{\"status\": 200, \"retry_after\": 0}` or `{\"status\": 429, \"retry_after\": retry_after}`. Existing test passes.",
+  "reply_chars": 680,
+  "run_id": "inkling-2-mini__without__medium-rate-limiter",
+  "score": 0.875,
+  "steps": null,
+  "task": "medium-rate-limiter",
+  "task_title": "Thread-safe tenant-scoped sliding-window rate limiter",
+  "timed_out": false,
+  "timeout_s": 600,
+  "timestamp": 1797713864.357,
+  "tokens": {
+    "cache_read": null,
+    "cache_write": null,
+    "input": null,
+    "output": null,
+    "reasoning": null,
+    "total": 16162
+  },
+  "tool_count": 3,
+  "tool_names": {},
+  "total_tokens": 16162
+}

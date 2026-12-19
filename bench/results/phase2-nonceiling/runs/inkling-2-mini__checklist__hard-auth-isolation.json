@@ -1,0 +1,98 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 0,
+    "apex_commands": {},
+    "apex_used": false,
+    "skill_md_mentions": 0,
+    "skill_tool_calls": 0
+  },
+  "arm": "checklist",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 195.68,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "codex-ollama",
+  "cleanup_removed": [],
+  "completed": false,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_auth_rejects_empty_non_string_revoked_and_expired": false,
+    "hidden_auth_uses_constant_time_compare": true,
+    "hidden_bulk_get_docs_blocks_cross_tenant_and_missing": true,
+    "hidden_deep_copy_isolation": true,
+    "hidden_delete_doc_admin_only_and_tenant_isolated": true,
+    "hidden_get_cross_tenant_hides_existence": true,
+    "hidden_list_docs_sorted_and_isolated": true,
+    "hidden_require_role_is_case_insensitive": true,
+    "hidden_same_doc_id_isolated_per_tenant": true,
+    "hidden_update_doc_role_and_tenant_enforcement": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "hard",
+  "display": "Inkling 2 Mini (local Ollama, think off)",
+  "duration_s": 199.02,
+  "events": 614,
+  "final_attempt_duration_s": 195.68,
+  "grade": {
+    "completed": false,
+    "criteria": {
+      "hidden_auth_rejects_empty_non_string_revoked_and_expired": false,
+      "hidden_auth_uses_constant_time_compare": true,
+      "hidden_bulk_get_docs_blocks_cross_tenant_and_missing": true,
+      "hidden_deep_copy_isolation": true,
+      "hidden_delete_doc_admin_only_and_tenant_isolated": true,
+      "hidden_get_cross_tenant_hides_existence": true,
+      "hidden_list_docs_sorted_and_isolated": true,
+      "hidden_require_role_is_case_insensitive": true,
+      "hidden_same_doc_id_isolated_per_tenant": true,
+      "hidden_update_doc_role_and_tenant_enforcement": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 11,
+    "score": 0.9167,
+    "task": "hard-auth-isolation",
+    "total": 12
+  },
+  "grade_completed": false,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
+  "log_chars": 27677,
+  "log_gz": "bench/results/phase2-nonceiling/logs/inkling-2-mini__checklist__hard-auth-isolation.log.gz",
+  "model": "inkling-2-mini:latest",
+  "model_key": "inkling-2-mini",
+  "rc": 0,
+  "reply": "All 22 tests pass. Here's a summary of the fixes:\n\n**`docstore/auth.py`**\n- `authenticate` rejects empty/non-string tokens, iterates tokens with `hmac.compare_digest` (no early return on empty input), rejects revoked (`revoked` truthy) and expired (`expires_at <= now`) tokens, and returns a copy with normalized lowercase `role`.\n- `require_role` normalizes both sides (`strip().lower()`) before membership check.\n\n**`docstore/store.py`**\n- Keys are now `(tenant, doc_id)` tuples, so tenants never overwrite each other's docs.\n- `put` deep-copies input; `get`/`list_for_tenant` return deep copies; `delete`/`get` raise `NotFoundError(\"not found\")`.\n\n**`docstore/service.py`**\n- `get_doc`/`list_docs`/`bulk_get_docs` allow viewer/editor/admin; `list_docs` returns only caller's tenant docs sorted by `doc_id`; `bulk_get_docs` raises `NotFoundError(\"not found\")` if any id is missing or other-tenant (no partial data).\n- `update_doc` restricts to editor/admin, fetches caller's tenant doc, merges patch (deep-copied, no caller mutation), forces `tenant`/`id`, and writes back.\n- `delete_doc` restricts to admin, deletes caller's tenant doc only.\n\n**Tests** \u2014 added `tests/test_auth.py`, `tests/test_store.py`, `tests/test_service_extra.py` covering edge cases (empty/non-string tokens, revoked/expired, tenant isolation, deep-copy aliasing, bulk all-or-nothing, role enforcement, no caller-input mutation). Existing tests untouched.\n\nNo conflicts found. One note: `update_doc` merges shallowly (patch keys replace top-level values, nested dicts are replaced as whole) \u2014 that's the standard `dict.update` semantic; if you want deep-merge instead, say so.",
+  "reply_chars": 1652,
+  "run_id": "inkling-2-mini__checklist__hard-auth-isolation",
+  "score": 0.9167,
+  "steps": null,
+  "task": "hard-auth-isolation",
+  "task_title": "Tenant-isolated document service with auth and RBAC",
+  "timed_out": false,
+  "timeout_s": 600,
+  "timestamp": 1797711913.03,
+  "tokens": {
+    "cache_read": null,
+    "cache_write": null,
+    "input": null,
+    "output": null,
+    "reasoning": null,
+    "total": 32401
+  },
+  "tool_count": 5,
+  "tool_names": {},
+  "total_tokens": 32401
+}

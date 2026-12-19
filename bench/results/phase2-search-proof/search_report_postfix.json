@@ -1,0 +1,53 @@
+{
+  "ok": true,
+  "run_id": "20261219T213402Z-4cf5",
+  "snapshot": "dfcf413dbd20e3f31bed9707e6a1c1cc08f6a233",
+  "winner": "c1",
+  "patch": ".apex/work/search/20261219T213402Z-4cf5/winner.patch",
+  "report": ".apex/work/search/20261219T213402Z-4cf5/report.json",
+  "candidates": [
+    {
+      "id": "c1",
+      "agent_exit": 0,
+      "agent_timed_out": false,
+      "test": "pass",
+      "oracle": "pass",
+      "diff": {
+        "block": 0,
+        "warn": 0
+      },
+      "mutation": {
+        "mutants": 20,
+        "killed": 20,
+        "survived": 0,
+        "timeout": 0,
+        "errors": 0,
+        "score": 1.0
+      },
+      "changed_non_test_lines": 62,
+      "eligible": true,
+      "reasons": [],
+      "rounds_used": 2,
+      "rounds": [
+        {
+          "round": 1,
+          "eligible": false,
+          "agent_exit": 0,
+          "test": "pass",
+          "oracle": "pass",
+          "reasons": [
+            "mutation not clean"
+          ]
+        },
+        {
+          "round": 2,
+          "eligible": true,
+          "agent_exit": 0,
+          "test": "pass",
+          "oracle": "pass",
+          "reasons": []
+        }
+      ]
+    }
+  ]
+}

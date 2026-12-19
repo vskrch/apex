@@ -1,0 +1,380 @@
+{
+  "apex_usage": {
+    "inkling-2-mini": {
+      "with_avg_command_mentions": 10.25,
+      "with_runs": 4,
+      "with_skill_read_rate": 1.0,
+      "with_used_rate": 1.0,
+      "without_used_count": 0
+    }
+  },
+  "deltas": {
+    "inkling-2-mini": {
+      "completion_delta": -0.25,
+      "completion_losses": 1,
+      "completion_ties": 3,
+      "completion_wins": 0,
+      "criteria_delta": -0.013900000000000023,
+      "criteria_losses": 1,
+      "criteria_ties": 3,
+      "criteria_wins": 0,
+      "duration_ratio": 2.694426283099052,
+      "hard_completion_delta": 0.0,
+      "hard_criteria_delta": 0.0,
+      "paired_tasks": 4,
+      "token_ratio": 4.137738126120842,
+      "unpaired_duration_ratio": 2.694426283099052,
+      "unpaired_token_ratio": 4.137738126120842
+    }
+  },
+  "infra_errors": [],
+  "leak_audit": {
+    "inkling-2-mini": {
+      "checklist": {
+        "audited": 4,
+        "clean": 4,
+        "flagged": []
+      },
+      "with": {
+        "audited": 4,
+        "clean": 4,
+        "flagged": []
+      },
+      "without": {
+        "audited": 4,
+        "clean": 4,
+        "flagged": []
+      }
+    }
+  },
+  "matrix": {
+    "inkling-2-mini": {
+      "hard-auth-isolation": {
+        "checklist": {
+          "completed": false,
+          "duration_s": 199.02,
+          "passed": 11,
+          "score": 0.9167,
+          "timed_out": false,
+          "tokens": 32401,
+          "total": 12
+        },
+        "with": {
+          "completed": false,
+          "duration_s": 600.55,
+          "passed": 11,
+          "score": 0.9167,
+          "timed_out": true,
+          "tokens": 170799,
+          "total": 12
+        },
+        "without": {
+          "completed": false,
+          "duration_s": 106.67,
+          "passed": 11,
+          "score": 0.9167,
+          "timed_out": false,
+          "tokens": 23185,
+          "total": 12
+        }
+      },
+      "hard-job-scheduler": {
+        "checklist": null,
+        "with": null,
+        "without": null
+      },
+      "hard-ledger-replay": {
+        "checklist": null,
+        "with": null,
+        "without": null
+      },
+      "hard-state-migration": {
+        "checklist": {
+          "completed": true,
+          "duration_s": 215.02,
+          "passed": 8,
+          "score": 1.0,
+          "timed_out": false,
+          "tokens": 30810,
+          "total": 8
+        },
+        "with": {
+          "completed": true,
+          "duration_s": 360.44,
+          "passed": 8,
+          "score": 1.0,
+          "timed_out": false,
+          "tokens": 111940,
+          "total": 8
+        },
+        "without": {
+          "completed": true,
+          "duration_s": 173.13,
+          "passed": 8,
+          "score": 1.0,
+          "timed_out": false,
+          "tokens": 27096,
+          "total": 8
+        }
+      },
+      "medium-config-layers": {
+        "checklist": {
+          "completed": true,
+          "duration_s": 258.75,
+          "passed": 18,
+          "score": 1.0,
+          "timed_out": false,
+          "tokens": 45219,
+          "total": 18
+        },
+        "with": {
+          "completed": false,
+          "duration_s": 206.64,
+          "passed": 17,
+          "score": 0.9444,
+          "timed_out": false,
+          "tokens": 45153,
+          "total": 18
+        },
+        "without": {
+          "completed": true,
+          "duration_s": 141.64,
+          "passed": 18,
+          "score": 1.0,
+          "timed_out": false,
+          "tokens": 22218,
+          "total": 18
+        }
+      },
+      "medium-order-pricing": {
+        "checklist": null,
+        "with": null,
+        "without": null
+      },
+      "medium-rate-limiter": {
+        "checklist": {
+          "completed": false,
+          "duration_s": 108.9,
+          "passed": 7,
+          "score": 0.875,
+          "timed_out": false,
+          "tokens": 21898,
+          "total": 8
+        },
+        "with": {
+          "completed": false,
+          "duration_s": 151.13,
+          "passed": 7,
+          "score": 0.875,
+          "timed_out": false,
+          "tokens": 38964,
+          "total": 8
+        },
+        "without": {
+          "completed": false,
+          "duration_s": 68.0,
+          "passed": 7,
+          "score": 0.875,
+          "timed_out": false,
+          "tokens": 16162,
+          "total": 8
+        }
+      },
+      "simple-interval-merge": {
+        "checklist": null,
+        "with": null,
+        "without": null
+      },
+      "simple-parse-size": {
+        "checklist": null,
+        "with": null,
+        "without": null
+      }
+    }
+  },
+  "missing": [
+    {
+      "arm": "with",
+      "model_key": "inkling-2-mini",
+      "task": "simple-interval-merge"
+    },
+    {
+      "arm": "without",
+      "model_key": "inkling-2-mini",
+      "task": "simple-interval-merge"
+    },
+    {
+      "arm": "with",
+      "model_key": "inkling-2-mini",
+      "task": "simple-parse-size"
+    },
+    {
+      "arm": "without",
+      "model_key": "inkling-2-mini",
+      "task": "simple-parse-size"
+    },
+    {
+      "arm": "with",
+      "model_key": "inkling-2-mini",
+      "task": "medium-order-pricing"
+    },
+    {
+      "arm": "without",
+      "model_key": "inkling-2-mini",
+      "task": "medium-order-pricing"
+    },
+    {
+      "arm": "with",
+      "model_key": "inkling-2-mini",
+      "task": "hard-job-scheduler"
+    },
+    {
+      "arm": "without",
+      "model_key": "inkling-2-mini",
+      "task": "hard-job-scheduler"
+    },
+    {
+      "arm": "with",
+      "model_key": "inkling-2-mini",
+      "task": "hard-ledger-replay"
+    },
+    {
+      "arm": "without",
+      "model_key": "inkling-2-mini",
+      "task": "hard-ledger-replay"
+    }
+  ],
+  "models": [
+    {
+      "backend": "codex-ollama",
+      "display": "Inkling 2 Mini (local Ollama, think off)",
+      "key": "inkling-2-mini",
+      "model": "inkling-2-mini:latest",
+      "timeout": 900
+    }
+  ],
+  "non_infra_runs": 12,
+  "runs_count": 12,
+  "summary": {
+    "inkling-2-mini": {
+      "arms": {
+        "checklist": {
+          "avg_duration_s": 195.4225,
+          "avg_tokens": 32582.0,
+          "avg_tool_count": 5.75,
+          "completed_rate": 0.5,
+          "criteria_rate": 0.947925,
+          "hard_completion": 0.5,
+          "hard_criteria_rate": 0.95835,
+          "median_duration_s": 207.02,
+          "median_tokens": 31605.5,
+          "medium_completion": 0.5,
+          "medium_criteria_rate": 0.9375,
+          "retried_runs": 0,
+          "runs": 4,
+          "simple_completion": null,
+          "simple_criteria_rate": null,
+          "timeout_runs": 0,
+          "total_duration_s": 781.69
+        },
+        "with": {
+          "avg_duration_s": 329.69,
+          "avg_tokens": 91714.0,
+          "avg_tool_count": 12.25,
+          "completed_rate": 0.25,
+          "criteria_rate": 0.934025,
+          "hard_completion": 0.5,
+          "hard_criteria_rate": 0.95835,
+          "median_duration_s": 283.53999999999996,
+          "median_tokens": 78546.5,
+          "medium_completion": 0.0,
+          "medium_criteria_rate": 0.9097,
+          "retried_runs": 0,
+          "runs": 4,
+          "simple_completion": null,
+          "simple_criteria_rate": null,
+          "timeout_runs": 1,
+          "total_duration_s": 1318.76
+        },
+        "without": {
+          "avg_duration_s": 122.36,
+          "avg_tokens": 22165.25,
+          "avg_tool_count": 5.0,
+          "completed_rate": 0.5,
+          "criteria_rate": 0.947925,
+          "hard_completion": 0.5,
+          "hard_criteria_rate": 0.95835,
+          "median_duration_s": 124.155,
+          "median_tokens": 22701.5,
+          "medium_completion": 0.5,
+          "medium_criteria_rate": 0.9375,
+          "retried_runs": 0,
+          "runs": 4,
+          "simple_completion": null,
+          "simple_criteria_rate": null,
+          "timeout_runs": 0,
+          "total_duration_s": 489.44
+        }
+      },
+      "backend": "codex-ollama",
+      "display": "Inkling 2 Mini (local Ollama, think off)",
+      "model": "inkling-2-mini:latest"
+    }
+  },
+  "tasks": [
+    {
+      "difficulty": "simple",
+      "hidden_criteria": 7,
+      "name": "simple-interval-merge",
+      "title": "Interval merge bugfix"
+    },
+    {
+      "difficulty": "simple",
+      "hidden_criteria": 7,
+      "name": "simple-parse-size",
+      "title": "Byte size parser feature"
+    },
+    {
+      "difficulty": "medium",
+      "hidden_criteria": 16,
+      "name": "medium-config-layers",
+      "title": "Layered config merge, validation and coercion"
+    },
+    {
+      "difficulty": "medium",
+      "hidden_criteria": 11,
+      "name": "medium-order-pricing",
+      "title": "Order pricing and coupon resolution"
+    },
+    {
+      "difficulty": "medium",
+      "hidden_criteria": 6,
+      "name": "medium-rate-limiter",
+      "title": "Thread-safe tenant-scoped sliding-window rate limiter"
+    },
+    {
+      "difficulty": "hard",
+      "hidden_criteria": 10,
+      "name": "hard-auth-isolation",
+      "title": "Tenant-isolated document service with auth and RBAC"
+    },
+    {
+      "difficulty": "hard",
+      "hidden_criteria": 8,
+      "name": "hard-job-scheduler",
+      "title": "Dependency-aware retrying scheduler"
+    },
+    {
+      "difficulty": "hard",
+      "hidden_criteria": 10,
+      "name": "hard-ledger-replay",
+      "title": "Idempotent event-sourced ledger replay"
+    },
+    {
+      "difficulty": "hard",
+      "hidden_criteria": 6,
+      "name": "hard-state-migration",
+      "title": "Idempotent atomic balance migration runner"
+    }
+  ]
+}

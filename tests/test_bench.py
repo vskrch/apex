@@ -27,7 +27,8 @@ class BenchTaskTests(unittest.TestCase):
         self.assertEqual(
             [t["name"] for t in tasks],
             ["simple-interval-merge", "simple-parse-size", "medium-config-layers",
-             "medium-order-pricing", "hard-job-scheduler", "hard-ledger-replay"],
+             "medium-order-pricing", "medium-rate-limiter", "hard-auth-isolation",
+             "hard-job-scheduler", "hard-ledger-replay", "hard-state-migration"],
         )
         for task in tasks:
             with self.subTest(task=task["name"]):

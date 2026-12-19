@@ -4234,6 +4234,100 @@ class FrontierUpgradeTests(unittest.TestCase):
         self.assertIn("advisory quality item", qh.stdout)
         self.assertIn("mutable-default", qh.stdout)
 
+    def test_status_auto_routes_and_check_folds_quality_heal_harvest_and_prune(self):
+        self.repo.write("auth/service.py", "def ok():\n    return 1\n")
+        self.repo.write("web.js", "export const x = 1;\n")
+        self.repo.write_config({"version": 1, "commands": {"test": {"run": "echo ok"}}})
+        self.repo.commit("base")
+        # Record a lesson matching auth/service.py and a stale lesson matching deleted/missing files.
+        self.repo.apex("run", "--label", "F", "--", sys.executable, "-c", "import sys; sys.exit(1)")
+        self.repo.apex("run", "--label", "P", "--", sys.executable, "-c", "import sys; sys.exit(0)")
+        self.repo.apex("learn", "record", "--rule", "Check auth revocation on every call", "--globs", "auth/**", "--evidence", "E2", "--sig", "auth-rev")
+        self.repo.apex("learn", "record", "--rule", "Dead rule for removed dir", "--globs", "gone/**", "--evidence", "E2", "--sig", "dead-gone")
+        self.repo.write("auth/service.py", "def login(items=[]):\n    return items\n")
+        self.repo.write("web.js", "export function go() {\n  try {\n    work();\n  } catch (e) {\n  }\n}\n")
+        # status automatically surfaces route (rigorous due to auth/) and matching lesson in 1 call!
+        st = self.repo.apex("status", "--json")
+        self.assertEqual(st.returncode, 0, st.stderr)
+        sdata = json.loads(st.stdout)
+        self.assertEqual(sdata["route"]["mode"], "rigorous")
+        self.assertIn("security-auth", sdata["route"]["risks"])
+        self.assertTrue(any("auth revocation" in ls["rule"] for ls in sdata["lessons_matched"]), sdata)
+        # check --diff-only --no-record must NOT write .apex/work/heal.json even when failing --strict-quality.
+        heal_path = self.repo.path / ".apex" / "work" / "heal.json"
+        if heal_path.exists():
+            heal_path.unlink()
+        chk_nr = self.repo.apex("check", "--diff-only", "--no-record", "--strict-quality", "--json")
+        self.assertEqual(chk_nr.returncode, 1)
+        cdata = json.loads(chk_nr.stdout)
+        self.assertFalse(cdata["ok"])
+        self.assertGreaterEqual(cdata["quality"]["high"], 2)  # Python mutable-default + JS multi-line empty catch
+        self.assertFalse(heal_path.exists())
+        # Rigorous check blocks on quality HIGH and prints inline heal commands.
+        self.repo.write(".apex/work/contract.md", contract_text(mode="Rigorous"))
+        chk_rig = self.repo.apex("check")
+        self.assertEqual(chk_rig.returncode, 1)
+        self.assertIn("quality:", chk_rig.stdout)
+        self.assertIn("[BLOCK]", chk_rig.stdout)
+        self.assertIn("heal:", chk_rig.stdout)
+        # Clean code + passing evidence emits learn harvest hint on PASS.
+        self.repo.write("auth/service.py", "def login():\n    return True\n")
+        self.repo.write("web.js", "export const x = 2;\n")
+        self.repo.write("flag.txt", "0")
+        toggle_cmd = "import pathlib,sys; sys.exit(0 if pathlib.Path('flag.txt').read_text()=='1' else 1)"
+        self.repo.apex("run", "--", sys.executable, "-c", toggle_cmd)
+        self.repo.write("flag.txt", "1")
+        self.repo.apex("run", "--", sys.executable, "-c", toggle_cmd)
+        self.repo.write(".apex/work/contract.md", contract_text(mode="Standard", rows=[("AC1", "ok", "`echo ok`", "must", "PASS", "E2")]))
+        self.repo.apex("run", "--label", "AC1", "--", "echo", "ok")
+        ac1_id = self.repo.evidence()[-1]["id"]
+        self.repo.apex("contract", "set", "AC1", "--evidence", ac1_id)
+        chk_pass = self.repo.apex("check")
+        self.assertEqual(chk_pass.returncode, 0, chk_pass.stdout + chk_pass.stderr)
+        self.assertIn("learn:", chk_pass.stdout)
+        # learn prune flags stale lesson without deleting, handles sig collisions and empty sig safely.
+        lpath = self.repo.path / ".apex" / "lessons.md"
+        lpath.write_text(
+            lpath.read_text(encoding="utf-8")
+            + '- [auth/**] live dup sig (E2) <!-- apex-lesson: {"sig":"dup","globs":["auth/**"],"rule":"live dup sig","evidence":"E2"} -->\n'
+            + '- [missing/**] stale dup sig (E2) <!-- apex-lesson: {"sig":"dup","globs":["missing/**"],"rule":"stale dup sig","evidence":"E2"} -->\n'
+            + '- [old/**] stale empty sig (E2) <!-- apex-lesson: {"sig":"","globs":["old/**"],"rule":"stale empty sig","evidence":"E2"} -->\n',
+            encoding="utf-8",
+        )
+        pr_dry = json.loads(self.repo.apex("learn", "prune", "--json").stdout)
+        self.assertEqual(pr_dry["stale"], 3)
+        self.assertEqual(pr_dry["removed"], 0)
+        pr_app = json.loads(self.repo.apex("learn", "prune", "--apply", "--json").stdout)
+        self.assertEqual(pr_app["removed"], 3)
+        remaining = json.loads(self.repo.apex("learn", "list", "--json").stdout)["lessons"]
+        self.assertEqual([ls["rule"] for ls in remaining], ["Check auth revocation on every call", "live dup sig"])
+        # Opt-in hook template must be valid JSON.
+        hook = json.loads((ROOT / "skills" / "apex" / "templates" / "apex-hook.json").read_text(encoding="utf-8"))
+        self.assertIn("hooks", hook)
+
+    def test_contract_init_autofills_q1_and_heal_avoids_recursive_reviewer(self):
+        self.repo.write("a.py", "x = 1\n")
+        self.repo.write_config({"version": 1, "commands": {"test": {"run": "python3 -m unittest discover -s tests"}}})
+        self.repo.commit("base")
+        self.repo.write("a.py", "x = 2\n")
+        init = self.repo.apex("contract", "init", "--mode", "Rigorous", "--task", "demo", "--scope", "a.py")
+        self.assertEqual(init.returncode, 0, init.stderr)
+        ctext = (self.repo.path / ".apex" / "work" / "contract.md").read_text(encoding="utf-8")
+        self.assertIn("`python3 -m unittest discover -s tests`", ctext)
+        self.assertNotIn("<suite command>", ctext)
+        # Without configured reviewers, heal must NOT advise running review-run --reviewer <reviewer>.
+        self.repo.apex("diff")
+        h = json.loads(self.repo.apex("heal", "--json").stdout)
+        joined = " ".join(a["cmd"] for a in h["actions"])
+        self.assertIn("do not recursively invoke", joined)
+        self.assertNotIn("review-run --reviewer <reviewer>", joined)
+        self.assertIn("apex contract set Q2 --status PASS --evidence E1", joined)
+        # Clean repo status reminds agents to re-check route with --task.
+        self.repo.remove(".apex/work/contract.md")
+        self.repo.commit("clean")
+        st_clean = self.repo.apex("status")
+        self.assertIn("re-check with `apex route --task", st_clean.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

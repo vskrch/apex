@@ -1,0 +1,98 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 0,
+    "apex_commands": {},
+    "apex_used": false,
+    "skill_md_mentions": 0,
+    "skill_tool_calls": 0
+  },
+  "arm": "without",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 103.82,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "codex-ollama",
+  "cleanup_removed": [],
+  "completed": false,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_auth_rejects_empty_non_string_revoked_and_expired": false,
+    "hidden_auth_uses_constant_time_compare": true,
+    "hidden_bulk_get_docs_blocks_cross_tenant_and_missing": true,
+    "hidden_deep_copy_isolation": true,
+    "hidden_delete_doc_admin_only_and_tenant_isolated": true,
+    "hidden_get_cross_tenant_hides_existence": true,
+    "hidden_list_docs_sorted_and_isolated": true,
+    "hidden_require_role_is_case_insensitive": true,
+    "hidden_same_doc_id_isolated_per_tenant": true,
+    "hidden_update_doc_role_and_tenant_enforcement": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "hard",
+  "display": "Inkling 2 Mini (local Ollama, think off)",
+  "duration_s": 106.67,
+  "events": 342,
+  "final_attempt_duration_s": 103.82,
+  "grade": {
+    "completed": false,
+    "criteria": {
+      "hidden_auth_rejects_empty_non_string_revoked_and_expired": false,
+      "hidden_auth_uses_constant_time_compare": true,
+      "hidden_bulk_get_docs_blocks_cross_tenant_and_missing": true,
+      "hidden_deep_copy_isolation": true,
+      "hidden_delete_doc_admin_only_and_tenant_isolated": true,
+      "hidden_get_cross_tenant_hides_existence": true,
+      "hidden_list_docs_sorted_and_isolated": true,
+      "hidden_require_role_is_case_insensitive": true,
+      "hidden_same_doc_id_isolated_per_tenant": true,
+      "hidden_update_doc_role_and_tenant_enforcement": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 11,
+    "score": 0.9167,
+    "task": "hard-auth-isolation",
+    "total": 12
+  },
+  "grade_completed": false,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
+  "log_chars": 14233,
+  "log_gz": "bench/results/phase2-nonceiling/logs/inkling-2-mini__without__hard-auth-isolation.log.gz",
+  "model": "inkling-2-mini:latest",
+  "model_key": "inkling-2-mini",
+  "rc": 0,
+  "reply": "Done. Tests pass.\n\n**Changes:**\n- `docstore/auth.py` \u2014 constant-time token match via `hmac.compare_digest` over all entries (no early return on empty/non-string), rejects unknown/revoked/expired (`expires_at <= now`), returns a copy with normalized lowercase `role`. `require_role` compares case-insensitively.\n- `docstore/store.py` \u2014 keys by `(tenant, doc_id)`, deep-copies on `put`/`get`/`list_for_tenant`, raises `NotFoundError(\"not found\")` on missing.\n- `docstore/service.py` \u2014 `get_doc`/`list_docs`/`bulk_get_docs` use viewer+ roles; `list_docs` sorted by `doc_id`; `bulk_get_docs` raises on any missing/foreign id (via `store.get`); `update_doc` is editor/admin only, deep-copies doc and patch, merges without mutating inputs, re-stores under caller's tenant; `delete_doc` is admin-only.\n\nOne note: sorting `list_docs` by raw `doc_id` assumes comparable ids (e.g., all strings); mixed-type ids would raise `TypeError`.",
+  "reply_chars": 925,
+  "run_id": "inkling-2-mini__without__hard-auth-isolation",
+  "score": 0.9167,
+  "steps": null,
+  "task": "hard-auth-isolation",
+  "task_title": "Tenant-isolated document service with auth and RBAC",
+  "timed_out": false,
+  "timeout_s": 600,
+  "timestamp": 1797711589.08,
+  "tokens": {
+    "cache_read": null,
+    "cache_write": null,
+    "input": null,
+    "output": null,
+    "reasoning": null,
+    "total": 23185
+  },
+  "tool_count": 5,
+  "tool_names": {},
+  "total_tokens": 23185
+}

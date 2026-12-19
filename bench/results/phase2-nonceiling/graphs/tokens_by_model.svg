@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="500" viewBox="0 0 1080 500" role="img" aria-label="Average reported tokens per run (log scale)">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="540" y="32" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="21" font-weight="700" fill="#111827">Average reported tokens per run (log scale)</text>
+<text x="540" y="55" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12.5" fill="#4b5563">OpenCode totals include cache reads; Codex/Ollama uses its reported tokens-used figure</text>
+<rect x="92" y="78" width="13" height="13" rx="2" fill="#2563eb"/>
+<text x="111" y="89" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#374151">With Apex</text>
+<rect x="204" y="78" width="13" height="13" rx="2" fill="#ea580c"/>
+<text x="223" y="89" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#374151">Without Apex</text>
+<line x1="92" y1="408.0" x2="1040" y2="408.0" stroke="#e5e7eb" stroke-width="1"/>
+<text x="82" y="412.0" text-anchor="end" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" fill="#6b7280">1k</text>
+<line x1="92" y1="265.0" x2="1040" y2="265.0" stroke="#e5e7eb" stroke-width="1"/>
+<text x="82" y="269.0" text-anchor="end" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" fill="#6b7280">10k</text>
+<line x1="92" y1="122.0" x2="1040" y2="122.0" stroke="#e5e7eb" stroke-width="1"/>
+<text x="82" y="126.0" text-anchor="end" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" fill="#6b7280">100k</text>
+<line x1="92" y1="408.0" x2="1040" y2="408.0" stroke="#9ca3af" stroke-width="1.2"/>
+<rect x="502.0" y="127.4" width="58.0" height="280.6" rx="4" fill="#2563eb"/>
+<text x="531.0" y="121.4" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#111827">92k</text>
+<rect x="572.0" y="215.6" width="58.0" height="192.4" rx="4" fill="#ea580c"/>
+<text x="601.0" y="209.6" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#111827">22k</text>
+<text x="566.0" y="426.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#374151">Inkling 2 Mini</text>
+<text x="566.0" y="441.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#374151">(local Ollama,</text>
+<text x="566.0" y="456.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#374151">think off)</text>
+</svg>

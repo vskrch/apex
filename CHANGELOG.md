@@ -5,6 +5,23 @@ All notable changes to Apex are documented here. Versioning tracks [`.claude-plu
 ## Unreleased
 
 ### Added
+- **3-call closed-loop integration (`status` + `check`):** `apex status` automatically prints `route:` (mode, risks, budget, clean-tree re-check hint) + ≤3 matching `lesson:` lines; `apex check` automatically runs diff-scoped `quality` (`HIGH` blocks in `Rigorous` or `--strict-quality`), inline `heal` commands on failure (respecting `--no-record` read-only guarantees and avoiding recursive unconfigured reviewer invocations), and `learn harvest` hints on pass.
+- **`apex learn prune [--apply] [--json]`:** predicate-safe glob pruning (handles `sig` collisions and empty `sig` safely under `guard_state`).
+- **Opt-in hook template:** `skills/apex/templates/apex-hook.json` (zero `|| true`, passes self-scan).
+- **Three new non-ceiling multi-file benchmark tasks** (`bench/validate.py` **9/9 OK**): `hard-auth-isolation` (UTF-8 `compare_digest`, `math.isfinite` expiry, tenant RBAC), `hard-state-migration` (idempotent atomic rollback), and `medium-rate-limiter` (thread-safe sliding window).
+- **Phase 2 live local validation (`inkling-2-mini`, all leak-clean):**
+  - `bench/results/phase2-nonceiling/`: 12-cell shuffled blind 3-arm non-ceiling suite + generated `report.md` / SVGs (`without` `2/4` `0.9479` `88.7k` tok · `checklist` `2/4` `0.9479` `130.3k` tok · `with` `1/4` `0.9340` `366.9k` tok).
+  - `bench/results/phase2-postfix/`: `hard-state-migration/with` hit **20/20 (100.0%) mutation score** (up from 55%); `review-run` recursion dropped `3→0`, `contract` `8→3`/`7→4`.
+  - `bench/results/phase2-search-proof/`: oracle-assisted `apex search -n 1 --rounds 2` broke through the `0.8750` single-shot wall on `medium-rate-limiter` (**`ok: true`, `oracle: pass`, `diff: 0/0`, `20/20` mutants killed** in `4m58s`).
+
+### Fixed
+- `cmd_contract_init` autofills `` `<suite command>` `` from `.apex/config.json` `commands.test.run` (rejects `|`/`\n`/`\r`/`` ` ``).
+- `_heal_plan` uses top-level `e.get("full") is True` for `Q2`, never suggests overwriting a row's oracle with an unrelated `fresh_run`, backs up malformed `contract.md` before `--force`, and warns against recursive review when no reviewer is configured.
+- `_search_run_round` runs `mutate` against `{ test_cmd\n} && { oracle_cmd\n}` instead of the tiny visible `test_cmd` alone.
+- `apex quality` detects multi-line JS/TS/Java/Kt/Go empty `catch {}` and collapses `duplicate-block` by `(file1, line1, file2, line2)` pair.
+- `bench/harness.py` catches `IncompleteRead`/`HTTPException`/`OSError` cleanly on Ollama shim teardown; `bench/analyze.py` uses dynamic `simple/medium/hard` counts.
+
+### Earlier in Unreleased
 - **Four closed-loop engineering commands** (17 → 21 total, Python 3.8+ stdlib-only, `Hardening Diff Reviewer: APPROVE`):
   - `apex route`: deterministic adaptive router (`fast`/`light`/`standard`/`rigorous`) with exact risk triggers, literal `./` normalization, `.apex/config.json`/CI/`Dockerfile.*`/`.env.*` detection, `docs_only` priority, command plan, budget, and ≤3 matching lessons.
   - `apex quality`: diff-scoped codebase standards analyzer (`silent-except` incl. Python `...` and JS/TS/Java/Kt/Go comment-scrubbed empty catches, `mutable-default`, `function-complex` with `elif`-aware nesting, `duplicate-block`, `convention-drift`; `--strict` exits `1` on `HIGH`).

@@ -470,6 +470,7 @@ def write_report(data, out_dir):
     deltas = data["deltas"]
     apex_usage = data["apex_usage"]
     hard_tasks = [name for name in data["tasks"] if task_meta[name]["difficulty"] == "hard"]
+    diff_counts = {d: sum(1 for n in data["tasks"] if task_meta[n]["difficulty"] == d) for d in ("simple", "medium", "hard")}
     lines += [
         "# Apex blind benchmark report",
         "",
@@ -477,7 +478,8 @@ def write_report(data, out_dir):
         "",
         "## Scope and method",
         "",
-        "- **Design:** independent with/without-Apex runs across self-contained Python tasks modeled on SWE-bench-style issue fixes and SWE-bench Pro/SWE-deep-style multi-file and algorithmic work, with two simple, one medium, and two hard tasks.",
+        "- **Design:** independent with/without-Apex runs across self-contained Python tasks modeled on SWE-bench-style issue fixes and SWE-bench Pro/SWE-deep-style multi-file and algorithmic work, with %d simple, %d medium, and %d hard tasks." % (
+            diff_counts["simple"], diff_counts["medium"], diff_counts["hard"]),
         "- **Blind deterministic grading:** the issue prompt never mentions Apex, benchmarks, or hidden tests; hidden tests live outside the agent workspace; the grader receives only a candidate workspace copy and the pristine fixture (no model or arm labels). Original fixture tests are also restored and run against the candidate.",
         "- **Arms:** the `with` arm installs the latest Apex skill from this repository via `install.sh --repo <ws> --pointer` and commits the tooling into the base; the `without` arm starts from the pristine fixture. Both arms get a fresh isolated agent home and a fresh git repository.",
         "- **Harness:** OpenCode models run through `opencode run --standalone --model <id> --format json --auto` with isolated XDG/HOME dirs; local Ollama models run through Codex CLI with an ephemeral loopback Ollama server (per-model `ollama_context` from the models config) and a `/v1/responses` shim that sets `think:false` when configured, in an isolated `CODEX_HOME`. Each model/arm/task cell was run once (`n=1`); results are descriptive, not statistically significant.",
@@ -706,7 +708,8 @@ def write_report(data, out_dir):
         "",
         "![Completion rate by difficulty](graphs/completion_by_difficulty.svg)",
         "",
-        "Difficulty aggregates average across available model/arm runs; simple has 2 tasks, medium 1, hard 2 per model.",
+        "Difficulty aggregates average across available model/arm runs; simple has %d tasks, medium %d, hard %d per model." % (
+            diff_counts["simple"], diff_counts["medium"], diff_counts["hard"]),
         "",
         "## Limitations",
         "",
@@ -864,10 +867,12 @@ def write_graphs(data, graphs_dir):
                     vals.append(value)
             values.append((mean(vals) or 0.0) * 100.0)
         diff_series.append({"name": ARM_LABEL[arm], "values": values, "color": COLORS[arm]})
+    diff_counts = {d: sum(1 for n in data["tasks"] if task_meta[n]["difficulty"] == d) for d in ("simple", "medium", "hard")}
     grouped_bar_svg(
         graphs_dir / "completion_by_difficulty.svg",
         "Completion rate by task difficulty",
-        "Mean completion rate across available models; simple=2 tasks, medium=1, hard=2",
+        "Mean completion rate across available models; simple=%d tasks, medium=%d, hard=%d" % (
+            diff_counts["simple"], diff_counts["medium"], diff_counts["hard"]),
         [d.capitalize() for d in difficulties], diff_series,
         y_of=lambda v: 408.0 - (v / 100.0) * 286.0,
         y_ticks=[(0, "0%"), (25, "25%"), (50, "50%"), (75, "75%"), (100, "100%")],

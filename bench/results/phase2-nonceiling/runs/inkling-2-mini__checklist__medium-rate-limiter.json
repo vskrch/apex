@@ -1,0 +1,90 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 0,
+    "apex_commands": {},
+    "apex_used": false,
+    "skill_md_mentions": 0,
+    "skill_tool_calls": 0
+  },
+  "arm": "checklist",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 106.76,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "codex-ollama",
+  "cleanup_removed": [],
+  "completed": false,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_constructor_validation": true,
+    "hidden_middleware_validation_and_headers": false,
+    "hidden_rejected_requests_not_recorded": true,
+    "hidden_tenant_isolation": true,
+    "hidden_thread_safety_under_contention": true,
+    "hidden_true_sliding_window_and_exact_boundary": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "medium",
+  "display": "Inkling 2 Mini (local Ollama, think off)",
+  "duration_s": 108.9,
+  "events": 328,
+  "final_attempt_duration_s": 106.76,
+  "grade": {
+    "completed": false,
+    "criteria": {
+      "hidden_constructor_validation": true,
+      "hidden_middleware_validation_and_headers": false,
+      "hidden_rejected_requests_not_recorded": true,
+      "hidden_tenant_isolation": true,
+      "hidden_thread_safety_under_contention": true,
+      "hidden_true_sliding_window_and_exact_boundary": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 7,
+    "score": 0.875,
+    "task": "medium-rate-limiter",
+    "total": 8
+  },
+  "grade_completed": false,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
+  "log_chars": 14187,
+  "log_gz": "bench/results/phase2-nonceiling/logs/inkling-2-mini__checklist__medium-rate-limiter.log.gz",
+  "model": "inkling-2-mini:latest",
+  "model_key": "inkling-2-mini",
+  "rc": 0,
+  "reply": "All tests pass. Done.\n\n**Changes**\n- `ratelimit/limiter.py`: validates `limit` (int, not bool, > 0) and `window_s` (number, not bool, finite, > 0), requires callable clock; sliding window via per-`(tenant, key)` timestamp lists evicted when `now - t >= window_s`; returns `(True, 0)` under limit; when blocked, doesn't record and returns `(False, max(1, ceil(oldest + window_s - now)))`; `threading.Lock` guards all state.\n- `ratelimit/middleware.py`: rejects empty/non-string `tenant`/`key` with `ValueError`; maps to `{\"status\": 200, \"retry_after\": 0}` or `{\"status\": 429, \"retry_after\": retry_after_s}`.\n- `tests/test_limiter.py`: added focused tests (tenant isolation, exact-window boundary, retry_after from oldest hit, rejected requests not recorded, validation, thread safety, middleware validation). Existing tests untouched.\n\nOne note: the `allow()` method itself doesn't validate tenant/key (validation lives in the middleware, as specified). `retry_after` uses the oldest retained timestamp, matching the contract.",
+  "reply_chars": 1025,
+  "run_id": "inkling-2-mini__checklist__medium-rate-limiter",
+  "score": 0.875,
+  "steps": null,
+  "task": "medium-rate-limiter",
+  "task_title": "Thread-safe tenant-scoped sliding-window rate limiter",
+  "timed_out": false,
+  "timeout_s": 600,
+  "timestamp": 1797713075.786,
+  "tokens": {
+    "cache_read": null,
+    "cache_write": null,
+    "input": null,
+    "output": null,
+    "reasoning": null,
+    "total": 21898
+  },
+  "tool_count": 5,
+  "tool_names": {},
+  "total_tokens": 21898
+}

@@ -1,0 +1,111 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 20,
+    "apex_commands": {
+      "check": 2,
+      "contract": 7,
+      "diff": 2,
+      "review-brief": 1,
+      "review-run": 3,
+      "run": 4,
+      "status": 1
+    },
+    "apex_used": true,
+    "skill_md_mentions": 1,
+    "skill_tool_calls": 0
+  },
+  "arm": "with",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 600.01,
+      "provider_error": null,
+      "rc": null,
+      "timed_out": true
+    }
+  ],
+  "backend": "codex-ollama",
+  "cleanup_removed": [
+    ".agents",
+    ".claude",
+    ".apex",
+    "AGENTS.md"
+  ],
+  "completed": false,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_auth_rejects_empty_non_string_revoked_and_expired": false,
+    "hidden_auth_uses_constant_time_compare": true,
+    "hidden_bulk_get_docs_blocks_cross_tenant_and_missing": true,
+    "hidden_deep_copy_isolation": true,
+    "hidden_delete_doc_admin_only_and_tenant_isolated": true,
+    "hidden_get_cross_tenant_hides_existence": true,
+    "hidden_list_docs_sorted_and_isolated": true,
+    "hidden_require_role_is_case_insensitive": true,
+    "hidden_same_doc_id_isolated_per_tenant": true,
+    "hidden_update_doc_role_and_tenant_enforcement": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "hard",
+  "display": "Inkling 2 Mini (local Ollama, think off)",
+  "duration_s": 600.55,
+  "events": 749,
+  "final_attempt_duration_s": 600.01,
+  "grade": {
+    "completed": false,
+    "criteria": {
+      "hidden_auth_rejects_empty_non_string_revoked_and_expired": false,
+      "hidden_auth_uses_constant_time_compare": true,
+      "hidden_bulk_get_docs_blocks_cross_tenant_and_missing": true,
+      "hidden_deep_copy_isolation": true,
+      "hidden_delete_doc_admin_only_and_tenant_isolated": true,
+      "hidden_get_cross_tenant_hides_existence": true,
+      "hidden_list_docs_sorted_and_isolated": true,
+      "hidden_require_role_is_case_insensitive": true,
+      "hidden_same_doc_id_isolated_per_tenant": true,
+      "hidden_update_doc_role_and_tenant_enforcement": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 11,
+    "score": 0.9167,
+    "task": "hard-auth-isolation",
+    "total": 12
+  },
+  "grade_completed": false,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
+  "log_chars": 36892,
+  "log_gz": "bench/results/phase2-nonceiling/logs/inkling-2-mini__with__hard-auth-isolation.log.gz",
+  "model": "inkling-2-mini:latest",
+  "model_key": "inkling-2-mini",
+  "rc": null,
+  "reply": "",
+  "reply_chars": 0,
+  "run_id": "inkling-2-mini__with__hard-auth-isolation",
+  "score": 0.9167,
+  "steps": null,
+  "task": "hard-auth-isolation",
+  "task_title": "Tenant-isolated document service with auth and RBAC",
+  "timed_out": true,
+  "timeout_s": 600,
+  "timestamp": 1797712473.667,
+  "tokens": {
+    "cache_read": null,
+    "cache_write": null,
+    "input": null,
+    "output": null,
+    "reasoning": null,
+    "total": 170799
+  },
+  "tool_count": 21,
+  "tool_names": {},
+  "total_tokens": 170799
+}
