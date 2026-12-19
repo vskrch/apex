@@ -1,17 +1,9 @@
 {
-  "agent_errors": [
-    {
-      "message": "ERROR: test_total_covered_simple (test_intervals.IntervalTests.test_total_covered_simple)",
-      "type": "codex-error"
-    },
-    {
-      "message": "ERROR: test_touching_intervals_merge (test_intervals.IntervalTests.test_touching_intervals_merge)",
-      "type": "codex-error"
-    }
-  ],
+  "agent_errors": [],
   "apex_markers": {
-    "apex_command_count": 1,
+    "apex_command_count": 2,
     "apex_commands": {
+      "diff": 1,
       "status": 1
     },
     "apex_used": true,
@@ -21,10 +13,10 @@
   "attempts": [
     {
       "attempt": 1,
-      "duration_s": 180.01,
+      "duration_s": 95.6,
       "provider_error": null,
-      "rc": null,
-      "timed_out": true
+      "rc": 0,
+      "timed_out": false
     }
   ],
   "backend": "codex-ollama",
@@ -37,66 +29,70 @@
   "completed": false,
   "cost_usd": 0.0,
   "criteria": {
-    "hidden_does_not_mutate_input_and_returns_tuples": false,
-    "hidden_drops_empty_and_reversed": false,
-    "hidden_duplicate_and_float_intervals": false,
+    "hidden_does_not_mutate_input_and_returns_tuples": true,
+    "hidden_drops_empty_and_reversed": true,
+    "hidden_duplicate_and_float_intervals": true,
     "hidden_rejects_malformed_intervals": false,
-    "hidden_total_covered_consistent": false,
-    "hidden_touching_intervals_merge": false,
-    "hidden_unsorted_overlapping_and_nested": false,
-    "own_suite_passes": false,
-    "pristine_suite_passes": false
+    "hidden_total_covered_consistent": true,
+    "hidden_touching_intervals_merge": true,
+    "hidden_unsorted_overlapping_and_nested": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
   },
   "difficulty": "simple",
-  "display": "Ornith 1.5 9B (local Ollama)",
-  "duration_s": 180.01,
-  "events": 725,
+  "display": "Ornith 1.5 9B (local Ollama, think off)",
+  "duration_s": 95.89,
+  "events": 503,
   "grade": {
     "completed": false,
     "criteria": {
-      "hidden_does_not_mutate_input_and_returns_tuples": false,
-      "hidden_drops_empty_and_reversed": false,
-      "hidden_duplicate_and_float_intervals": false,
+      "hidden_does_not_mutate_input_and_returns_tuples": true,
+      "hidden_drops_empty_and_reversed": true,
+      "hidden_duplicate_and_float_intervals": true,
       "hidden_rejects_malformed_intervals": false,
-      "hidden_total_covered_consistent": false,
-      "hidden_touching_intervals_merge": false,
-      "hidden_unsorted_overlapping_and_nested": false,
-      "own_suite_passes": false,
-      "pristine_suite_passes": false
+      "hidden_total_covered_consistent": true,
+      "hidden_touching_intervals_merge": true,
+      "hidden_unsorted_overlapping_and_nested": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
     },
     "notes": "",
-    "passed": 0,
-    "score": 0.0,
+    "passed": 8,
+    "score": 0.8889,
     "task": "simple-interval-merge",
     "total": 9
   },
   "grade_completed": false,
   "infra_error": false,
   "infra_error_detail": null,
-  "log_chars": 43010,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
+  "log_chars": 28306,
   "log_gz": "bench/results/logs/ornith-1.5-9b__with__simple-interval-merge.log.gz",
   "model": "ornith-1.5:9b",
   "model_key": "ornith-1.5-9b",
-  "rc": null,
-  "reply": "",
-  "reply_chars": 0,
+  "rc": 0,
+  "reply": "All checks pass and `apex diff` is clean (0 block, 0 warn).\n\nState: DONE\n\nChanged: Rewrote `merge_intervals` / `total_covered` in `intervals.py`.\n\nCriteria:\n- Adjacent merge: `(1,3)+(3,5) \u2192 (1,5)` \u2014 PASS (was leaking as separate blocks).\n- Drop empty/reversed: `start >= end` filtered before merging \u2014 PASS.\n- No mutation: works on list-of-tuples, tuple-of-tuples, list-of-lists; input unchanged \u2014 PASS.\n- `ValueError` on non-pair/non-number items (incl. lone `bool`) \u2014 PASS.\n- `total_covered` consistent (0 for empty and for empty-after-clean) \u2014 PASS.\n\nChecks run: `python3 -m unittest discover -s tests` \u2192 OK; `apex diff` \u2192 clean.\nReview: self-review.\n\nRulings / deferred: none.\n\nNotes: `(True, False)` is not rejected because `bool` subclasses `int`, so it's a valid numeric pair \u2014 lone bools (`True`/`False`) and other malformed items still raise. If you'd prefer to reject any interval whose endpoints are bools, I can add an explicit `isinstance(end, bool)` guard.",
+  "reply_chars": 970,
   "run_id": "ornith-1.5-9b__with__simple-interval-merge",
-  "score": 0.0,
+  "score": 0.8889,
   "steps": null,
   "task": "simple-interval-merge",
   "task_title": "Interval merge bugfix",
-  "timed_out": true,
-  "timeout_s": 180,
-  "timestamp": 1797642633.54,
+  "timed_out": false,
+  "timeout_s": 1800,
+  "timestamp": 1797652667.553,
   "tokens": {
     "cache_read": null,
     "cache_write": null,
     "input": null,
     "output": null,
     "reasoning": null,
-    "total": null
+    "total": 16319
   },
-  "tool_count": 8,
+  "tool_count": 11,
   "tool_names": {},
-  "total_tokens": null
+  "total_tokens": 16319
 }

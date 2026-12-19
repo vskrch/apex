@@ -1,0 +1,117 @@
+{
+  "agent_errors": [
+    {
+      "message": "/bin/zsh -lc 'cd /var/folders/64/2h0b15j15p7c6c49w6cz4k8m0000gn/T/apexbench-5dhsj2m3/ws && python3 -m unittest tests.test_replay_rules 2>&1 | grep -E \"''^(FAIL|ERROR):\" ' in /var/folders/64/2h0b15j15p7c6c49w6cz4k8m0000gn/T/apexbench-5dhsj2m3/ws",
+      "type": "codex-error"
+    },
+    {
+      "message": "ERROR: test_rejected_only_account_omitted (tests.test_replay_rules.BalancesTests.test_rejected_only_account_omitted)",
+      "type": "codex-error"
+    },
+    {
+      "message": "ERROR: test_transfer_omits_dest_when_rejected (tests.test_replay_rules.BalancesTests.test_transfer_omits_dest_when_rejected)",
+      "type": "codex-error"
+    },
+    {
+      "message": "ERROR: test_debit_reversal_adds_even_if_overflow (tests.test_replay_rules.DebitReversalEdgeTests.test_debit_reversal_adds_even_if_overflow)",
+      "type": "codex-error"
+    },
+    {
+      "message": "ERROR: test_debit_negative_rejected (tests.test_replay_rules.DebitTransferRejectTests.test_debit_negative_rejected)",
+      "type": "codex-error"
+    }
+  ],
+  "apex_markers": {
+    "apex_command_count": 0,
+    "apex_commands": {},
+    "apex_used": false,
+    "skill_md_mentions": 0
+  },
+  "arm": "without",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 1088.95,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "codex-ollama",
+  "cleanup_removed": [],
+  "completed": true,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_accounts_only_in_rejected_events_omitted": true,
+    "hidden_duplicate_ids_ignored": true,
+    "hidden_invalid_events_rejected": true,
+    "hidden_invalid_reversal_targets_rejected": true,
+    "hidden_missing_id_or_bad_ts_raises_value_error": true,
+    "hidden_reversal_of_credit_requires_funds": true,
+    "hidden_reverse_debit_and_credit_and_repeat_rejections": true,
+    "hidden_same_timestamp_lexicographic_id_order": true,
+    "hidden_sorts_by_ts_then_id_and_rejects_overdraft": true,
+    "hidden_transfer_atomicity_reversal_failure_then_success": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "hard",
+  "display": "Ornith 1.5 9B (local Ollama)",
+  "duration_s": 1088.95,
+  "events": 3260,
+  "grade": {
+    "completed": true,
+    "criteria": {
+      "hidden_accounts_only_in_rejected_events_omitted": true,
+      "hidden_duplicate_ids_ignored": true,
+      "hidden_invalid_events_rejected": true,
+      "hidden_invalid_reversal_targets_rejected": true,
+      "hidden_missing_id_or_bad_ts_raises_value_error": true,
+      "hidden_reversal_of_credit_requires_funds": true,
+      "hidden_reverse_debit_and_credit_and_repeat_rejections": true,
+      "hidden_same_timestamp_lexicographic_id_order": true,
+      "hidden_sorts_by_ts_then_id_and_rejects_overdraft": true,
+      "hidden_transfer_atomicity_reversal_failure_then_success": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 12,
+    "score": 1.0,
+    "task": "hard-ledger-replay",
+    "total": 12
+  },
+  "grade_completed": true,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
+  "log_chars": 177466,
+  "log_gz": "bench/results/logs/ornith-1.5-9b__without__hard-ledger-replay.log.gz",
+  "model": "ornith-1.5:9b",
+  "model_key": "ornith-1.5-9b",
+  "rc": 0,
+  "reply": "All 42 tests pass and `replay` is exported from the `ledger` package. Let me do a final review of the complete engine.",
+  "reply_chars": 118,
+  "run_id": "ornith-1.5-9b__without__hard-ledger-replay",
+  "score": 1.0,
+  "steps": null,
+  "task": "hard-ledger-replay",
+  "task_title": "Idempotent event-sourced ledger replay",
+  "timed_out": false,
+  "timeout_s": 1200,
+  "timestamp": 1797647243.866,
+  "tokens": {
+    "cache_read": null,
+    "cache_write": null,
+    "input": null,
+    "output": null,
+    "reasoning": null,
+    "total": 64569
+  },
+  "tool_count": 24,
+  "tool_names": {},
+  "total_tokens": 64569
+}

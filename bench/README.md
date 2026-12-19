@@ -6,10 +6,10 @@ The latest comparative report is in [`results/report.md`](results/report.md), wi
 
 ## Latest saved results (2026-12-18)
 
-- **40 runs saved:** 30 OpenCode free-model cells (DeepSeek V4.1 Flash, Muse Ember 1.1, SubQ Savant 1.4) plus 10 local `ornith-1.5:9b` cells (Codex/Ollama), all `n=1` per model/arm/task.
-- **OpenCode free models:** 24/30 cells were scored; 6 hit the shared `provider.free-limit` after retries and are listed under Incomplete data in the report. Scored coverage: DeepSeek 8/10, Ember 7/10, SubQ 9/10 (four of the six missing cells are `hard-job-scheduler`). All 24 scored cells completed all criteria in both arms, so no completion difference was observed on the available cells. On those cells, with-Apex token ratios were 2.24x (DeepSeek), 6.65x (Ember), 2.25x (SubQ), and duration ratios were 1.27x, 2.29x, 2.11x.
-- **Local Ornith 1.5 9B:** all 10 cells hit the 180 s cap. Partial criteria attainment at the timeout averaged 38.2% without Apex vs 14.6% with Apex; one without-Apex `medium-order-pricing` workspace passed all 13 criteria but timed out before finishing. Token totals are unknown for killed Codex runs and show as —.
-- Full tables, per-task matrix, heatmap and graphs: [`results/report.md`](results/report.md).
+- **35 run records saved:** 30 OpenCode free-model cells (DeepSeek V4.1 Flash, Muse Ember 1.1, SubQ Savant 1.4) + 5 local `ornith-1.5:9b` scored cells, all `n=1` per model/arm/task. All 35 records carry a clean `leak_audit` (zero hidden-test or benchmark-path hits).
+- **OpenCode free models:** 24/30 cells were scored; 6 hit the shared `provider.free-limit` after retries (including four `hard-job-scheduler` cells) and remain listed under Incomplete data. Scored coverage: DeepSeek 8/10, Ember 7/10, SubQ 9/10. All 24 scored cells completed all criteria in both arms (completion delta 0, criteria wins/losses/ties 0/0/3, 0/0/3, 0/0/4). On those cells, with-Apex token ratios were 2.24× (DeepSeek), 6.65× (Ember), 2.25× (SubQ), and duration ratios 1.27×, 2.29×, 2.11×.
+- **Local Ornith 1.5 9B (think off, 1800 s cap):** 5/10 cells scored before ending the long rerun; both arms cover the two simple tasks and the without-Apex arm covers `hard-ledger-replay`. Results (`criteria / duration / tokens`): with Apex `simple-interval-merge` 8/9, 95.9 s, 16,319 and `simple-parse-size` **9/9, 426.3 s, 34,249**; without Apex `simple-interval-merge` **9/9, 105.7 s, 13,386**, `simple-parse-size` 2/9, 1047.8 s, 66,450, and `hard-ledger-replay` 10/12, 887.5 s, 51,576. The five unrun local cells (medium both arms, hard-job both arms, hard-ledger with Apex) are listed as Missing cells. The default-thinking supplementary run that completed `hard-ledger-replay` without Apex (12/12, 1089 s, 1200 s cap) is archived under [`results/archive/ornith-default-thinking/`](results/archive/ornith-default-thinking/).
+- Full tables, per-task matrix, heatmap, hard-task table and six SVG graphs: [`results/report.md`](results/report.md). A research-paper-style comparative analysis is in [`../evals/COMPARATIVE_ANALYSIS.md`](../evals/COMPARATIVE_ANALYSIS.md).
 
 The latest comparative report is in [`results/report.md`](results/report.md), with raw per-run JSON in [`results/runs/`](results/runs/), compressed logs in [`results/logs/`](results/logs/), aggregate data in [`results/benchmark.json`](results/benchmark.json), and SVG graphs in [`results/graphs/`](results/graphs/).
 
@@ -19,7 +19,8 @@ The latest comparative report is in [`results/report.md`](results/report.md), wi
 - **Blind deterministic grading.** The agent only sees `prompt.md` and the fixture; prompts never mention Apex, benchmarks, or hidden tests. `grade.py` receives a copy of the candidate workspace and the pristine fixture, never the model or arm. It checks the hidden tests in `tasks/<task>/hidden/test_hidden.py`, the candidate's own test suite, and the original fixture tests restored against the candidate code.
 - **Two arms per model.** The `with` arm runs `install.sh --repo <ws> --pointer` and commits the tooling into the base commit; the `without` arm stays pristine. Each run uses a fresh git repository and isolated agent home/config directories. Tooling (`.agents`, `.claude`, `.apex`, generated `AGENTS.md`) and caches are removed before grading.
 - **Blind/graded separation.** Hidden tests live in this repository, not in the agent's workspace, and the grader has no model/arm metadata. Run order is shuffled per model with a recorded seed; temporary workspace paths are random.
-- **Harnesses.** `opencode` runs OpenCode free models via `opencode run --standalone --model <id> --format json --auto` with isolated `HOME`/XDG directories. `codex-ollama` runs local Ollama models via `codex exec --oss --local-provider ollama` with an isolated `CODEX_HOME`. Provider free-limit/availability errors are retried and reported as infrastructure errors rather than scored task failures.
+- **Anti-cheating controls.** Prompts never mention Apex, benchmarks, hidden tests or reference solutions; hidden tests/reference live outside the workspace; the grader receives only a workspace copy plus pristine fixture and never model/arm labels; original fixture tests are restored against the candidate to block test tampering; tooling is removed before grading. Every transcript, tool input and reply is scanned for hidden-test/benchmark paths (for example `test_hidden`, `bench/tasks`, benchmark script/result paths) and saved as `leak_audit` per run; the report includes a clean/flagged audit table.
+- **Harnesses.** `opencode` runs OpenCode models via `opencode run --standalone --model <id> --format json --auto` with isolated `HOME`/XDG directories (including free models and any OpenCode-registered local model). `codex-ollama` runs local Ollama models via Codex CLI with an isolated `CODEX_HOME`. For `ornith-1.5:9b` (`"think": false`, `"ollama_context": 65536` in `models.json`), the harness starts an ephemeral Ollama server on a free loopback port with `OLLAMA_CONTEXT_LENGTH=65536` and a loopback `/v1/responses` shim that adds Ollama `think:false`, so both arms run with reasoning disabled—matching Codex's declared `reasoning effort: none`—and enough context for hard tasks (the default 32768 context overflowed at ~32.8k tokens). Local runs use an 1800 s per-run cap with graceful termination (SIGTERM, then SIGKILL only after a 10 s grace period). The earlier 180 s cap killed all local cells; a default-thinking Codex run that did finish (`hard-ledger-replay` without Apex, 1089 s, 12/12) is archived under `results/archive/ornith-default-thinking/`. Provider free-limit/availability errors are retried and reported as infrastructure errors rather than scored task failures.
 
 ## Tasks
 
@@ -47,13 +48,13 @@ Model definitions live in [`models.json`](models.json). Run one model or one tas
 
 ```sh
 python3 bench/harness.py --models deepseek-v4.1-flash-free --tasks hard-ledger-replay
-python3 bench/harness.py --models ornith-1.5-9b --timeout 300 --jobs 1
+python3 bench/harness.py --models ornith-1.5-9b --timeout 1800 --jobs 1
 ```
 
 Notes:
 
 - `--jobs` parallelizes task/arm pairs within one model. For local Ollama keep `--jobs 1`; OpenCode free endpoints may rate-limit concurrent traffic, so the saved results were produced sequentially or with low concurrency.
-- The local Codex/Ollama backend requires `ollama` serving the configured model (`ornith-1.5:9b`) and the `codex` CLI with `--oss` support. The saved local runs used a 180 s per-run cap (`bench/models.json`); all ten hit it, so a larger cap is needed for final-quality local-model comparison.
+- The local backend requires `ollama` serving the configured model (`ornith-1.5:9b`) and the `codex` CLI with `--oss` support. Saved local runs use a 1800 s per-run cap (`bench/models.json`) instead of the earlier 180 s cap that killed all local cells. With `"think": false`, the harness starts an ephemeral loopback Ollama server with `OLLAMA_CONTEXT_LENGTH=65536` plus a `/v1/responses` shim that sets Ollama `think:false` for both arms; OpenCode's default Ollama path does not expose that switch through `/v1/chat/completions` and emitted long internal thinking, making a full matrix impractically slow. The shim/server do not change model weights, prompts, tools, or grading; the default-thinking supplementary run is described above.
 - OpenCode free models use no paid provider credentials in the benchmark run; isolated homes prevent global skills/plugins from leaking into the `without` arm.
 
 ## Output layout
@@ -68,8 +69,9 @@ bench/
   analyze.py       # aggregates runs into benchmark.json, report.md and SVG graphs
   tasks/           # prompt.md, fixture/, hidden/, reference/, meta.json
   results/
-    runs/*.json    # per-run summaries (tokens, time, criteria, reply, Apex markers)
+    runs/*.json    # per-run summaries (tokens, time, criteria, reply, Apex markers, leak_audit)
     logs/*.log.gz  # compressed raw agent transcripts
+    archive/       # supplementary default-thinking local run (not aggregated)
     benchmark.json # aggregate metrics and matrices
     report.md      # generated comparative report
     graphs/*.svg   # generated charts

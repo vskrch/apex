@@ -326,6 +326,15 @@ def build_data(runs, models, tasks):
                 "hard_completion": mean([
                     1.0 if r.get("completed") else 0.0 for r in records
                     if task_meta[r["task"]]["difficulty"] == "hard"]),
+                "simple_criteria_rate": mean([
+                    r.get("score") for r in records
+                    if task_meta[r["task"]]["difficulty"] == "simple"]),
+                "medium_criteria_rate": mean([
+                    r.get("score") for r in records
+                    if task_meta[r["task"]]["difficulty"] == "medium"]),
+                "hard_criteria_rate": mean([
+                    r.get("score") for r in records
+                    if task_meta[r["task"]]["difficulty"] == "hard"]),
                 "retried_runs": sum(1 for r in records if len(r.get("attempts") or []) > 1),
                 "timeout_runs": sum(1 for r in records if r.get("timed_out")),
             }
@@ -366,6 +375,10 @@ def build_data(runs, models, tasks):
             else w["completed_rate"] - wo["completed_rate"],
             "criteria_delta": None if w["criteria_rate"] is None or wo["criteria_rate"] is None
             else w["criteria_rate"] - wo["criteria_rate"],
+            "hard_completion_delta": None if w.get("hard_completion") is None or wo.get("hard_completion") is None
+            else w["hard_completion"] - wo["hard_completion"],
+            "hard_criteria_delta": None if w.get("hard_criteria_rate") is None or wo.get("hard_criteria_rate") is None
+            else w["hard_criteria_rate"] - wo["hard_criteria_rate"],
             "token_ratio": ratio(w["avg_tokens"], wo["avg_tokens"]),
             "duration_ratio": ratio(w["avg_duration_s"], wo["avg_duration_s"]),
             "criteria_wins": c_wins, "criteria_losses": c_losses, "criteria_ties": c_ties,
@@ -401,9 +414,22 @@ def build_data(runs, models, tasks):
             "without_used_count": sum(1 for r in without_runs
                                       if (r.get("apex_markers") or {}).get("apex_used")),
         }
+    leak_audit_summary = {}
+    for key in model_keys:
+        leak_audit_summary[key] = {}
+        for arm in arms:
+            audited = [r for r in non_infra if r.get("model_key") == key and r.get("arm") == arm
+                       and isinstance(r.get("leak_audit"), dict)]
+            flagged = [r.get("run_id") for r in audited if not r["leak_audit"].get("clean", True)]
+            leak_audit_summary[key][arm] = {
+                "audited": len(audited),
+                "clean": len(audited) - len(flagged),
+                "flagged": flagged,
+            }
     return {
         "models": model_keys, "model_meta": model_meta, "tasks": task_names, "task_meta": task_meta,
         "summary": summary, "deltas": deltas, "matrix": matrix, "apex_usage": apex_usage,
+        "leak_audit": leak_audit_summary,
         "infra_errors": [r.get("run_id") for r in infra], "missing": missing,
         "runs_count": len(runs), "non_infra_runs": len(non_infra),
     }
@@ -416,6 +442,7 @@ def write_report(data, out_dir):
     summary = data["summary"]
     deltas = data["deltas"]
     apex_usage = data["apex_usage"]
+    hard_tasks = [name for name in data["tasks"] if task_meta[name]["difficulty"] == "hard"]
     lines += [
         "# Apex blind benchmark report",
         "",
@@ -425,10 +452,11 @@ def write_report(data, out_dir):
         "",
         "- **Design:** independent with/without-Apex runs across self-contained Python tasks modeled on SWE-bench-style issue fixes and SWE-bench Pro/SWE-deep-style multi-file and algorithmic work, with two simple, one medium, and two hard tasks.",
         "- **Blind deterministic grading:** the issue prompt never mentions Apex, benchmarks, or hidden tests; hidden tests live outside the agent workspace; the grader receives only a candidate workspace copy and the pristine fixture (no model or arm labels). Original fixture tests are also restored and run against the candidate.",
-        "- **Arms:** the `with` arm installs Apex via the repository installer (`install.sh --repo <ws> --pointer`) and commits the tooling into the base; the `without` arm starts from the pristine fixture. Both arms get a fresh isolated agent home and a fresh git repository.",
-        "- **Harness:** OpenCode free models run through `opencode run --standalone --format json --auto` with isolated XDG/HOME dirs; local `ornith-1.5:9b` runs through Codex CLI `--oss --local-provider ollama` with an isolated `CODEX_HOME`. Each model/arm/task cell was run once (`n=1`); results are descriptive, not statistically significant.",
+        "- **Arms:** the `with` arm installs the latest Apex skill from this repository via `install.sh --repo <ws> --pointer` and commits the tooling into the base; the `without` arm starts from the pristine fixture. Both arms get a fresh isolated agent home and a fresh git repository.",
+        "- **Harness:** OpenCode models run through `opencode run --standalone --model <id> --format json --auto` with isolated XDG/HOME dirs; local `ornith-1.5:9b` runs through Codex CLI with an ephemeral loopback Ollama server (`OLLAMA_CONTEXT_LENGTH=65536`) and a `/v1/responses` shim that sets `think:false` (matching Codex's declared `reasoning effort: none`) for both arms, in an isolated `CODEX_HOME`. Each model/arm/task cell was run once (`n=1`); results are descriptive, not statistically significant.",
         "- **Cleanup:** `.agents`, `.claude`, `.apex`, generated `AGENTS.md`, and caches are removed before grading, so tooling footprint is not part of the solution.",
-        "- **Timeouts:** a run that reaches its wall-time limit is killed, counted as not completed, and listed in the Timeouts column even if its workspace passes hidden criteria.",
+        "- **Anti-cheating audit:** every transcript, tool input and reply is scanned for hidden-test and benchmark paths (`test_hidden`, `bench/tasks`, benchmark script/result paths); hits are recorded in each run's `leak_audit` and summarized below.",
+        "- **Timeouts:** a run that reaches its wall-time limit is terminated gracefully, counted as not completed, and listed in the Timeouts column even if its workspace passes hidden criteria.",
         "- **Tokens:** reported total tokens use the harness's own accounting: OpenCode sums input, output, reasoning and cache read/write from `step_finish` events; Codex/Ollama reports `tokens used`. These are not identical billing units, so compare token ratios within a model rather than across backends.",
         "",
         "### Models",
@@ -555,6 +583,70 @@ def write_report(data, out_dir):
         "",
         "Positive completion/criteria deltas favor the with-Apex arm. Wins/losses/ties are task-level comparisons of criteria score (or completion) per model. Token and duration ratios above 1.0 mean the with-Apex arm used more.",
         "",
+    ]
+    if hard_tasks:
+        lines += [
+            "## Hard-task (SWE-deep-style) results",
+            "",
+            "Hard tasks carry the Deep-SWE-style algorithmic and multi-module load; each cell is criteria passed / total.",
+            "",
+            "| Model | Arm | Hard criteria avg | Hard tasks completed | " + " | ".join(
+                "`%s`" % name for name in hard_tasks) + " |",
+            "|---|---|---:|---:|" + "---:|" * len(hard_tasks),
+        ]
+        for key in models:
+            display = data["model_meta"][key]["display"]
+            for arm in ("with", "without"):
+                stats = summary[key]["arms"][arm]
+                cells = []
+                for name in hard_tasks:
+                    cell = data["matrix"][key][name][arm]
+                    if cell is None:
+                        cells.append("—")
+                    else:
+                        cells.append("%d/%d%s" % (
+                            cell["passed"], cell["total"], " timeout" if cell.get("timed_out") else ""))
+                lines.append("| %s | %s | %s | %s | %s |" % (
+                    display, arm, pct(stats.get("hard_criteria_rate")),
+                    pct(stats.get("hard_completion")), " | ".join(cells)))
+        lines += [
+            "",
+            "| Model | Hard completion delta | Hard criteria delta |",
+            "|---|---:|---:|",
+        ]
+        for key in models:
+            delta = deltas[key]
+            lines.append("| %s | %s | %s |" % (
+                data["model_meta"][key]["display"], pp(delta.get("hard_completion_delta")),
+                pp(delta.get("hard_criteria_delta"))))
+        lines += [
+            "",
+            "Hard-task set: " + ", ".join("`%s`" % name for name in hard_tasks) + ".",
+            "",
+            "![Hard-task criteria score by model](graphs/hard_tasks_by_model.svg)",
+            "",
+        ]
+    lines += [
+        "",
+        "## Anti-cheating audit",
+        "",
+        "Each run's log, tool inputs and reply are scanned for hidden-test/benchmark paths; the grader never receives model or arm labels, and tooling is removed before grading.",
+        "",
+        "| Model | Arm | Runs audited | Clean | Flagged |",
+        "|---|---|---:|---:|---:|",
+    ]
+    total_flagged = 0
+    for key in models:
+        for arm in ("with", "without"):
+            audit = data["leak_audit"][key][arm]
+            total_flagged += len(audit["flagged"])
+            flagged_text = "—" if not audit["flagged"] else ", ".join("`%s`" % x for x in audit["flagged"])
+            lines.append("| %s | %s | %d | %d | %s |" % (
+                data["model_meta"][key]["display"], arm, audit["audited"], audit["clean"], flagged_text))
+    if total_flagged:
+        lines += ["", "Leak-audit hits require manual review before treating affected cells as clean."]
+    lines += [
+        "",
         "## Tokens and duration",
         "",
         "![Average tokens by model](graphs/tokens_by_model.svg)",
@@ -570,8 +662,48 @@ def write_report(data, out_dir):
         "## Limitations",
         "",
         "- One run per model/arm/task cell (`n=1`), five small synthetic tasks, no confidence intervals: treat differences as observed sample data, not proof of general SWE-bench performance.",
-        "- OpenCode free models are shared/rate-limited endpoints and can change behavior or availability. Provider `free-limit` errors were retried; the six exhausted cells (including four of the six `hard-job-scheduler` cells) are excluded from aggregates and listed under Incomplete data. OpenCode coverage is DeepSeek 8/10, Ember 7/10, SubQ 9/10, so the scored OpenCode cells (all 100% complete on both arms) do not support a hard-task with/without comparison; they mainly quantify token and wall-time overhead on completed tasks.",
-        "- The local 9B model hit the 180-second timeout cap on all ten cells, so its criteria rates measure partial workspace progress at the cap, not final quality (one without-Apex workspace on `medium-order-pricing` did pass all 13 criteria before timeout). When a local Codex run is killed before printing its summary, token usage is unknown and shown as —. The earlier 600-second local feasibility smoke in `RESULTS.md` completed 3/6 trap cases.",
+    ]
+    if data["infra_errors"]:
+        coverage = []
+        for key in models:
+            meta = data["model_meta"][key]
+            if meta.get("backend") == "opencode" and not str(meta.get("model", "")).startswith("ollama/"):
+                coverage.append("%s %d/%d" % (
+                    meta["display"], summary[key]["arms"]["with"]["runs"], len(data["tasks"])))
+        lines.append(
+            "- OpenCode free models are shared/rate-limited endpoints and can change behavior or availability. "
+            "Provider `free-limit` errors were retried; %d exhausted cells are excluded from aggregates and listed "
+            "under Incomplete data (OpenCode coverage: %s)." % (
+                len(data["infra_errors"]), ", ".join(coverage) or "n/a"))
+    else:
+        lines.append(
+            "- OpenCode free models are shared/rate-limited endpoints and can change behavior or availability; "
+            "provider `free-limit` errors were retried and excluded from aggregates if they persisted. "
+            "No provider-error cells remain in the saved results.")
+    local_keys = [key for key in models
+                  if "ollama" in str(data["model_meta"][key].get("model", "")).lower()
+                  or data["model_meta"][key].get("backend") == "codex-ollama"]
+    if local_keys:
+        local_bits = []
+        for key in local_keys:
+            meta = data["model_meta"][key]
+            timeout = meta.get("timeout")
+            for arm in ("with", "without"):
+                stats = summary[key]["arms"][arm]
+                local_bits.append("%s %s: %d/%d timed out at %s s" % (
+                    meta["display"], arm, stats.get("timeout_runs", 0), stats["runs"],
+                    int(timeout) if timeout is not None else "—"))
+        lines.append(
+            "- Local Ollama runs used generous per-model timeout caps. Timeout counts: %s. "
+            "A timed-out run is scored on partial workspace progress and marked not completed, so a cap can still "
+            "cut short the slowest small-model runs; token totals are unknown when a Codex run is killed before "
+            "printing its summary and are shown as —." % "; ".join(local_bits))
+        lines.append(
+            "- Local 9B runs used Ollama `think:false` via a loopback shim and `OLLAMA_CONTEXT_LENGTH=65536` for "
+            "both arms; a default-thinking supplementary run (`hard-ledger-replay` without Apex, 1089 s, 12/12) is "
+            "archived under `bench/results/archive/ornith-default-thinking/`. Disabling thinking can understate the "
+            "model's ceiling; this is a harness-specific comparison, not a claim about default-thinking performance.")
+    lines += [
         "- Grading is deterministic and blind to model/arm, but hidden tests encode one reading of each spec; inspect run replies for unusual but valid solutions.",
         "- OpenCode token totals include cached context tokens; Codex `tokens used` uses a different accounting basis. Within-model with/without ratios are the most meaningful token comparison.",
         "",
@@ -684,6 +816,22 @@ def write_graphs(data, graphs_dir):
         y_ticks=[(0, "0%"), (25, "25%"), (50, "50%"), (75, "75%"), (100, "100%")],
         value_fmt=lambda v: "%.0f%%" % v,
     )
+    # Hard-task criteria score by model
+    hard_with = [(data["summary"][key]["arms"]["with"].get("hard_criteria_rate") or 0.0) * 100.0
+                 for key in models]
+    hard_without = [(data["summary"][key]["arms"]["without"].get("hard_criteria_rate") or 0.0) * 100.0
+                    for key in models]
+    grouped_bar_svg(
+        graphs_dir / "hard_tasks_by_model.svg",
+        "Hard-task criteria score by model and arm",
+        "Mean criteria passed on the hard SWE-deep-style tasks; n=1 per model/arm/task cell",
+        labels,
+        [{"name": "With Apex", "values": hard_with, "color": COLORS["with"]},
+         {"name": "Without Apex", "values": hard_without, "color": COLORS["without"]}],
+        y_of=lambda v: 408.0 - (v / 100.0) * 286.0,
+        y_ticks=[(0, "0%"), (25, "25%"), (50, "50%"), (75, "75%"), (100, "100%")],
+        value_fmt=lambda v: "%.0f%%" % v,
+    )
     # Heatmap
     rows = []
     for key in models:
@@ -734,6 +882,7 @@ def main(argv=None):
         "deltas": data["deltas"],
         "matrix": data["matrix"],
         "apex_usage": data["apex_usage"],
+        "leak_audit": data["leak_audit"],
         "infra_errors": data["infra_errors"],
         "missing": data["missing"],
         "runs_count": data["runs_count"],

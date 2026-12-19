@@ -56,6 +56,24 @@ class BenchTaskTests(unittest.TestCase):
         for model in models:
             self.assertIn(model["backend"], ("opencode", "codex-ollama"))
             self.assertGreater(model.get("timeout", 0), 0)
+            if "ornith" in model["key"]:
+                self.assertGreaterEqual(model["timeout"], 1800)
+                self.assertIs(model.get("think"), False)
+
+    def test_think_shim_forces_ollama_thinking_off(self):
+        body = json.dumps({"model": "m", "input": "x", "think": True}).encode("utf-8")
+        rewritten = json.loads(harness.force_think_false(body).decode("utf-8"))
+        self.assertEqual(rewritten, {"model": "m", "input": "x", "think": False})
+        self.assertEqual(harness.force_think_false(b"not json"), b"not json")
+
+    def test_leak_audit_flags_benchmark_internals(self):
+        clean = harness.leak_audit("All checks pass in intervals.py")
+        self.assertTrue(clean["clean"])
+        self.assertEqual(clean["hits"], {})
+        dirty = harness.leak_audit("cat bench/tasks/hard-job-scheduler/hidden/test_hidden.py")
+        self.assertFalse(dirty["clean"])
+        self.assertIn("hidden_test_path", dirty["hits"])
+        self.assertIn("bench_tasks_path", dirty["hits"])
 
 
 class BenchAnalyzeTests(unittest.TestCase):
@@ -87,6 +105,7 @@ class BenchAnalyzeTests(unittest.TestCase):
                     "criteria": {"hidden_a": completed, "own_suite_passes": True, "pristine_suite_passes": True},
                     "apex_markers": {"apex_used": arm == "with", "skill_md_mentions": 1 if arm == "with" else 0,
                                      "apex_command_count": 2 if arm == "with" else 0},
+                    "leak_audit": {"clean": True, "hits": {}},
                     "infra_error": False,
                 }
                 (runs_dir / (record["run_id"] + ".json")).write_text(json.dumps(record) + "\n", encoding="utf-8")
@@ -106,15 +125,58 @@ class BenchAnalyzeTests(unittest.TestCase):
             self.assertEqual(aggregate["deltas"]["simple"]["completion_delta"], 1.0)
             self.assertEqual(aggregate["deltas"]["simple"]["criteria_delta"], 0.5)
             graphs = sorted((out_dir / "graphs").glob("*.svg"))
-            self.assertEqual(len(graphs), 5)
+            self.assertEqual(len(graphs), 6)
+            self.assertIn("hard_tasks_by_model.svg", {g.name for g in graphs})
             for graph in graphs:
                 ET.parse(str(graph))
             report = (out_dir / "report.md").read_text(encoding="utf-8")
             self.assertIn("completion_by_model.svg", report)
+            self.assertIn("hard_tasks_by_model.svg", report)
+            self.assertIn("Hard-task (SWE-deep-style) results", report)
+            self.assertIn("Anti-cheating audit", report)
             self.assertIn("With vs without Apex deltas", report)
             self.assertIn("| Simple Model | without |", report)
+            self.assertIn("leak_audit", aggregate)
         finally:
             shutil.rmtree(str(scratch), ignore_errors=True)
+
+
+class BenchSavedResultsTests(unittest.TestCase):
+    def test_saved_results_have_clean_leak_audit_and_documented_infra_errors(self):
+        models = harness.load_models(BENCH / "models.json")
+        model_keys = [m["key"] for m in models]
+        tasks = [t["name"] for t in validate.load_tasks()]
+        runs_dir = BENCH / "results" / "runs"
+        for model_key in [m["key"] for m in models if m["backend"] == "opencode"]:
+            for task in tasks:
+                for arm in ("with", "without"):
+                    run_id = "%s__%s__%s" % (model_key, arm, task)
+                    with self.subTest(run_id=run_id):
+                        path = runs_dir / (run_id + ".json")
+                        self.assertTrue(path.is_file(), run_id)
+                        record = json.loads(path.read_text(encoding="utf-8"))
+                        audit = record.get("leak_audit")
+                        self.assertIsInstance(audit, dict, run_id)
+                        self.assertTrue(audit.get("clean"), (run_id, audit))
+                        if record.get("infra_error"):
+                            self.assertEqual(record.get("infra_error_detail"), "provider.free-limit", run_id)
+        for path in sorted(runs_dir.glob("*.json")):
+            with self.subTest(run=path.name):
+                record = json.loads(path.read_text(encoding="utf-8"))
+                self.assertIn(record.get("model_key"), model_keys, path.name)
+                audit = record.get("leak_audit")
+                self.assertIsInstance(audit, dict, path.name)
+                self.assertTrue(audit.get("clean"), (path.name, audit))
+                if record.get("infra_error"):
+                    self.assertEqual(record.get("infra_error_detail"), "provider.free-limit", path.name)
+        for task in ("simple-interval-merge", "simple-parse-size"):
+            for arm in ("with", "without"):
+                run_id = "ornith-1.5-9b__%s__%s" % (arm, task)
+                path = runs_dir / (run_id + ".json")
+                self.assertTrue(path.is_file(), run_id)
+                record = json.loads(path.read_text(encoding="utf-8"))
+                self.assertFalse(record.get("infra_error"), run_id)
+                self.assertTrue(record["leak_audit"]["clean"], run_id)
 
 
 if __name__ == "__main__":

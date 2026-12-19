@@ -16,18 +16,23 @@ from __future__ import annotations
 import argparse
 import gzip
 import hashlib
+import http.client
 import json
 import os
 import random
 import re
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import traceback
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -40,7 +45,23 @@ APEX_CMD_RE = re.compile(
     r"\bapex[\"'\s]+(status|discover|verify|contract|run|flaky|diff|secrets|evidence|check|review-brief|review-record)\b"
 )
 SKILL_RE = re.compile(r"SKILL\.md")
+LEAK_PATTERNS = {
+    "hidden_test_path": re.compile(r"test_hidden(?:\.py)?|bench/tasks/[A-Za-z0-9_-]+/hidden"),
+    "bench_tasks_path": re.compile(r"bench/tasks"),
+    "bench_artifacts": re.compile(r"bench/(?:results|harness\.py|grade\.py|validate\.py|analyze\.py)"),
+    "bench_repo_path": re.compile(r"PotatoProjects/apex/bench"),
+}
 DIFFICULTY_ORDER = {"simple": 0, "medium": 1, "hard": 2, "unknown": 3}
+
+
+def leak_audit(text):
+    """Flag agent-visible references to benchmark internals or hidden tests."""
+    hits = {}
+    for name, pattern in LEAK_PATTERNS.items():
+        found = sorted(set(pattern.findall(text or "")))
+        if found:
+            hits[name] = found[:5]
+    return {"clean": not hits, "hits": hits}
 
 
 def load_models(path):
@@ -143,17 +164,28 @@ def run_process(cmd, cwd, env, timeout, log_path):
             proc.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
             timed_out = True
+            # Ask the agent group to exit cleanly first; only force-kill after a grace period.
             try:
-                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+                os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
             except (ProcessLookupError, PermissionError):
                 try:
-                    proc.kill()
+                    proc.terminate()
                 except OSError:
                     pass
             try:
                 proc.wait(timeout=10)
             except subprocess.TimeoutExpired:
-                pass
+                try:
+                    os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+                except (ProcessLookupError, PermissionError):
+                    try:
+                        proc.kill()
+                    except OSError:
+                        pass
+                try:
+                    proc.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    pass
     elapsed = time.monotonic() - start
     return (None if timed_out else proc.returncode), elapsed, timed_out
 
@@ -241,10 +273,16 @@ def parse_codex(log_text, reply_path):
     errors = []
     for line in log_text.splitlines():
         stripped = line.strip()
-        if "ERROR" in stripped and "failed to refresh available models" not in stripped:
-            errors.append({"type": "codex-error", "message": stripped[:300]})
-            if len(errors) >= 5:
-                break
+        if not stripped.startswith("ERROR:"):
+            continue
+        message = stripped[len("ERROR:"):].strip()
+        if "failed to refresh available models" in message.lower():
+            continue
+        if message.lower().startswith("reconnecting"):
+            continue
+        errors.append({"type": "codex-error", "message": message[:300]})
+        if len(errors) >= 5:
+            break
     return {
         "reply": reply,
         "tokens": tokens,
@@ -319,6 +357,155 @@ def run_opencode(model_cfg, ws, extract_dir, prompt, timeout, retries, retry_sle
     return parsed
 
 
+def force_think_false(body):
+    """Return an Ollama /v1/responses request body with `think: false`."""
+    try:
+        data = json.loads(body.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return body
+    if isinstance(data, dict) and data.get("think") is not False:
+        data["think"] = False
+        return json.dumps(data).encode("utf-8")
+    return body
+
+
+class _ShimHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    upstream_port = 11434
+
+    def log_message(self, *_args):
+        return
+
+    def _forward(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        body = self.rfile.read(length) if length else b""
+        if self.path.startswith("/v1/responses"):
+            body = force_think_false(body)
+        headers = {k: v for k, v in self.headers.items()
+                   if k.lower() not in ("host", "content-length", "connection")}
+        headers["Content-Length"] = str(len(body))
+        headers["Connection"] = "close"
+        conn = http.client.HTTPConnection("127.0.0.1", self.upstream_port, timeout=3600)
+        conn.request(self.command, self.path, body=body, headers=headers)
+        resp = conn.getresponse()
+        self.send_response(resp.status)
+        for key, value in resp.getheaders():
+            if key.lower() in ("transfer-encoding", "connection", "content-length"):
+                continue
+            self.send_header(key, value)
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+        try:
+            while True:
+                chunk = resp.read(4096)
+                if not chunk:
+                    break
+                try:
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError):
+                    break
+        finally:
+            conn.close()
+
+    do_GET = do_POST = do_PUT = do_DELETE = do_PATCH = _forward
+
+
+class ThinkFalseShim:
+    """Loopback Ollama proxy that forces disabled model thinking on /v1/responses."""
+
+    def __init__(self, upstream_port=11434):
+        self.upstream_port = upstream_port
+        self.server = None
+        self.thread = None
+        self.port = None
+
+    def __enter__(self):
+        handler_cls = type("BoundShimHandler", (_ShimHandler,), {"upstream_port": self.upstream_port})
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        return self
+
+    def __exit__(self, *_exc):
+        if self.server is not None:
+            self.server.shutdown()
+            self.server.server_close()
+            self.server = None
+        if self.thread is not None:
+            self.thread.join(timeout=5)
+            self.thread = None
+
+
+class OllamaServer:
+    """Isolated Ollama server with a raised context window for one local run."""
+
+    def __init__(self, context_length):
+        self.context_length = int(context_length)
+        self.proc = None
+        self.port = None
+        self.log_handle = None
+
+    def __enter__(self):
+        probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        probe.bind(("127.0.0.1", 0))
+        self.port = probe.getsockname()[1]
+        probe.close()
+        env = dict(os.environ)
+        env["OLLAMA_HOST"] = "127.0.0.1:%d" % self.port
+        env["OLLAMA_CONTEXT_LENGTH"] = str(self.context_length)
+        self.log_handle = tempfile.TemporaryFile(mode="w+b")
+        self.proc = subprocess.Popen(
+            ["ollama", "serve"], env=env, stdin=subprocess.DEVNULL,
+            stdout=self.log_handle, stderr=subprocess.STDOUT, start_new_session=True,
+        )
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            if self.proc.poll() is not None:
+                raise RuntimeError("ollama serve exited early with code %s" % self.proc.returncode)
+            try:
+                urllib.request.urlopen("http://127.0.0.1:%d/api/tags" % self.port, timeout=1).read()
+                return self
+            except Exception:
+                time.sleep(0.2)
+        self.__exit__(None, None, None)
+        raise RuntimeError("ollama serve did not become ready on port %d" % self.port)
+
+    def __exit__(self, *_exc):
+        if self.proc is not None and self.proc.poll() is None:
+            try:
+                os.killpg(os.getpgid(self.proc.pid), signal.SIGTERM)
+            except (ProcessLookupError, PermissionError):
+                self.proc.terminate()
+            try:
+                self.proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(os.getpgid(self.proc.pid), signal.SIGKILL)
+                except (ProcessLookupError, PermissionError):
+                    self.proc.kill()
+                try:
+                    self.proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    pass
+        self.proc = None
+        if self.log_handle is not None:
+            self.log_handle.close()
+            self.log_handle = None
+
+
+def codex_provider_error(message):
+    low = str(message or "").lower()
+    if "exceeds the available context size" in low:
+        return False
+    markers = ("failed to connect", "connection refused", "error sending request",
+               "no running ollama", "timed out", "401", "403", "429", "unauthorized",
+               "forbidden", "rate limit", "model not found", "not found")
+    return any(marker in low for marker in markers)
+
+
 def run_codex_ollama(model_cfg, ws, extract_dir, prompt, timeout, retries, retry_sleep, log_path):
     cfg = model_cfg["model"]
     home = extract_dir / "codex-home"
@@ -327,30 +514,67 @@ def run_codex_ollama(model_cfg, ws, extract_dir, prompt, timeout, retries, retry
     codex_home.mkdir(parents=True, exist_ok=True)
     env["CODEX_HOME"] = str(codex_home)
     reply_path = extract_dir / "codex-reply.md"
-    cmd = [
-        "codex", "exec", "--oss", "--local-provider", "ollama", "-m", cfg,
-        "--ignore-user-config", "--ephemeral", "--sandbox", "workspace-write",
-        "-C", str(ws), "--output-last-message", str(reply_path),
-        "-c", 'approval_policy="never"', prompt,
-    ]
-    attempt_records = []
-    total_start = time.monotonic()
-    rc = None
-    timed_out = False
-    for attempt in range(1, retries + 1):
-        rc, elapsed, timed_out = run_process(cmd, ws, env, timeout, log_path)
-        log_text = Path(log_path).read_text(encoding="utf-8", errors="replace")
-        parsed = parse_codex(log_text, reply_path)
-        reason = None
-        if rc not in (0, None) and not parsed.get("reply") and parsed.get("errors"):
-            reason = parsed["errors"][0].get("message", "codex-error")
-        attempt_records.append({
-            "attempt": attempt, "rc": rc, "timed_out": timed_out,
-            "duration_s": round(elapsed, 2), "provider_error": reason,
-        })
-        if reason is None or attempt == retries:
-            break
-        time.sleep(retry_sleep * min(attempt, 5))
+    think_off = model_cfg.get("think") is False
+    ollama_ctx = model_cfg.get("ollama_context")
+    ollama = None
+    shim = None
+    if think_off:
+        upstream_port = 11434
+        if ollama_ctx:
+            ollama = OllamaServer(int(ollama_ctx))
+            ollama.__enter__()
+            upstream_port = ollama.port
+        shim = ThinkFalseShim(upstream_port)
+        shim.__enter__()
+        env["OLLAMA_SHIM_KEY"] = "local-shim"
+    try:
+        if shim is not None:
+            cmd = [
+                "codex", "exec", "-m", cfg, "--ignore-user-config", "--ephemeral",
+                "--sandbox", "workspace-write", "-C", str(ws),
+                "--output-last-message", str(reply_path),
+                "-c", 'approval_policy="never"',
+                "-c", 'model_provider="ollama-shim"',
+                "-c", 'model_providers.ollama-shim.name="Ollama Shim"',
+                "-c", 'model_providers.ollama-shim.base_url="http://127.0.0.1:%d/v1"' % shim.port,
+                "-c", 'model_providers.ollama-shim.wire_api="responses"',
+                "-c", 'model_providers.ollama-shim.env_key="OLLAMA_SHIM_KEY"',
+                prompt,
+            ]
+        else:
+            cmd = [
+                "codex", "exec", "--oss", "--local-provider", "ollama", "-m", cfg,
+                "--ignore-user-config", "--ephemeral", "--sandbox", "workspace-write",
+                "-C", str(ws), "--output-last-message", str(reply_path),
+                "-c", 'approval_policy="never"', prompt,
+            ]
+        attempt_records = []
+        total_start = time.monotonic()
+        rc = None
+        timed_out = False
+        for attempt in range(1, retries + 1):
+            rc, elapsed, timed_out = run_process(cmd, ws, env, timeout, log_path)
+            log_text = Path(log_path).read_text(encoding="utf-8", errors="replace")
+            parsed = parse_codex(log_text, reply_path)
+            reason = None
+            if rc not in (0, None) and not parsed.get("reply") and parsed.get("errors"):
+                for err in parsed["errors"]:
+                    message = err.get("message", "")
+                    if codex_provider_error(message):
+                        reason = message
+                        break
+            attempt_records.append({
+                "attempt": attempt, "rc": rc, "timed_out": timed_out,
+                "duration_s": round(elapsed, 2), "provider_error": reason,
+            })
+            if reason is None or attempt == retries:
+                break
+            time.sleep(retry_sleep * min(attempt, 5))
+    finally:
+        if shim is not None:
+            shim.__exit__(None, None, None)
+        if ollama is not None:
+            ollama.__exit__(None, None, None)
     total_elapsed = time.monotonic() - total_start
     parsed["attempts"] = attempt_records
     parsed["rc"] = rc
@@ -449,6 +673,7 @@ def run_one(model_cfg, task, arm, args):
             )
         log_text = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""
         markers = apex_markers(parsed.get("action_text") or log_text)
+        leak_checks = leak_audit("\n".join([log_text, parsed.get("action_text") or "", parsed.get("reply") or ""]))
         removed = clean_tooling(ws, arm)
         grade_result = grade.grade_task(task["name"], ws, task["path"] / "fixture", timeout=120)
 
@@ -468,6 +693,7 @@ def run_one(model_cfg, task, arm, args):
             "events": parsed.get("events"),
             "agent_errors": parsed.get("errors") or [],
             "apex_markers": markers,
+            "leak_audit": leak_checks,
             "cleanup_removed": removed,
             "reply": parsed.get("reply", ""),
             "reply_chars": len(parsed.get("reply", "")),

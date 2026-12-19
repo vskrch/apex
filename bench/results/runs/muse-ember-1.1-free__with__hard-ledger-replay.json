@@ -90,6 +90,10 @@
   "grade_completed": true,
   "infra_error": false,
   "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
   "log_chars": 215770,
   "log_gz": "bench/results/logs/muse-ember-1.1-free__with__hard-ledger-replay.log.gz",
   "model": "opencode/muse-ember-1.1-free",

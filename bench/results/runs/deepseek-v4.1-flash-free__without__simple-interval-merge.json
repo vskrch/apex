@@ -57,6 +57,10 @@
   "grade_completed": true,
   "infra_error": false,
   "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
   "log_chars": 24027,
   "log_gz": "bench/results/logs/deepseek-v4.1-flash-free__without__simple-interval-merge.log.gz",
   "model": "opencode/deepseek-v4.1-flash-free",

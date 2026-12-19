@@ -1,5 +1,18 @@
 {
-  "agent_errors": [],
+  "agent_errors": [
+    {
+      "message": "test_parse_plain_and_binary (tests.test_sizeof.SizeTests.test_parse_plain_and_binary)",
+      "type": "codex-error"
+    },
+    {
+      "message": "stream disconnected before completion: llama-server returned invalid tool call arguments for \"exec_command\": unexpected end of JSON input",
+      "type": "codex-error"
+    },
+    {
+      "message": "stream disconnected before completion: llama-server returned invalid tool call arguments for \"exec_command\": unexpected end of JSON input",
+      "type": "codex-error"
+    }
+  ],
   "apex_markers": {
     "apex_command_count": 0,
     "apex_commands": {},
@@ -10,10 +23,10 @@
   "attempts": [
     {
       "attempt": 1,
-      "duration_s": 180.01,
+      "duration_s": 1047.54,
       "provider_error": null,
-      "rc": null,
-      "timed_out": true
+      "rc": 1,
+      "timed_out": false
     }
   ],
   "backend": "codex-ollama",
@@ -26,15 +39,15 @@
     "hidden_exact_fraction_required": false,
     "hidden_format_size_unchanged": true,
     "hidden_invalid_strings": false,
-    "hidden_non_strings_raise_type_error": false,
+    "hidden_non_strings_raise_type_error": true,
     "hidden_plain_and_bytes": false,
     "own_suite_passes": false,
     "pristine_suite_passes": false
   },
   "difficulty": "simple",
-  "display": "Ornith 1.5 9B (local Ollama)",
-  "duration_s": 180.01,
-  "events": 96,
+  "display": "Ornith 1.5 9B (local Ollama, think off)",
+  "duration_s": 1047.82,
+  "events": 3266,
   "grade": {
     "completed": false,
     "criteria": {
@@ -43,44 +56,48 @@
       "hidden_exact_fraction_required": false,
       "hidden_format_size_unchanged": true,
       "hidden_invalid_strings": false,
-      "hidden_non_strings_raise_type_error": false,
+      "hidden_non_strings_raise_type_error": true,
       "hidden_plain_and_bytes": false,
       "own_suite_passes": false,
       "pristine_suite_passes": false
     },
     "notes": "",
-    "passed": 1,
-    "score": 0.1111,
+    "passed": 2,
+    "score": 0.2222,
     "task": "simple-parse-size",
     "total": 9
   },
   "grade_completed": false,
   "infra_error": false,
   "infra_error_detail": null,
-  "log_chars": 4468,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
+  "log_chars": 146209,
   "log_gz": "bench/results/logs/ornith-1.5-9b__without__simple-parse-size.log.gz",
   "model": "ornith-1.5:9b",
   "model_key": "ornith-1.5-9b",
-  "rc": null,
+  "rc": 1,
   "reply": "",
   "reply_chars": 0,
   "run_id": "ornith-1.5-9b__without__simple-parse-size",
-  "score": 0.1111,
+  "score": 0.2222,
   "steps": null,
   "task": "simple-parse-size",
   "task_title": "Byte size parser feature",
-  "timed_out": true,
-  "timeout_s": 180,
-  "timestamp": 1797642452.764,
+  "timed_out": false,
+  "timeout_s": 1800,
+  "timestamp": 1797651618.676,
   "tokens": {
     "cache_read": null,
     "cache_write": null,
     "input": null,
     "output": null,
     "reasoning": null,
-    "total": null
+    "total": 66450
   },
-  "tool_count": 3,
+  "tool_count": 72,
   "tool_names": {},
-  "total_tokens": null
+  "total_tokens": 66450
 }

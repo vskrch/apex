@@ -16,35 +16,14 @@
   "attempts": [
     {
       "attempt": 1,
-      "duration_s": 1.08,
+      "duration_s": 0.87,
       "provider_error": "provider.free-limit",
       "rc": 1,
       "timed_out": false
     },
     {
       "attempt": 2,
-      "duration_s": 0.79,
-      "provider_error": "provider.free-limit",
-      "rc": 1,
-      "timed_out": false
-    },
-    {
-      "attempt": 3,
-      "duration_s": 0.97,
-      "provider_error": "provider.free-limit",
-      "rc": 1,
-      "timed_out": false
-    },
-    {
-      "attempt": 4,
-      "duration_s": 1.08,
-      "provider_error": "provider.free-limit",
-      "rc": 1,
-      "timed_out": false
-    },
-    {
-      "attempt": 5,
-      "duration_s": 0.92,
+      "duration_s": 1.0,
       "provider_error": "provider.free-limit",
       "rc": 1,
       "timed_out": false
@@ -68,7 +47,7 @@
   },
   "difficulty": "hard",
   "display": "DeepSeek V4.1 Flash (free)",
-  "duration_s": 14.87,
+  "duration_s": 6.88,
   "events": 2,
   "grade": {
     "completed": false,
@@ -93,6 +72,10 @@
   "grade_completed": false,
   "infra_error": true,
   "infra_error_detail": "provider.free-limit",
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
   "log_chars": 892,
   "log_gz": "bench/results/logs/deepseek-v4.1-flash-free__without__hard-job-scheduler.log.gz",
   "model": "opencode/deepseek-v4.1-flash-free",
@@ -107,7 +90,7 @@
   "task_title": "Dependency-aware retrying scheduler",
   "timed_out": false,
   "timeout_s": 300,
-  "timestamp": 1797643771.155,
+  "timestamp": 1797654633.967,
   "tokens": {
     "cache_read": 0,
     "cache_write": 0,

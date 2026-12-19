@@ -64,6 +64,10 @@
   "grade_completed": true,
   "infra_error": false,
   "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
   "log_chars": 20317,
   "log_gz": "bench/results/logs/muse-ember-1.1-free__without__simple-interval-merge.log.gz",
   "model": "opencode/muse-ember-1.1-free",

@@ -65,6 +65,10 @@
   "grade_completed": true,
   "infra_error": false,
   "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
   "log_chars": 64634,
   "log_gz": "bench/results/logs/subq-savant-1.4-free__with__simple-parse-size.log.gz",
   "model": "opencode/subq-savant-1.4-free",

@@ -23,10 +23,12 @@
     },
     {
       "key": "ornith-1.5-9b",
-      "display": "Ornith 1.5 9B (local Ollama)",
+      "display": "Ornith 1.5 9B (local Ollama, think off)",
       "backend": "codex-ollama",
       "model": "ornith-1.5:9b",
-      "timeout": 180
+      "timeout": 1800,
+      "think": false,
+      "ollama_context": 65536
     }
   ]
 }

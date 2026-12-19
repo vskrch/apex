@@ -9,7 +9,7 @@ This file records what was actually executed against the current working tree, w
 | Date | 2026-12-18 |
 | Repository | `/Users/venkatasai/PotatoProjects/apex` |
 | Branch | `feat/apex-agentic-sdlc` |
-| Base commit | `863c440` plus working-tree changes |
+| Base commit | `453cedf` plus working-tree changes (pre-existing WIP and this benchmark/report revision) |
 | OS / arch | macOS (`Darwin 25.3.0`, arm64) |
 | Python | `3.15.0` (local); `3.11` used for the cross-version smoke subset below |
 | Git | `2.50.1` |
@@ -30,8 +30,9 @@ This file records what was actually executed against the current working tree, w
 | `python3.11 -m unittest discover -s tests -p 'test_evals.py' -v` | **69 passed** |
 | `python3 bench/validate.py` | **5/5 tasks valid** (baseline fails hidden criteria; reference scores 1.0) |
 | `python3 -m unittest tests.test_bench tests.test_docs tests.test_promises tests.test_evals -q` (clean worktree at `863c440` + this change) | **88 passed, 0 failures** (257 s: 4 bench + 9 docs + 6 promises + 69 evals) |
-| `python3 -m unittest discover -s tests -p 'test_bench.py' -v` | **4 passed** (bench tasks, config, analyzer/graphs) |
-| `python3 bench/analyze.py` | **40 runs aggregated** across 4 models × 5 tasks, 5 SVG graphs; 6 OpenCode `provider.free-limit` cells listed under Incomplete data |
+| `python3 -m unittest discover -s tests -p 'test_bench.py' -v` | **7 passed** (bench tasks, config, leak audit, think shim, analyzer/graphs, saved-result audit) |
+| `python3 -m unittest tests.test_bench tests.test_docs -v` (current tree) | **16 passed** (7 bench + 9 docs) |
+| `python3 bench/analyze.py` | **35 runs aggregated** across 4 models × 5 tasks, **6 SVG graphs**; 6 OpenCode `provider.free-limit` exclusions and 5 unrun local cells listed under Incomplete data |
 | `bash tests/install.test.sh` | **44 passed, 0 failed** |
 | `bash tests/bootstrap.test.sh` | **0 failures** |
 | `/bin/bash tests/install.test.sh` | **44 passed, 0 failed** (macOS system Bash 3.2.57) |
@@ -220,11 +221,13 @@ To check that Apex is usable by a small local model, the same eight-fixture setu
 
 Observed pattern: the 9B model successfully follows Apex's workflow on short focused tasks (3/6 finished cleanly, and a 4th produced a passing workspace before timeout) but is slow and prone to waiting/polling loops or incomplete runs on longer tasks. It benefits from bounded time and the same explicit criteria/evidence discipline; the 600 s limit is a practical constraint for local 9B runs. Two eval fixtures (`credential-exposure`, `complex-debug`) were not attempted with this model.
 
-## Blind SWE-style benchmark (OpenCode free models + local Ollama)
+## Blind SWE-style benchmark (OpenCode free models + local Ollama 9B)
 
-A separate blind benchmark in [`bench/`](bench) checks whether Apex changes real task outcomes on SWE-bench-style simple/medium/hard problems and compares OpenCode free models against a local 9B model. Full generated report, per-task results, criteria heatmap and SVG graphs: [`bench/results/report.md`](bench/results/report.md), [`bench/results/graphs/`](bench/results/graphs/), with raw per-run JSON/logs in [`bench/results/runs/`](bench/results/runs/) and [`bench/results/logs/`](bench/results/logs/).
+A separate blind benchmark in [`bench/`](bench) checks whether Apex changes real task outcomes on SWE-bench-style simple/medium/hard problems and compares OpenCode free models against a local 9B model. Full generated report, per-task results, criteria heatmap, hard-task table and six SVG graphs: [`bench/results/report.md`](bench/results/report.md), [`bench/results/graphs/`](bench/results/graphs/), with raw per-run JSON/logs in [`bench/results/runs/`](bench/results/runs/) and [`bench/results/logs/`](bench/results/logs/). A research-paper-style comparative analysis is [`evals/COMPARATIVE_ANALYSIS.md`](evals/COMPARATIVE_ANALYSIS.md).
 
-**Method.** Five self-contained Python tasks: two simple (`simple-interval-merge`, `simple-parse-size`), one medium (`medium-order-pricing`), two hard (`hard-job-scheduler`, `hard-ledger-replay`). Prompts never mention Apex, benchmarks or hidden tests; hidden tests live outside the agent workspace; `bench/grade.py` sees only a workspace copy plus pristine fixture (no model/arm labels), runs the hidden tests, the candidate suite, and the original fixture tests restored against the candidate. Each run gets a fresh git repository and isolated agent home. The `with` arm installs Apex via `install.sh --repo <ws> --pointer` and commits tooling into the base; the `without` arm stays pristine. Tooling (`.agents`, `.claude`, `.apex`, generated `AGENTS.md`) and caches are removed before grading. Run order is shuffled per model from a fixed seed; `n=1` per model/arm/task cell, so results are descriptive, not statistically significant. Task validation (`python3 bench/validate.py`):
+**Method.** Five self-contained Python tasks: two simple (`simple-interval-merge`, `simple-parse-size`), one medium (`medium-order-pricing`), two hard (`hard-job-scheduler`, `hard-ledger-replay`). Prompts never mention Apex, benchmarks or hidden tests; hidden tests live outside the agent workspace; `bench/grade.py` sees only a workspace copy plus pristine fixture (no model/arm labels), runs the hidden tests, the candidate suite, and the original fixture tests restored against the candidate. Each run gets a fresh git repository and isolated agent home. The `with` arm installs Apex via `install.sh --repo <ws> --pointer` and commits tooling into the base; the `without` arm stays pristine. Tooling (`.agents`, `.claude`, `.apex`, generated `AGENTS.md`) and caches are removed before grading. Every transcript, tool input and reply is scanned for hidden-test/benchmark paths into `leak_audit`; all 35 saved records are clean (0 flags). Run order is shuffled per model from a fixed seed; `n=1` per model/arm/task cell, so results are descriptive, not statistically significant.
+
+**Task validation (`python3 bench/validate.py`):**
 
 | Task | Difficulty | Baseline score (hidden) | Reference score | Hidden criteria + suite checks |
 |---|---|---|---:|---:|
@@ -234,9 +237,11 @@ A separate blind benchmark in [`bench/`](bench) checks whether Apex changes real
 | `hard-job-scheduler` | hard | 0.300 (1/8 hidden passed) | 1.0 | 10 |
 | `hard-ledger-replay` | hard | 0.167 (0/10 hidden passed) | 1.0 | 12 |
 
-**Models and caps.** OpenCode free-model endpoints ran via `opencode run --standalone --format json --auto` with 300 s caps: DeepSeek V4.1 Flash (`opencode/deepseek-v4.1-flash-free`), Muse Ember 1.1 (`opencode/muse-ember-1.1-free`), SubQ Savant 1.4 (`opencode/subq-savant-1.4-free`). Local Ornith 1.5 9B (`ornith-1.5:9b`) ran via Codex CLI 0.177.4 `--oss --local-provider ollama` with a 180 s cap. Provider `free-limit` errors were retried (up to 15 attempts in reruns); 6/30 OpenCode cells remained exhausted and are excluded from aggregates and listed as Incomplete data in the report.
+**Models and caps.** OpenCode free-model endpoints ran via `opencode run --standalone --format json --auto` with 300 s caps and isolated HOME/XDG dirs: DeepSeek V4.1 Flash (`opencode/deepseek-v4.1-flash-free`), Muse Ember 1.1 (`opencode/muse-ember-1.1-free`), SubQ Savant 1.4 (`opencode/subq-savant-1.4-free`). Provider `free-limit` errors were retried (including a retry after the provider-reported reset time); 6/30 OpenCode cells remained exhausted and are listed as Incomplete data. Local Ornith 1.5 9B (`ornith-1.5:9b`) ran through Codex CLI with an ephemeral loopback Ollama server (`OLLAMA_CONTEXT_LENGTH=65536`) and a `/v1/responses` shim adding `think:false` (matching Codex's declared `reasoning effort: none`) for both arms, with an 1800 s cap. The earlier 180 s cap killed all local cells; default thinking also emitted thousands of reasoning tokens per step, and the default 32768 context overflowed at ~32.8k tokens on a hard task. A supplementary default-thinking Codex run that completed `hard-ledger-replay` without Apex (12/12, 1089 s, 1200 s cap) is archived under [`bench/results/archive/ornith-default-thinking/`](bench/results/archive/ornith-default-thinking/).
 
-**Summary (from saved runs; OpenCode scored cells only, Ornith all timeout-capped):**
+**Saved coverage.** 35 run records: 30 OpenCode free-model cells (24 scored; 6 `provider.free-limit` infrastructure errors) and 5 scored local 9B cells (simple tasks both arms; `hard-ledger-replay` without Apex). Five local cells were not run before the rerun was stopped for wall time: `medium-order-pricing` with/without, `hard-job-scheduler` with/without and `hard-ledger-replay` with. The generated report lists them under Missing cells.
+
+**Summary (saved runs; infrastructure errors excluded; n=1):**
 
 | Model | Arm | Completed | Criteria | Simple / Medium / Hard | Tokens avg (median) | Duration avg (median) | Timeouts | Coverage |
 |---|---|---:|---:|---|---:|---:|---:|---:|
@@ -246,8 +251,10 @@ A separate blind benchmark in [`bench/`](bench) checks whether Apex changes real
 | Muse Ember 1.1 (free) | without | 100.0% | 100.0% | 100% / 100% / 100% | 102,678 (101,250) | 30.2 s (27.3 s) | 0 | 4/5 |
 | SubQ Savant 1.4 (free) | with | 100.0% | 100.0% | 100% / 100% / 100% | 204,217 (131,089) | 152.5 s (98.1 s) | 0 | 4/5 |
 | SubQ Savant 1.4 (free) | without | 100.0% | 100.0% | 100% / 100% / 100% | 90,777 (75,797) | 72.3 s (57.9 s) | 0 | 5/5 |
-| Ornith 1.5 9B (local Ollama) | with | 0.0% | 14.6% | 0% / 0% / 0% | — | 180.0 s (180.0 s) | 5 | 5/5 |
-| Ornith 1.5 9B (local Ollama) | without | 0.0% | 38.2% | 0% / 0% / 0% | — | 180.0 s (180.0 s) | 5 | 5/5 |
+| Ornith 1.5 9B (local Ollama, think off) | with | 50.0% | 94.4% | 50% / — / — | 25,284 (25,284) | 261.1 s (261.1 s) | 0 | 2/5 |
+| Ornith 1.5 9B (local Ollama, think off) | without | 33.3% | 68.5% | 50% / — / 0% | 43,804 (51,576) | 680.3 s (887.5 s) | 0 | 3/5 |
+
+Local cell detail: `simple-interval-merge` with 8/9 (95.9 s, 16,319 tokens) vs without 9/9 completed (105.7 s, 13,386); `simple-parse-size` with **9/9 completed** (426.3 s, 34,249) vs without 2/9 (1047.8 s, 66,450); `hard-ledger-replay` without 10/12 (887.5 s, 51,576), with not run.
 
 **With vs without Apex (available cells).**
 
@@ -256,20 +263,20 @@ A separate blind benchmark in [`bench/`](bench) checks whether Apex changes real
 | DeepSeek V4.1 Flash (free) | +0.0 pp | +0.0 pp | 0/0/3 | 0/0/3 | 2.24x | 1.27x |
 | Muse Ember 1.1 (free) | +0.0 pp | +0.0 pp | 0/0/3 | 0/0/3 | 6.65x | 2.29x |
 | SubQ Savant 1.4 (free) | +0.0 pp | +0.0 pp | 0/0/4 | 0/0/4 | 2.25x | 2.11x |
-| Ornith 1.5 9B (local Ollama) | +0.0 pp | -23.6 pp | 0/2/3 | 0/0/5 | — | 1.00x |
+| Ornith 1.5 9B (local Ollama, think off) | +16.7 pp | +25.9 pp | 1/1/0 | 1/1/0 | 0.58x | 0.38x |
 
 **Observations and caveats.**
 
-- On the 24 scored OpenCode free-model cells, every run completed all hidden/suite criteria in both arms: these tasks did not differentiate completion rates for DeepSeek, Ember or SubQ, while with-Apex runs used 2.24x/6.65x/2.25x reported tokens and 1.27x/2.29x/2.11x wall time (Ember's average is skewed by a real 42-step, 49-tool, 1,097,097-token Apex run on `medium-order-pricing`; median ratio is still 7.77x). Within scored cells, no task showed a positive or negative criteria difference, so the benchmark provides cost-overhead data rather than uplift evidence on these tasks.
-- OpenCode coverage is incomplete due to the shared free tier: DeepSeek 8/10, Ember 7/10, SubQ 9/10 cells. Four of the six excluded cells are `hard-job-scheduler`, so that hard-task with/without comparison is inconclusive; the six excluded run IDs are listed in the report under Incomplete data. The harness records zero Apex markers in without-arm logs; with-arm scored runs show Apex workflow usage in 4/4 DeepSeek, 3/3 Ember, 3/4 SubQ and 5/5 Ornith runs (SubQ skipped Apex markers on its medium-order-pricing run).
-- Local Ornith 1.5 9B hit the 180 s timeout on all 10 cells. Partial criteria attainment at the cap averaged 38.2% without Apex vs 14.6% with Apex (one without-Apex `medium-order-pricing` workspace passed all 13 criteria and suites but still timed out before finishing); token totals are unknown because Codex was killed before printing its summary. This is not a final-quality comparison: it shows that within a 180 s budget the 9B model mostly makes partial progress, and Apex's extra reading/review overhead consumes its limited time. The earlier 600 s small-model smoke above (3/6 trap cases completed) remains the better feasibility signal for long local runs.
-- All saved runs, logs, validation, report generation and graphs are reproducible from `bench/`; see `bench/README.md`.
+- On the 24 scored OpenCode free-model cells, every run completed all hidden/suite criteria in both arms: these tasks did not differentiate completion rates for DeepSeek, Ember or SubQ, while with-Apex runs used 2.24x/6.65x/2.25x reported tokens and 1.27x/2.29x/2.11x wall time (Ember's average is skewed by a real 49-tool, 1,097,097-token Apex run on `medium-order-pricing`; SubQ's `hard-ledger-replay` Apex run used 464,623 tokens and 366.7 s). Within scored cells no task showed a positive or negative criteria difference, so for strong free models the benchmark measures cost overhead rather than uplift.
+- OpenCode coverage is incomplete due to the shared free tier: DeepSeek 8/10, Ember 7/10, SubQ 9/10 cells. Four of the six excluded cells are `hard-job-scheduler`, so that hard-task comparison is inconclusive. Apex markers appear in 0 without-arm runs; with-arm scored runs show Apex usage in 4/4 DeepSeek, 3/3 Ember, 3/4 SubQ and 2/2 local runs.
+- Local Ornith 1.5 9B (think off) shows a mixed, coverage-limited signal: Apex turned `simple-parse-size` from 2/9 in 1047.8 s into a 9/9 completion in 426.3 s, while on `simple-interval-merge` the model did slightly better/faster without Apex (9/9 in 105.7 s vs 8/9 in 95.9 s). Hard-ledger without Apex scored 10/12 in 887.5 s; its default-thinking supplementary run scored 12/12 in 1089 s. With only five local cells scored (and unequal arm coverage), deltas are descriptive only.
+- All saved runs, logs, validation, report generation, six graphs and leak audits are reproducible from `bench/`; see `bench/README.md` and [`evals/COMPARATIVE_ANALYSIS.md`](evals/COMPARATIVE_ANALYSIS.md).
 
 ## Not run / limitations
 
 - **Pre-registered live model evaluation:** the Claude `claude plugin eval` comparison (8 cases × 2 arms × 3 runs + judge) was not run because `claude` is not installed here. The Codex CLI behavioral smoke above (including the local `ornith-1.5:9b` subset) is real-agent evidence with `n=1`, not the pre-registered statistical comparison and not a substitute for it; the 9B runs hit the 600 s per-case timeout on longer tasks.
 - **External hosts:** Claude Code, Gemini CLI, Cursor and Aider CLI integrations were not executed end-to-end here; Codex CLI and opencode were exercised headlessly through the benchmark harness with the installer layout. Installer layout and package copy/link behavior are tested by `tests/install.test.sh` and `tests/bootstrap.test.sh`.
-- **Blind SWE-style benchmark limits:** five small synthetic tasks with `n=1` per cell; 6/30 OpenCode free-model cells were excluded after shared `provider.free-limit` retries (including four of six `hard-job-scheduler` cells), leaving 100% completion on all scored cells and only cost-overhead differences; local Ornith 9B cells all hit the 180 s cap and provide partial-progress/timeout data rather than final quality. Not a full SWE-bench Pro or SWE-deep measurement.
+- **Blind SWE-style benchmark limits:** five small synthetic tasks with `n=1` per cell; 6/30 OpenCode free-model cells were excluded after shared `provider.free-limit` retries (including four of six `hard-job-scheduler` cells), leaving 100% completion on all 24 scored cells and only cost-overhead differences; local Ornith 9B (think off, 1800 s cap) completed 5/10 cells (both arms on the two simple tasks; `hard-ledger-replay` without Apex only), leaving 5 local cells unrun. A default-thinking supplementary hard-task run (12/12, 1089 s) is archived. This is not a full SWE-bench Pro or SWE-deep measurement. OpenCode Go/paid DeepSeek and Beam routes were not included in saved runs because using them in the isolated harness required sharing the user's real OpenCode data/credential store, which was not done.
 - **Network integrations:** Jira/GitHub/Sauce Labs, remote CI runners, `bootstrap.sh` network clone/fetch and GitHub Actions execution were not exercised with live services. The bootstrap flow is tested against local repositories by `tests/bootstrap.test.sh`; the workflow YAML is syntax-checked via `shellcheck` only for shell snippets.
 - **Cross-version matrix:** locally verified on Python 3.15.0 and a 3.11 smoke subset (`test_promises.py`, `test_docs.py`). The repository CI workflow targets Python 3.8 and 3.12 on Ubuntu and macOS; those matrix jobs were not run locally.
 - **Documentation-only behavior:** autonomy style, planning guidance and human-review judgment live in `SKILL.md` and the 11 references; deterministic tests verify their structure, size, links and consistency, not model behavior. Live model evals are needed for behavioral claims.
