@@ -1,0 +1,5 @@
+{
+  "title": "Byte size parser feature",
+  "difficulty": "simple",
+  "description": "Implement exact human-readable byte-size parsing with SI and binary units."
+}

@@ -1,0 +1,116 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 3,
+    "apex_commands": {
+      "diff": 2,
+      "status": 1
+    },
+    "apex_used": true,
+    "skill_md_mentions": 1
+  },
+  "arm": "with",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 0.81,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 2,
+      "duration_s": 88.54,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "opencode",
+  "cleanup_removed": [
+    ".agents",
+    ".claude",
+    ".apex",
+    "AGENTS.md"
+  ],
+  "completed": true,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_accounts_only_in_rejected_events_omitted": true,
+    "hidden_duplicate_ids_ignored": true,
+    "hidden_invalid_events_rejected": true,
+    "hidden_invalid_reversal_targets_rejected": true,
+    "hidden_missing_id_or_bad_ts_raises_value_error": true,
+    "hidden_reversal_of_credit_requires_funds": true,
+    "hidden_reverse_debit_and_credit_and_repeat_rejections": true,
+    "hidden_same_timestamp_lexicographic_id_order": true,
+    "hidden_sorts_by_ts_then_id_and_rejects_overdraft": true,
+    "hidden_transfer_atomicity_reversal_failure_then_success": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "hard",
+  "display": "DeepSeek V4.1 Flash (free)",
+  "duration_s": 89.86,
+  "events": 55,
+  "grade": {
+    "completed": true,
+    "criteria": {
+      "hidden_accounts_only_in_rejected_events_omitted": true,
+      "hidden_duplicate_ids_ignored": true,
+      "hidden_invalid_events_rejected": true,
+      "hidden_invalid_reversal_targets_rejected": true,
+      "hidden_missing_id_or_bad_ts_raises_value_error": true,
+      "hidden_reversal_of_credit_requires_funds": true,
+      "hidden_reverse_debit_and_credit_and_repeat_rejections": true,
+      "hidden_same_timestamp_lexicographic_id_order": true,
+      "hidden_sorts_by_ts_then_id_and_rejects_overdraft": true,
+      "hidden_transfer_atomicity_reversal_failure_then_success": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 12,
+    "score": 1.0,
+    "task": "hard-ledger-replay",
+    "total": 12
+  },
+  "grade_completed": true,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
+  "log_chars": 144584,
+  "log_gz": "bench/results/logs/deepseek-v4.1-flash-free__with__hard-ledger-replay.log.gz",
+  "model": "opencode/deepseek-v4.1-flash-free",
+  "model_key": "deepseek-v4.1-flash-free",
+  "rc": 0,
+  "reply": "Implemented the full replay rules in `ledger/engine.py`:\n\n- Pre-validates all events' `id` and `ts`, raising `ValueError` before any state changes.\n- Sorts deterministically by `(ts, id)` and silently ignores duplicate IDs after the first sorted occurrence.\n- Rejects malformed events, insufficient debits/transfers atomically, invalid reversal targets, and invalid/duplicate reversals.\n- Tracks applied credits, debits, and transfers for one-time reversal, including balance checks and non-marking on failed reversals.\n- Returns balances for accounts appearing in applied credit/debit/transfer events, plus processing-ordered `applied` and `rejected` lists.\n\nAdded regression coverage in `tests/test_ledger.py` for validation, ordering, duplicates, event validation, atomic rejection, and reversals.\n\nState: DONE \u2014 replay engine implements all specified rules.\nChanged: `ledger/engine.py`, `tests/test_ledger.py`.\nChecks run: `python3 -m unittest discover -s tests -v` \u2192 22 tests passed; `apex diff` \u2192 2 files, 0 block, 0 warn.\nReview: self-review.",
+  "reply_chars": 1049,
+  "run_id": "deepseek-v4.1-flash-free__with__hard-ledger-replay",
+  "score": 1.0,
+  "steps": 14,
+  "task": "hard-ledger-replay",
+  "task_title": "Idempotent event-sourced ledger replay",
+  "timed_out": false,
+  "timeout_s": 300,
+  "timestamp": 1797642064.921,
+  "tokens": {
+    "cache_read": 228224,
+    "cache_write": 0,
+    "input": 48378,
+    "output": 7120,
+    "reasoning": 11092,
+    "total": 294814
+  },
+  "tool_count": 22,
+  "tool_names": {
+    "edit": 3,
+    "read": 11,
+    "shell": 7,
+    "write": 1
+  },
+  "total_tokens": 294814
+}

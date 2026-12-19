@@ -1,25 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-labelledby="t">
-  <title id="t">Apex: contract, change, verify, check, review</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 260" role="img" aria-label="Apex: evidence-gated AI SDLC engineering system">
   <defs>
-    <marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M1 1 9 5 1 9z" fill="#59636e"/>
-    </marker>
+    <linearGradient id="b-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#050811"/>
+      <stop offset="60%" stop-color="#0b1329"/>
+      <stop offset="100%" stop-color="#170a2b"/>
+    </linearGradient>
+    <linearGradient id="b-accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0077b6"/>
+      <stop offset="50%" stop-color="#9b5cff"/>
+      <stop offset="100%" stop-color="#c9184a"/>
+    </linearGradient>
+    <pattern id="b-grid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <path d="M 28 0 L 0 0 0 28" fill="none" stroke="#0d47a1" stroke-opacity="0.05" stroke-width="1"/>
+    </pattern>
   </defs>
-  <rect x="0.5" y="0.5" width="1279" height="319" rx="14" fill="#f6f8fa" stroke="#d0d7de"/>
-  <g transform="translate(0 10)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
-    <text x="80" y="170" font-size="116" font-weight="700" letter-spacing="-3" fill="#1f2328">Apex</text>
-    <text x="84" y="236" font-size="27" fill="#59636e">Repository-scoped engineering quality for AI coding agents.</text>
-    <g stroke="#59636e" stroke-width="2" fill="none" marker-end="url(#a)">
-      <path d="M702 124H798"/><path d="M822 124H918"/><path d="M942 124H1038"/><path d="M1062 124H1158"/>
-      <path d="M1170 108C1170 62 930 62 930 108" stroke-dasharray="5 5"/>
-    </g>
-    <g fill="#f6f8fa" stroke="#0969da" stroke-width="3">
-      <circle cx="690" cy="124" r="11"/><circle cx="810" cy="124" r="11"/><circle cx="930" cy="124" r="11"/>
-      <circle cx="1050" cy="124" r="11"/><circle cx="1170" cy="124" r="11"/>
-    </g>
-    <g font-size="21" text-anchor="middle" fill="#1f2328">
-      <text x="690" y="166">contract</text><text x="810" y="166">change</text><text x="930" y="166">verify</text>
-      <text x="1050" y="166">check</text><text x="1170" y="166">review</text>
-    </g>
+  <rect width="1200" height="260" rx="16" fill="#f4f8ff"/>
+  <rect width="1200" height="260" rx="16" fill="url(#b-grid)"/>
+  <rect x="0" y="0" width="1200" height="4" fill="url(#b-accent)"/>
+  <rect x="0" y="256" width="1200" height="4" fill="url(#b-accent)"/>
+  <text x="64" y="64" fill="#0077b6" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="13" letter-spacing="3.5" font-weight="700">// EVIDENCE-GATED AI SDLC · REPO-SCOPED · ZERO DEPS</text>
+  <text x="60" y="138" fill="#0b1426" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="72" font-weight="900" letter-spacing="6">APEX</text>
+  <rect x="64" y="152" width="248" height="4" rx="2" fill="url(#b-accent)"/>
+  <text x="64" y="186" fill="#3d5575" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="19" font-weight="500">Done Contracts · Frozen Oracles · AST Mutation · Deterministic Gates · Cross-Model Review</text>
+  <g font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="12" font-weight="700">
+    <rect x="64" y="206" width="112" height="28" rx="6" fill="#ffffff" stroke="#0077b6" stroke-width="1.2"/>
+    <text x="120" y="224" text-anchor="middle" fill="#0077b6">16 COMMANDS</text>
+    <rect x="188" y="206" width="108" height="28" rx="6" fill="#ffffff" stroke="#c9184a" stroke-width="1.2"/>
+    <text x="242" y="224" text-anchor="middle" fill="#c9184a">25 DIFF RULES</text>
+    <rect x="308" y="206" width="116" height="28" rx="6" fill="#ffffff" stroke="#008f5a" stroke-width="1.2"/>
+    <text x="366" y="224" text-anchor="middle" fill="#008f5a">PYTHON 3.8+</text>
+    <rect x="436" y="206" width="128" height="28" rx="6" fill="#ffffff" stroke="#ffb800" stroke-width="1.2"/>
+    <text x="500" y="224" text-anchor="middle" fill="#ffb800">45/45 LEAK-CLEAN</text>
+  </g>
+  <g transform="translate(830,54)" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="12" font-weight="700">
+    <rect x="0" y="0" width="310" height="156" rx="12" fill="#ffffff" stroke="#0077b6" stroke-opacity="0.6" stroke-width="1.5"/>
+    <text x="18" y="28" fill="#0077b6">$ apex --pipeline</text>
+    <text x="18" y="54" fill="#3d5575">01</text><text x="48" y="54" fill="#0b1426">map --query</text><text x="215" y="54" fill="#008f5a">[LOCALIZED]</text>
+    <text x="18" y="76" fill="#3d5575">02</text><text x="48" y="76" fill="#0b1426">oracle lock</text><text x="215" y="76" fill="#ffb800">[FROZEN]</text>
+    <text x="18" y="98" fill="#3d5575">03</text><text x="48" y="98" fill="#0b1426">mutate --cmd</text><text x="215" y="98" fill="#c9184a">[KILLED]</text>
+    <text x="18" y="120" fill="#3d5575">04</text><text x="48" y="120" fill="#0b1426">diff --policy</text><text x="215" y="120" fill="#0077b6">[0 BLOCK]</text>
+    <text x="18" y="142" fill="#3d5575">05</text><text x="48" y="142" fill="#0b1426">review-run</text><text x="215" y="142" fill="#008f5a">[APPROVE]</text>
   </g>
 </svg>

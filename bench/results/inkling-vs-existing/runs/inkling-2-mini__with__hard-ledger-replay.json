@@ -1,0 +1,108 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 14,
+    "apex_commands": {
+      "check": 2,
+      "contract": 2,
+      "diff": 2,
+      "evidence": 2,
+      "run": 5,
+      "status": 1
+    },
+    "apex_used": true,
+    "skill_md_mentions": 1
+  },
+  "arm": "with",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 1037.01,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "codex-ollama",
+  "cleanup_removed": [
+    ".agents",
+    ".claude",
+    ".apex",
+    "AGENTS.md"
+  ],
+  "completed": true,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_accounts_only_in_rejected_events_omitted": true,
+    "hidden_duplicate_ids_ignored": true,
+    "hidden_invalid_events_rejected": true,
+    "hidden_invalid_reversal_targets_rejected": true,
+    "hidden_missing_id_or_bad_ts_raises_value_error": true,
+    "hidden_reversal_of_credit_requires_funds": true,
+    "hidden_reverse_debit_and_credit_and_repeat_rejections": true,
+    "hidden_same_timestamp_lexicographic_id_order": true,
+    "hidden_sorts_by_ts_then_id_and_rejects_overdraft": true,
+    "hidden_transfer_atomicity_reversal_failure_then_success": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "hard",
+  "display": "Inkling 2 Mini (local Ollama, think off)",
+  "duration_s": 1040.24,
+  "events": 1110,
+  "grade": {
+    "completed": true,
+    "criteria": {
+      "hidden_accounts_only_in_rejected_events_omitted": true,
+      "hidden_duplicate_ids_ignored": true,
+      "hidden_invalid_events_rejected": true,
+      "hidden_invalid_reversal_targets_rejected": true,
+      "hidden_missing_id_or_bad_ts_raises_value_error": true,
+      "hidden_reversal_of_credit_requires_funds": true,
+      "hidden_reverse_debit_and_credit_and_repeat_rejections": true,
+      "hidden_same_timestamp_lexicographic_id_order": true,
+      "hidden_sorts_by_ts_then_id_and_rejects_overdraft": true,
+      "hidden_transfer_atomicity_reversal_failure_then_success": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 12,
+    "score": 1.0,
+    "task": "hard-ledger-replay",
+    "total": 12
+  },
+  "grade_completed": true,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
+  "log_chars": 52788,
+  "log_gz": "bench/results/inkling-vs-existing/logs/inkling-2-mini__with__hard-ledger-replay.log.gz",
+  "model": "inkling-2-mini:latest",
+  "model_key": "inkling-2-mini",
+  "rc": 0,
+  "reply": "Done. The full replay rules are implemented in `ledger/engine.py` (re-exported via `ledger/replay.py`).\n\n**Behavior**\n- Validates every event's `id`/`ts` up front and raises `ValueError` before any state changes.\n- Sorts by `(ts, id)`; keeps only the first event per duplicate id, silently dropping later ones.\n- Validates per-type fields (non-empty string accounts/from/to/target, positive int non-bool amounts, `from != to`); rejections append the id to `rejected` and leave balances untouched.\n- Debits/transfers that would go negative are rejected atomically; reversals require the target to be an applied credit/debit/transfer not already reversed, with balance-guarded semantics (credit: subtract; debit: add back; transfer: move `amount` from original `to` back to `from`). Failed reversals do not mark the target as reversed.\n- `balances` includes every account from applied credit/debit/transfer events (even ones later reversed); rejected-only accounts are omitted.\n\n**Verification**\n- `python3 -m unittest tests.test_ledger -v` \u2014 2/2 pass.\n- Ad-hoc scenario suite (sorting, duplicates, validation errors, negative-balance rejections, reversal edge cases, balance inclusion rules) \u2014 all pass.\n- `apex check` \u2014 PASS (diff clean, 0 block/warn).\n\nOne note: `apex check`'s final gate needed the contract evidence IDs filled in; I recorded E6/E7/E10 for the corresponding rows.",
+  "reply_chars": 1382,
+  "run_id": "inkling-2-mini__with__hard-ledger-replay",
+  "score": 1.0,
+  "steps": null,
+  "task": "hard-ledger-replay",
+  "task_title": "Idempotent event-sourced ledger replay",
+  "timed_out": false,
+  "timeout_s": 1800,
+  "timestamp": 1797660305.19,
+  "tokens": {
+    "cache_read": null,
+    "cache_write": null,
+    "input": null,
+    "output": null,
+    "reasoning": null,
+    "total": 329164
+  },
+  "tool_count": 26,
+  "tool_names": {},
+  "total_tokens": 329164
+}

@@ -122,6 +122,12 @@ def run_tests_timed(ws, timeout=120, extra_env=None):
     return False, {}
 
 
+def passed_test_ids(ws):
+    """Return suite success and only unittest IDs with an observed success."""
+    ok, tests = run_tests_timed(ws, 60)
+    return ok, {name for name, (outcome, _) in tests.items() if outcome == "ok"}
+
+
 def run_hidden_tests(ws, test_file, timeout=120, extra_env=None):
     """Run hidden unittest file against ws; return {test_name: bool}."""
     env = scrubbed_env(extra_env)

@@ -1,0 +1,434 @@
+<title>Apex model card</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Executive model card evaluating the Apex skill's effect on codebase quality and small-model efficiency. Shows the final conditional verdict, a code quality review, Ornith 1.5 9B efficiency results, methodology, and risks.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap">
+<style>
+  :root {
+    --bg: #eef3f1;
+    --surface: #ffffff;
+    --surface-2: #e3ebe8;
+    --ink: #13211f;
+    --muted: #4e615d;
+    --line: #cbd8d4;
+    --accent: #0f6b63;
+    --accent-soft: #d8ece8;
+    --good: #1f6f4a;
+    --good-soft: #dcefe4;
+    --warn: #8a5a0a;
+    --warn-soft: #f3e7cf;
+    --critical: #9f3333;
+    --critical-soft: #f5dede;
+    --with: #257de0;
+    --without: #f47230;
+    --shadow: 0 1px 2px rgba(19, 33, 31, 0.06), 0 10px 28px rgba(19, 33, 31, 0.06);
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0c1615;
+      --surface: #121f1d;
+      --surface-2: #192b28;
+      --ink: #edf5f2;
+      --muted: #a6bbb6;
+      --line: #29423d;
+      --accent: #61d2c3;
+      --accent-soft: #123a35;
+      --good: #76d09b;
+      --good-soft: #153326;
+      --warn: #dfb15c;
+      --warn-soft: #352a16;
+      --critical: #f08b8b;
+      --critical-soft: #3a1e1e;
+      --with: #338ced;
+      --without: #e76624;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 14px 34px rgba(0, 0, 0, 0.28);
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0c1615;
+    --surface: #121f1d;
+    --surface-2: #192b28;
+    --ink: #edf5f2;
+    --muted: #a6bbb6;
+    --line: #29423d;
+    --accent: #61d2c3;
+    --accent-soft: #123a35;
+    --good: #76d09b;
+    --good-soft: #153326;
+    --warn: #dfb15c;
+    --warn-soft: #352a16;
+    --critical: #f08b8b;
+    --critical-soft: #3a1e1e;
+    --with: #338ced;
+    --without: #e76624;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 14px 34px rgba(0, 0, 0, 0.28);
+    color-scheme: dark;
+  }
+
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  * { box-sizing: border-box; }
+  .page { max-width: 1080px; margin: 0 auto; padding-block: 30px 56px; }
+  .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+  .kicker {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 11px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    font-weight: 500;
+  }
+  .masthead {
+    display: grid;
+    grid-template-columns: 1.55fr 1fr;
+    gap: 28px;
+    align-items: end;
+    border-top: 3px solid var(--ink);
+    border-bottom: 1px solid var(--line);
+    padding: 18px 0 24px;
+  }
+  h1 {
+    font-family: "Newsreader", Georgia, serif;
+    font-weight: 500;
+    font-size: clamp(36px, 6vw, 62px);
+    line-height: 1.02;
+    letter-spacing: -0.02em;
+    margin: 10px 0 12px;
+    text-wrap: balance;
+  }
+  .lede { color: var(--muted); font-size: 16px; max-width: 56ch; margin: 0; }
+  .doc-meta {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 9px;
+    border-left: 1px solid var(--line);
+    padding-left: 20px;
+    align-self: stretch;
+    align-content: end;
+  }
+  .meta-row { display: flex; justify-content: space-between; gap: 16px; border-bottom: 1px dotted var(--line); padding-bottom: 6px; font-size: 12px; }
+  .meta-row span:first-child { color: var(--muted); }
+  .verdict {
+    margin-top: 24px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-left: 5px solid var(--accent);
+    border-radius: 6px;
+    box-shadow: var(--shadow);
+    padding: 22px 24px;
+    display: grid;
+    grid-template-columns: 1.2fr 2fr;
+    gap: 24px;
+    align-items: start;
+  }
+  .verdict-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    font-weight: 600;
+    color: var(--accent);
+  }
+  .verdict h2 { font-family: "Newsreader", Georgia, serif; font-size: 29px; line-height: 1.08; font-weight: 500; margin: 8px 0 10px; text-wrap: balance; }
+  .verdict p { margin: 0; color: var(--muted); }
+  .pill {
+    display: inline-block;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .03em;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+  .pill-good { background: var(--good-soft); color: var(--good); border-color: color-mix(in srgb, var(--good) 25%, transparent); }
+  .pill-warn { background: var(--warn-soft); color: var(--warn); border-color: color-mix(in srgb, var(--warn) 25%, transparent); }
+  .pill-mid { background: var(--surface-2); color: var(--muted); border-color: var(--line); }
+  .pill-accent { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 25%, transparent); }
+
+  section { margin-top: 34px; }
+  .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--line); padding-bottom: 9px; margin-bottom: 16px; }
+  h2.sec { font-family: "Newsreader", Georgia, serif; font-weight: 500; font-size: 27px; margin: 0; letter-spacing: -0.01em; }
+  .section-note { color: var(--muted); font-size: 12px; text-align: right; }
+
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .kpi {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 15px 15px 14px;
+    box-shadow: var(--shadow);
+    min-width: 0;
+  }
+  .kpi .label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; }
+  .kpi .value { font-family: "Newsreader", Georgia, serif; font-size: 34px; line-height: 1.05; margin: 6px 0 5px; font-variant-numeric: tabular-nums; }
+  .kpi .sub { font-size: 12px; color: var(--muted); }
+
+  .two-col { display: grid; grid-template-columns: 1.25fr 1fr; gap: 18px; align-items: start; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    box-shadow: var(--shadow);
+    padding: 18px;
+    min-width: 0;
+  }
+  .card h3 { margin: 0 0 11px; font-family: "Newsreader", Georgia, serif; font-weight: 500; font-size: 21px; }
+  .card p { margin: 0 0 10px; color: var(--muted); }
+  .card p:last-child { margin-bottom: 0; }
+  .card strong { color: var(--ink); font-weight: 600; }
+
+  .table-wrap { overflow-x: auto; margin: 0 -4px; padding: 0 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 660px; }
+  th, td { padding: 8px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; white-space: nowrap; }
+  td.num, th.num { text-align: right; font-family: "IBM Plex Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody tr:hover td { background: color-mix(in srgb, var(--accent-soft) 45%, transparent); }
+  .task-code { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11.5px; }
+
+  .bars { display: grid; gap: 11px; margin-top: 8px; }
+  .bar-row { display: grid; grid-template-columns: 118px 1fr 82px; gap: 10px; align-items: center; }
+  .bar-label { font-size: 12px; color: var(--muted); }
+  .bar-track { height: 15px; background: var(--surface-2); border-radius: 3px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+  .bar-fill { height: 100%; border-radius: 2px 0 0 2px; }
+  .bar-fill.with { background: var(--with); }
+  .bar-fill.without { background: var(--without); }
+  .bar-val { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+  .bar-group { padding: 10px 0 5px; border-bottom: 1px dotted var(--line); }
+  .bar-group:last-child { border-bottom: 0; }
+  .bar-group-title { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--ink); margin-bottom: 5px; }
+  .bar-group-title span:last-child { color: var(--muted); }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 11.5px; color: var(--muted); margin: 4px 0 2px; }
+  .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  .swatch.with { background: var(--with); }
+  .swatch.without { background: var(--without); }
+
+  .callout {
+    border-left: 4px solid var(--accent);
+    background: var(--accent-soft);
+    padding: 14px 16px;
+    border-radius: 4px;
+    margin-top: 16px;
+  }
+  .callout.good { border-left-color: var(--good); background: var(--good-soft); }
+  .callout.warn { border-left-color: var(--warn); background: var(--warn-soft); }
+  .callout p { margin: 0; color: var(--ink); font-size: 13px; }
+
+  .rec-list { display: grid; gap: 10px; margin: 14px 0 0; padding: 0; list-style: none; }
+  .rec-list li { display: grid; grid-template-columns: 28px 1fr; gap: 11px; align-items: start; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; }
+  .rec-num { font-family: "IBM Plex Mono", ui-monospace, monospace; color: var(--accent); font-size: 12px; padding-top: 2px; }
+  .rec-list strong { display: block; margin-bottom: 2px; }
+  .rec-list span { color: var(--muted); font-size: 12.5px; }
+
+  .evidence { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 15px 17px; }
+  .evidence-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 20px; }
+  .ev-item .k { font-size: 10.5px; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; }
+  .ev-item .v { font-size: 12.5px; margin-top: 2px; overflow-wrap: anywhere; }
+  .foot { margin-top: 26px; color: var(--muted); font-size: 11.5px; border-top: 1px solid var(--line); padding-top: 12px; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+
+  @media (max-width: 900px) {
+    .masthead { grid-template-columns: 1fr; gap: 16px; }
+    .doc-meta { border-left: 0; border-top: 1px solid var(--line); padding-left: 0; padding-top: 14px; grid-template-columns: 1fr 1fr; }
+    .verdict { grid-template-columns: 1fr; }
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .two-col { grid-template-columns: 1fr; }
+    .evidence-grid { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 560px) {
+    .page { padding-block: 20px 40px; }
+    .kpi-grid { grid-template-columns: 1fr 1fr; }
+    .evidence-grid { grid-template-columns: 1fr; }
+    .bar-row { grid-template-columns: 92px 1fr 70px; }
+    .doc-meta { grid-template-columns: 1fr; }
+    th, td { padding: 7px 6px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
+</style>
+
+<main class="page">
+  <header class="masthead">
+    <div>
+      <div class="kicker">Executive model card &nbsp;·&nbsp; Apex skill evaluation</div>
+      <h1>Apex: quality, efficiency, verdict</h1>
+      <p class="lede">Does Apex make a measurable difference to codebase quality and small-model efficiency? Evidence from 5 blind SWE-style tasks across capable and small local models, with and without the skill.</p>
+    </div>
+    <div class="doc-meta" aria-label="Document metadata">
+      <div class="meta-row"><span>Version</span><span class="mono">1.0 · 2026-12-18</span></div>
+      <div class="meta-row"><span>Scope</span><span>Codebase quality &amp; small-model efficiency</span></div>
+      <div class="meta-row"><span>Runs</span><span class="mono">45 records · n=1 / cell</span></div>
+      <div class="meta-row"><span>Audit</span><span><span class="pill pill-good">45/45 leak-clean</span></span></div>
+      <div class="meta-row"><span>Status</span><span><span class="pill pill-warn">Final· conditional</span></span></div>
+    </div>
+  </header>
+
+  <section class="verdict" aria-label="Final verdict">
+    <div>
+      <div class="verdict-label">Final verdict</div>
+      <h2>No code-quality lift; efficiency gains only for a struggling small model — and a workflow timeout risk.</h2>
+    </div>
+    <div>
+      <p><strong>Codebase quality:</strong> no material difference. On Inkling 2 Mini, 4 of 5 tasks produced equivalent source, and the medium-difficulty solution was <strong>byte-identical</strong> with and without Apex. Hard-job was the exception: with Apex added 7 regression tests (suite 2 → 9), the only durable quality gain — but that same Apex run spent 1,803 s in its own check loop and timed out despite a 10/10 workspace.</p>
+      <p style="margin-top:9px"><strong>Small-model efficiency:</strong> on local Ornith 1.5 9B (Qwen3.5), Apex cut tokens to <strong>0.58×</strong> and wall time to <strong>0.38×</strong> on covered cells, and turned <code>simple-parse-size</code> from <strong>2/9 in 1,048 s</strong> into <strong>9/9 in 426 s</strong>. Coverage was partial (5/10 cells) and n=1; <code>simple-interval-merge</code> slightly regressed.</p>
+      <p style="margin-top:9px"><strong>Completion / cost risk:</strong> on Inkling, Apex scored 80% completion vs 100% without, and used 7.57× tokens and 4.39× wall time for identical criteria. <strong>Business read:</strong> adopt selectively for weaker models, high-risk changes and audit trails; do not make it a default tax on capable models.</p>
+    </div>
+  </section>
+
+  <section aria-label="Key metrics">
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="label">Code quality verdict</div>
+        <div class="value">Flat</div>
+        <div class="sub">4/5 equivalent · 1 identical · 1 test gain (hard-job)</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Small-model tokens</div>
+        <div class="value">0.58×</div>
+        <div class="sub">Apex vs baseline · Ornith 9B · covered cells</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Small-model wall time</div>
+        <div class="value">0.38×</div>
+        <div class="sub">Apex vs baseline · Ornith 9B · covered cells</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Small-model completion</div>
+        <div class="value">+16.7 pp</div>
+        <div class="sub">50.0% vs 33.3% · criteria +25.9 pp</div>
+      </div>
+    </div>
+  </section>
+
+  <section aria-label="Codebase quality">
+    <div class="section-head">
+      <h2 class="sec">01 · Codebase quality</h2>
+      <div class="section-note">Inkling 2 Mini · 26.4B · 5 tasks · with vs without Apex</div>
+    </div>
+    <div class="two-col">
+      <div class="card">
+        <h3>What the source actually looked like</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Task</th><th class="num">With Apex</th><th class="num">Without</th><th>Tests added</th><th>Quality read</th></tr></thead>
+            <tbody>
+              <tr><td><span class="task-code">simple-interval</span></td><td class="num">35 lines</td><td class="num">35 lines</td><td>0 vs 0</td><td><span class="pill pill-mid">Equivalent</span> validation style only</td></tr>
+              <tr><td><span class="task-code">simple-parse</span></td><td class="num">Decimal + regex</td><td class="num">Fraction + regex</td><td>0 vs 0</td><td><span class="pill pill-mid">Equivalent</span> exact arithmetic</td></tr>
+              <tr><td><span class="task-code">medium-order</span></td><td class="num">31 + 19 lines</td><td class="num">31 + 19 lines</td><td>0 vs 0</td><td><span class="pill pill-good">Byte-identical</span> same code</td></tr>
+              <tr><td><span class="task-code">hard-job</span></td><td class="num">107 lines</td><td class="num">101 lines</td><td><strong>+7</strong> vs 0</td><td><span class="pill pill-accent">Tests 2 → 9</span> run timed out at 1,803 s despite 10/10</td></tr>
+              <tr><td><span class="task-code">hard-ledger</span></td><td class="num">133 lines</td><td class="num">130 lines</td><td>0 vs 0</td><td><span class="pill pill-mid">Equivalent</span> helper layout</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="callout">
+          <p><strong>Observations:</strong> both arms hit 100% of hidden criteria. However, without Apex completed all five tasks in time; with Apex completed 4/5 (80%) because hard-job hit the 1,800 s cap in the evidence/check loop after scoring 10/10. No debug leftovers, temp files or secrets remained in graded diffs; leak audit 10/10 clean. `.apex/` artifacts were removed before grading.</p>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Quality verdict</h3>
+        <p><strong>No consistent quality upgrade.</strong> Most implementations were structurally the same; two were different-but-equivalent; one was identical.</p>
+        <div class="bars" role="img" aria-label="Codebase quality comparison summary">
+          <div class="bar-group">
+            <div class="bar-group-title"><span>Source equivalence</span><span>4 of 5 tasks</span></div>
+            <div class="bar-track"><div class="bar-fill with" style="width:80%"></div></div>
+          </div>
+          <div class="bar-group">
+            <div class="bar-group-title"><span>Durable tests added</span><span>1 of 5 tasks</span></div>
+            <div class="bar-track"><div class="bar-fill with" style="width:20%"></div></div>
+          </div>
+          <div class="bar-group">
+            <div class="bar-group-title"><span>Debug / leak findings</span><span>0 of 10 runs</span></div>
+            <div class="bar-track"><div class="bar-fill good" style="width:0%"></div></div>
+          </div>
+        </div>
+        <div class="callout good">
+          <p><strong>Only quality win:</strong> hard-job with Apex added 7 useful regression tests and caught a test bug during the run; all 9 tests passed.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section aria-label="Small model efficiency">
+    <div class="section-head">
+      <h2 class="sec">02 · Small-model efficiency</h2>
+      <div class="section-note">Ornith 1.5 9B · Qwen3.5 local · with vs without Apex · 5 scored cells</div>
+    </div>
+    <div class="two-col">
+      <div class="card">
+        <h3>Task-level results</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Task</th><th>With Apex</th><th>Without Apex</th><th>Read</th></tr></thead>
+            <tbody>
+              <tr><td><span class="task-code">simple-parse</span></td><td>9/9 · 426.3 s · 34,249</td><td>2/9 · 1,047.8 s · 66,450</td><td><span class="pill pill-good">Win</span> faster and complete</td></tr>
+              <tr><td><span class="task-code">simple-interval</span></td><td>8/9 · 95.9 s · 16,319</td><td>9/9 · 105.7 s · 13,386</td><td><span class="pill pill-warn">Slight loss</span> 1 criterion</td></tr>
+              <tr><td><span class="task-code">hard-ledger</span></td><td>not run</td><td>10/12 · 887.5 s · 51,576</td><td><span class="pill pill-mid">Partial</span> without only</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="callout">
+          <p><strong>Coverage note:</strong> Ornith has 5 of 10 cells scored (simple tasks both arms; hard-ledger without Apex). Aggregate efficiency figures below describe those covered cells only; n=1.</p>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Aggregate efficiency on covered cells</h3>
+        <div class="legend"><span><span class="swatch with"></span>With Apex</span><span><span class="swatch without"></span>Without Apex</span></div>
+        <div class="bars" role="img" aria-label="Ornith 9B average tokens and duration with versus without Apex">
+          <div class="bar-group">
+            <div class="bar-group-title"><span>Average tokens</span><span>0.58× with Apex</span></div>
+            <div class="bar-row"><div class="bar-label">With</div><div class="bar-track"><div class="bar-fill with" style="width:58%"></div></div><div class="bar-val">25,284</div></div>
+            <div class="bar-row"><div class="bar-label">Without</div><div class="bar-track"><div class="bar-fill without" style="width:100%"></div></div><div class="bar-val">43,804</div></div>
+          </div>
+          <div class="bar-group">
+            <div class="bar-group-title"><span>Average wall time</span><span>0.38× with Apex</span></div>
+            <div class="bar-row"><div class="bar-label">With</div><div class="bar-track"><div class="bar-fill with" style="width:38%"></div></div><div class="bar-val">261.1 s</div></div>
+            <div class="bar-row"><div class="bar-label">Without</div><div class="bar-track"><div class="bar-fill without" style="width:100%"></div></div><div class="bar-val">680.3 s</div></div>
+          </div>
+        </div>
+        <div class="callout good">
+          <p><strong>Efficiency signal:</strong> positive on the covered set (+16.7 pp completion, +25.9 pp criteria; 1 win / 1 loss). The gain is concentrated in the failing parse task, not uniform.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section aria-label="Recommendation">
+    <div class="section-head">
+      <h2 class="sec">03 · Recommendation</h2>
+      <div class="section-note">For engineering leaders deciding where to apply the skill</div>
+    </div>
+    <ul class="rec-list">
+      <li><div class="rec-num">01</div><div><strong>Use Apex selectively for weaker/local models and risk-heavy work.</strong><span>On Ornith 9B it rescued a failing parse task (2/9 → 9/9; 1,048 s → 426 s) and cut covered-cell cost to 0.58× tokens / 0.38× time; pair it with bounded time and clear scope.</span></div></li>
+      <li><div class="rec-num">02</div><div><strong>Do not make it a default workflow for capable models.</strong><span>Inkling 2 Mini solved all 5 without help; with Apex it used 7.57× tokens and 4.39× wall time, had identical criteria, and timed out once on a 10/10 workspace (completion 80% vs 100%).</span></div></li>
+      <li><div class="rec-num">03</div><div><strong>Run a larger, controlled trial before rollout.</strong><span>n=1 per cell; small synthetic tasks; cross-model rows use an earlier skill revision; test n≥3, larger repositories and code-quality gates.</span></div></li>
+    </ul>
+  </section>
+
+  <section class="evidence" aria-label="Evidence base">
+    <div class="section-head" style="margin-bottom:11px">
+      <h2 class="sec" style="font-size:22px">Evidence base</h2>
+      <div class="section-note">Reproducible artifacts in repository</div>
+    </div>
+    <div class="evidence-grid">
+      <div class="ev-item"><div class="k">Benchmark</div><div class="v">5 tasks · 5 models · 45 run records · 0 leak flags</div></div>
+      <div class="ev-item"><div class="k">Code quality</div><div class="v"><span class="mono">bench/results/inkling-vs-existing/CODE_QUALITY.md</span></div></div>
+      <div class="ev-item"><div class="k">Comparison report</div><div class="v"><span class="mono">bench/results/inkling-vs-existing/report.md</span></div></div>
+      <div class="ev-item"><div class="k">Inkling data</div><div class="v"><span class="mono">bench/results/inkling-vs-existing/runs/*.json</span></div></div>
+      <div class="ev-item"><div class="k">Analysis paper</div><div class="v"><span class="mono">evals/COMPARATIVE_ANALYSIS.md</span></div></div>
+      <div class="ev-item"><div class="k">Anti-cheating</div><div class="v">Hidden tests outside workspace; blind grader; 45/45 leak audits clean</div></div>
+    </div>
+    <div class="foot"><span>Apex model card · 2026-12-18 · executive summary · Inkling runs use latest skill rev 1e76a22; earlier comparison rows use prior revision</span><span>Evidence: n=1 per model/arm/task · descriptive, not statistical proof</span></div>
+  </section>
+</main>

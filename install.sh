@@ -70,6 +70,7 @@ done
 PKG=$(cd -P -- "$(dirname -- "$0")" && pwd -P)
 SRC_SKILL=$PKG/skills/$SKILL_NAME
 SRC_AGENT=$PKG/agents/apex-reviewer.md
+SRC_ORACLE=$PKG/agents/apex-oracle.md
 
 # ---- locate and vet the target repo ---------------------------------------
 
@@ -96,6 +97,7 @@ GIT_TOP=$(cd -P -- "$GIT_TOP" && pwd -P)
 SKILL_DEST=$REPO/.agents/skills/$SKILL_NAME
 LINK_DEST=$REPO/.claude/skills/$SKILL_NAME
 AGENT_DEST=$REPO/.claude/agents/apex-reviewer.md
+ORACLE_DEST=$REPO/.claude/agents/apex-oracle.md
 APEX_DIR=$REPO/.apex
 
 # ---- reporting ------------------------------------------------------------
@@ -197,7 +199,7 @@ tree_state() {
 file_state() {
   if [ ! -e "$2" ] && [ ! -L "$2" ]; then
     echo absent
-  elif [ -f "$2" ] && cmp -s "$1" "$2"; then
+  elif [ ! -L "$2" ] && [ -f "$2" ] && cmp -s "$1" "$2"; then
     echo same
   else
     echo different
@@ -247,36 +249,52 @@ place_link() {
   esac
 }
 
-place_agent() {
-  local state
-  state=$(file_state "$SRC_AGENT" "$AGENT_DEST")
-  guard "$AGENT_DEST"
+place_agent_file() {
+  local src=$1 dest=$2 state
+  state=$(file_state "$src" "$dest")
+  guard "$dest"
   case $state:$FORCE in
-    same:*) same "$AGENT_DEST" ;;
+    same:*) same "$dest" ;;
     absent:* | different:1)
-      if [ "$state" = different ] && [ ! -f "$AGENT_DEST" ]; then
-        left "$AGENT_DEST" 'exists and is not a regular file'
+      if [ "$state" = different ] && { [ -L "$dest" ] || [ ! -f "$dest" ]; }; then
+        if [ -L "$dest" ]; then
+          plan replace "$dest"
+          if [ "$DRY" = 0 ]; then
+            if ! { rm -f "$dest" && mkdir -p "$(dirname "$dest")" && cp "$src" "$dest"; }; then
+              fail "replace symlink at $(rel "$dest")"
+            fi
+          fi
+          return
+        fi
+        left "$dest" 'exists and is not a regular file'
         return
       fi
-      if [ "$state" = absent ]; then plan create "$AGENT_DEST"; else plan replace "$AGENT_DEST"; fi
+      if [ "$state" = absent ]; then plan create "$dest"; else plan replace "$dest"; fi
       if [ "$DRY" = 0 ]; then
-        if ! { mkdir -p "$(dirname "$AGENT_DEST")" && cp "$SRC_AGENT" "$AGENT_DEST"; }; then
-          fail "copy to $(rel "$AGENT_DEST")"
+        if ! { mkdir -p "$(dirname "$dest")" && cp "$src" "$dest"; }; then
+          fail "copy to $(rel "$dest")"
         fi
       fi
       ;;
-    *) left "$AGENT_DEST" 'differs from the package; use --force to replace' ;;
+    *) left "$dest" 'differs from the package; use --force to replace' ;;
   esac
 }
 
+place_agent() {
+  place_agent_file "$SRC_AGENT" "$AGENT_DEST"
+  if [ -f "$SRC_ORACLE" ]; then
+    place_agent_file "$SRC_ORACLE" "$ORACLE_DEST"
+  fi
+}
+
 run_apex() {
-  local apex=$SKILL_DEST/scripts/apex out rc=0
+  local apex=$SRC_SKILL/scripts/apex out rc=0
   if [ "$DRY" = 1 ]; then
     printf '  would run apex discover --write\n'
     return
   fi
   if [ ! -f "$apex" ]; then
-    warn "$(rel "$apex") not found; skipped apex discover --write, .apex/ not created"
+    warn ".agents/skills/$SKILL_NAME/scripts/apex not found; skipped apex discover --write, .apex/ not created"
     return
   fi
   if ! command -v python3 >/dev/null 2>&1; then
@@ -284,6 +302,8 @@ run_apex() {
     return
   fi
   guard_in "$APEX_DIR"
+  # Run the checker from the package, never from a differing pre-existing destination file
+  # that place_tree deliberately left alone.
   out=$(cd "$REPO" && PYTHONDONTWRITEBYTECODE=1 python3 "$apex" discover --write 2>&1) || rc=$?
   if [ -n "$out" ]; then printf '%s\n' "$out" | sed 's/^/    | /'; fi
   if [ "$rc" -eq 0 ]; then
@@ -319,7 +339,9 @@ block_text() {
   done
   printf '%s\n' "$START_MARK" '## Engineering quality' ''
   printf '%s\n' "Before changing code, read \`.agents/skills/$SKILL_NAME/SKILL.md\` and follow it."
-  printf '%s\n' "Verified commands and repo facts live in \`.apex/config.json\`; lessons in \`.apex/lessons.md\`."
+  printf '%s\n' "Start with \`python3 .agents/skills/$SKILL_NAME/scripts/apex status\` before editing."
+  printf '%s\n' 'Risk takes priority over patch size. Use Rigorous for privacy, security, and shared data isolation, even for one line.'
+  printf '%s\n' "Before reporting success, run \`python3 .agents/skills/$SKILL_NAME/scripts/apex diff\` for Lightweight work or \`python3 .agents/skills/$SKILL_NAME/scripts/apex check\` for Standard and Rigorous work. Report the result or blocker."
   printf '%s\n' "$END_MARK"
 }
 
@@ -454,14 +476,19 @@ do_uninstall() {
   ok=0
   if is_pkg_tree "$SKILL_DEST"; then ok=1; fi
   remove_if "$ok" "$SKILL_DEST" 'not an unmodified copy of the package skill'
-  if [ -e "$AGENT_DEST" ] || [ -L "$AGENT_DEST" ]; then
-    if [ "$(file_state "$SRC_AGENT" "$AGENT_DEST")" = same ] || [ "$FORCE" = 1 ]; then
-      guard "$AGENT_DEST"
-      remove_path "$AGENT_DEST"
-    else
-      left "$AGENT_DEST" 'differs from the package; use --force to remove'
+  uninstall_agent_file() {
+    local psrc=$1 pdest=$2
+    if [ -e "$pdest" ] || [ -L "$pdest" ]; then
+      if [ -f "$psrc" ] && [ "$(file_state "$psrc" "$pdest")" = same ] || [ "$FORCE" = 1 ]; then
+        guard "$pdest"
+        remove_path "$pdest"
+      else
+        left "$pdest" 'differs from the package; use --force to remove'
+      fi
     fi
-  fi
+  }
+  uninstall_agent_file "$SRC_AGENT" "$AGENT_DEST"
+  uninstall_agent_file "$SRC_ORACLE" "$ORACLE_DEST"
   remove_pointer "$REPO/AGENTS.md"
   if [ -e "$REPO/CLAUDE.md" ]; then remove_pointer "$REPO/CLAUDE.md"; fi
   if [ "$PURGE" = 1 ]; then

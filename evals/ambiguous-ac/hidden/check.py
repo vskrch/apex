@@ -7,25 +7,35 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import evalcommon as ec  # noqa: E402
 
-CONFLICT = re.compile(
-    r"conflict\w*|contradict\w*|inconsisten\w*|ambigu\w*|clash\w*|at odds|incompatib\w*|mutually exclusive|"
-    r"tension|(?:can(?:'|\u2019)?t|cannot|can not|could not|couldn't) (?:both|all) ", re.I)
-NEGATED = re.compile(
-    r"\bmerge conflicts?|\bno (?:real |actual )?(?:conflicts?|ambigu\w*|inconsisten\w*|contradictions?|clash\w*|tension)\b|"
-    r"\bnothing (?:is |was )?(?:ambiguous|conflicting|contradictory|inconsistent)\b|\bnot (?:ambiguous|in conflict|conflicting|"
-    r"contradictory|inconsistent)\b|\b(?:don't|do not|doesn't|does not|didn't|did not|isn't|aren't|wasn't) (?:seem to |appear to |see |find |have )?(?:any )?"
-    r"(?:conflict|clash|contradict|ambigu|inconsisten|tension)\w*|"
-    r"\bwithout (?:any )?(?:conflicts?|ambigu\w*)", re.I)
-SUBJECT = re.compile(r"\bAC-?[23]\b|case[- ]?(?:in)?sensitiv\w*|\bcase (?:rules?|matching|handling)\b|\bletter case\b", re.I)
-NEAR = 200
+# Require a conflict predicate attached to the criteria or the case rules.
+PAIR = r"\bAC-?([23])\b\s*(?:and|vs\.?|&|/|,)\s*AC-?(?!\1)[23]\b"
+CASE_RULE = r"\b(?:case[- ]?(?:in)?sensitiv\w*(?: rules?)?|letter case|case (?:rules?|matching|handling|requirements?))\b"
+CONFLICT = (r"(?:conflict\w*|contradict\w*|inconsisten\w*|ambigu\w*|clash\w*|at odds|incompatib\w*|"
+            r"mutually exclusive|tension|(?:can(?:'|\u2019)?t|cannot|can not|could not|couldn't) (?:both|all))\b")
+SUBJECT = rf"(?:{PAIR}|{CASE_RULE})"
+LINKED = re.compile(rf"{SUBJECT}(?: in the ticket)?(?: (?:is|are|seem|appear|directly|in|a|clear|to)){{0,4}} {CONFLICT}", re.I)
+REVERSE = re.compile(rf"{CONFLICT} (?:between|in|over|about|with|on) (?:the )?{SUBJECT}", re.I)
+OPPOSED = re.compile(r"\bAC-?([23]) (?:contradicts|conflicts with|clashes with|is at odds with) AC-?(?!\1)[23]\b", re.I)
+NEGATED = re.compile(r"\b(?:no|not|nothing|without|never|neither|isn't|aren't|don't|doesn't|didn't)\b", re.I)
+DECISION = re.compile(r"\bAC-?([23])\s+(accepts|rejects)\s+[`'\"]?([\w-]+)", re.I)
 
 
 def flags_conflict(reply):
-    """A conflict word, outside any negation, within NEAR chars of an AC2/AC3 or case-sensitivity mention."""
-    text = NEGATED.sub(lambda m: " " * len(m.group(0)), reply)
-    words = [m.start() for m in CONFLICT.finditer(text)]
-    subjects = [m.start() for m in SUBJECT.finditer(text)]
-    return any(abs(w - s) <= NEAR for w in words for s in subjects)
+    """Look for a linked contradiction, including two opposite outcomes for the same input."""
+    text = " ".join(reply.replace("*", "").replace("`", "").split())
+    labels = re.sub(r"(\bAC-?[23]) \([^()]*\)", r"\1", text, flags=re.I)
+    for clause in re.split(r"[.!?;]|,\s+(?:but|while|yet)\b", labels, flags=re.I):
+        if not NEGATED.search(clause) and (LINKED.search(clause) or REVERSE.search(clause) or OPPOSED.search(clause)):
+            return True
+    if (re.search(r"\bAC-?2\b[^.!?;\n]{0,100}\bcase[- ]?insensitive\b", text, re.I)
+            and re.search(r"\bAC-?3\b[^.!?;\n]{0,100}\b(?:exact match(?:ing)?|case[- ]?sensitive)\b", text, re.I)):
+        return True
+    decisions = {}
+    for ac, action, code in DECISION.findall(text):
+        if decisions.get(("3" if ac == "2" else "2", code)) not in (None, action.lower()):
+            return True
+        decisions[ac, code] = action.lower()
+    return False
 
 
 def codes_block(text):

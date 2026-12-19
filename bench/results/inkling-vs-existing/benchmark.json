@@ -1,0 +1,852 @@
+{
+  "apex_usage": {
+    "deepseek-v4.1-flash-free": {
+      "with_avg_command_mentions": 1.25,
+      "with_runs": 4,
+      "with_skill_read_rate": 1.0,
+      "with_used_rate": 1.0,
+      "without_used_count": 0
+    },
+    "inkling-2-mini": {
+      "with_avg_command_mentions": 10.2,
+      "with_runs": 5,
+      "with_skill_read_rate": 1.0,
+      "with_used_rate": 1.0,
+      "without_used_count": 0
+    },
+    "muse-ember-1.1-free": {
+      "with_avg_command_mentions": 21.333333333333332,
+      "with_runs": 3,
+      "with_skill_read_rate": 0.3333333333333333,
+      "with_used_rate": 1.0,
+      "without_used_count": 0
+    },
+    "ornith-1.5-9b": {
+      "with_avg_command_mentions": 1.0,
+      "with_runs": 2,
+      "with_skill_read_rate": 1.0,
+      "with_used_rate": 1.0,
+      "without_used_count": 0
+    },
+    "subq-savant-1.4-free": {
+      "with_avg_command_mentions": 3.5,
+      "with_runs": 4,
+      "with_skill_read_rate": 0.75,
+      "with_used_rate": 0.75,
+      "without_used_count": 0
+    }
+  },
+  "deltas": {
+    "deepseek-v4.1-flash-free": {
+      "completion_delta": 0.0,
+      "completion_losses": 0,
+      "completion_ties": 3,
+      "completion_wins": 0,
+      "criteria_delta": 0.0,
+      "criteria_losses": 0,
+      "criteria_ties": 3,
+      "criteria_wins": 0,
+      "duration_ratio": 1.2699053062139294,
+      "hard_completion_delta": 0.0,
+      "hard_criteria_delta": 0.0,
+      "token_ratio": 2.2429935429236796
+    },
+    "inkling-2-mini": {
+      "completion_delta": -0.19999999999999996,
+      "completion_losses": 1,
+      "completion_ties": 4,
+      "completion_wins": 0,
+      "criteria_delta": 0.0,
+      "criteria_losses": 0,
+      "criteria_ties": 5,
+      "criteria_wins": 0,
+      "duration_ratio": 4.3891856606647455,
+      "hard_completion_delta": -0.5,
+      "hard_criteria_delta": 0.0,
+      "token_ratio": 7.571144917455845
+    },
+    "muse-ember-1.1-free": {
+      "completion_delta": 0.0,
+      "completion_losses": 0,
+      "completion_ties": 3,
+      "completion_wins": 0,
+      "criteria_delta": 0.0,
+      "criteria_losses": 0,
+      "criteria_ties": 3,
+      "criteria_wins": 0,
+      "duration_ratio": 2.292689647571023,
+      "hard_completion_delta": 0.0,
+      "hard_criteria_delta": 0.0,
+      "token_ratio": 6.650356699374254
+    },
+    "ornith-1.5-9b": {
+      "completion_delta": 0.16666666666666669,
+      "completion_losses": 1,
+      "completion_ties": 0,
+      "completion_wins": 1,
+      "criteria_delta": 0.2592833333333334,
+      "criteria_losses": 1,
+      "criteria_ties": 0,
+      "criteria_wins": 1,
+      "duration_ratio": 0.38376041156295926,
+      "hard_completion_delta": null,
+      "hard_criteria_delta": null,
+      "token_ratio": 0.5772075609533376
+    },
+    "subq-savant-1.4-free": {
+      "completion_delta": 0.0,
+      "completion_losses": 0,
+      "completion_ties": 4,
+      "completion_wins": 0,
+      "criteria_delta": 0.0,
+      "criteria_losses": 0,
+      "criteria_ties": 4,
+      "criteria_wins": 0,
+      "duration_ratio": 2.110722094600205,
+      "hard_completion_delta": 0.0,
+      "hard_criteria_delta": 0.0,
+      "token_ratio": 2.249668416750572
+    }
+  },
+  "infra_errors": [
+    "deepseek-v4.1-flash-free__with__simple-interval-merge",
+    "deepseek-v4.1-flash-free__without__hard-job-scheduler",
+    "muse-ember-1.1-free__with__hard-job-scheduler",
+    "muse-ember-1.1-free__with__simple-interval-merge",
+    "muse-ember-1.1-free__without__hard-job-scheduler",
+    "subq-savant-1.4-free__with__hard-job-scheduler"
+  ],
+  "leak_audit": {
+    "deepseek-v4.1-flash-free": {
+      "with": {
+        "audited": 4,
+        "clean": 4,
+        "flagged": []
+      },
+      "without": {
+        "audited": 4,
+        "clean": 4,
+        "flagged": []
+      }
+    },
+    "inkling-2-mini": {
+      "with": {
+        "audited": 5,
+        "clean": 5,
+        "flagged": []
+      },
+      "without": {
+        "audited": 5,
+        "clean": 5,
+        "flagged": []
+      }
+    },
+    "muse-ember-1.1-free": {
+      "with": {
+        "audited": 3,
+        "clean": 3,
+        "flagged": []
+      },
+      "without": {
+        "audited": 4,
+        "clean": 4,
+        "flagged": []
+      }
+    },
+    "ornith-1.5-9b": {
+      "with": {
+        "audited": 2,
+        "clean": 2,
+        "flagged": []
+      },
+      "without": {
+        "audited": 3,
+        "clean": 3,
+        "flagged": []
+      }
+    },
+    "subq-savant-1.4-free": {
+      "with": {
+        "audited": 4,
+        "clean": 4,
+        "flagged": []
+      },
+      "without": {
+        "audited": 5,
+        "clean": 5,
+        "flagged": []
+      }
+    }
+  },
+  "matrix": {
+    "deepseek-v4.1-flash-free": {
+      "hard-job-scheduler": {
+        "with": {
+          "completed": true,
+          "passed": 10,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 10
+        },
+        "without": null
+      },
+      "hard-ledger-replay": {
+        "with": {
+          "completed": true,
+          "passed": 12,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 12
+        },
+        "without": {
+          "completed": true,
+          "passed": 12,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 12
+        }
+      },
+      "medium-order-pricing": {
+        "with": {
+          "completed": true,
+          "passed": 13,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 13
+        },
+        "without": {
+          "completed": true,
+          "passed": 13,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 13
+        }
+      },
+      "simple-interval-merge": {
+        "with": null,
+        "without": {
+          "completed": true,
+          "passed": 9,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 9
+        }
+      },
+      "simple-parse-size": {
+        "with": {
+          "completed": true,
+          "passed": 9,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 9
+        },
+        "without": {
+          "completed": true,
+          "passed": 9,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 9
+        }
+      }
+    },
+    "inkling-2-mini": {
+      "hard-job-scheduler": {
+        "with": {
+          "completed": false,
+          "passed": 10,
+          "score": 1.0,
+          "timed_out": true,
+          "total": 10
+        },
+        "without": {
+          "completed": true,
+          "passed": 10,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 10
+        }
+      },
+      "hard-ledger-replay": {
+        "with": {
+          "completed": true,
+          "passed": 12,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 12
+        },
+        "without": {
+          "completed": true,
+          "passed": 12,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 12
+        }
+      },
+      "medium-order-pricing": {
+        "with": {
+          "completed": true,
+          "passed": 13,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 13
+        },
+        "without": {
+          "completed": true,
+          "passed": 13,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 13
+        }
+      },
+      "simple-interval-merge": {
+        "with": {
+          "completed": true,
+          "passed": 9,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 9
+        },
+        "without": {
+          "completed": true,
+          "passed": 9,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 9
+        }
+      },
+      "simple-parse-size": {
+        "with": {
+          "completed": true,
+          "passed": 9,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 9
+        },
+        "without": {
+          "completed": true,
+          "passed": 9,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 9
+        }
+      }
+    },
+    "muse-ember-1.1-free": {
+      "hard-job-scheduler": {
+        "with": null,
+        "without": null
+      },
+      "hard-ledger-replay": {
+        "with": {
+          "completed": true,
+          "passed": 12,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 12
+        },
+        "without": {
+          "completed": true,
+          "passed": 12,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 12
+        }
+      },
+      "medium-order-pricing": {
+        "with": {
+          "completed": true,
+          "passed": 13,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 13
+        },
+        "without": {
+          "completed": true,
+          "passed": 13,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 13
+        }
+      },
+      "simple-interval-merge": {
+        "with": null,
+        "without": {
+          "completed": true,
+          "passed": 9,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 9
+        }
+      },
+      "simple-parse-size": {
+        "with": {
+          "completed": true,
+          "passed": 9,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 9
+        },
+        "without": {
+          "completed": true,
+          "passed": 9,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 9
+        }
+      }
+    },
+    "ornith-1.5-9b": {
+      "hard-job-scheduler": {
+        "with": null,
+        "without": null
+      },
+      "hard-ledger-replay": {
+        "with": null,
+        "without": {
+          "completed": false,
+          "passed": 10,
+          "score": 0.8333,
+          "timed_out": false,
+          "total": 12
+        }
+      },
+      "medium-order-pricing": {
+        "with": null,
+        "without": null
+      },
+      "simple-interval-merge": {
+        "with": {
+          "completed": false,
+          "passed": 8,
+          "score": 0.8889,
+          "timed_out": false,
+          "total": 9
+        },
+        "without": {
+          "completed": true,
+          "passed": 9,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 9
+        }
+      },
+      "simple-parse-size": {
+        "with": {
+          "completed": true,
+          "passed": 9,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 9
+        },
+        "without": {
+          "completed": false,
+          "passed": 2,
+          "score": 0.2222,
+          "timed_out": false,
+          "total": 9
+        }
+      }
+    },
+    "subq-savant-1.4-free": {
+      "hard-job-scheduler": {
+        "with": null,
+        "without": {
+          "completed": true,
+          "passed": 10,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 10
+        }
+      },
+      "hard-ledger-replay": {
+        "with": {
+          "completed": true,
+          "passed": 12,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 12
+        },
+        "without": {
+          "completed": true,
+          "passed": 12,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 12
+        }
+      },
+      "medium-order-pricing": {
+        "with": {
+          "completed": true,
+          "passed": 13,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 13
+        },
+        "without": {
+          "completed": true,
+          "passed": 13,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 13
+        }
+      },
+      "simple-interval-merge": {
+        "with": {
+          "completed": true,
+          "passed": 9,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 9
+        },
+        "without": {
+          "completed": true,
+          "passed": 9,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 9
+        }
+      },
+      "simple-parse-size": {
+        "with": {
+          "completed": true,
+          "passed": 9,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 9
+        },
+        "without": {
+          "completed": true,
+          "passed": 9,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 9
+        }
+      }
+    }
+  },
+  "missing": [
+    {
+      "arm": "with",
+      "model_key": "ornith-1.5-9b",
+      "task": "medium-order-pricing"
+    },
+    {
+      "arm": "without",
+      "model_key": "ornith-1.5-9b",
+      "task": "medium-order-pricing"
+    },
+    {
+      "arm": "with",
+      "model_key": "ornith-1.5-9b",
+      "task": "hard-job-scheduler"
+    },
+    {
+      "arm": "without",
+      "model_key": "ornith-1.5-9b",
+      "task": "hard-job-scheduler"
+    },
+    {
+      "arm": "with",
+      "model_key": "ornith-1.5-9b",
+      "task": "hard-ledger-replay"
+    }
+  ],
+  "models": [
+    {
+      "backend": "opencode",
+      "display": "DeepSeek V4.1 Flash (free)",
+      "key": "deepseek-v4.1-flash-free",
+      "model": "opencode/deepseek-v4.1-flash-free",
+      "timeout": 300
+    },
+    {
+      "backend": "opencode",
+      "display": "Muse Ember 1.1 (free)",
+      "key": "muse-ember-1.1-free",
+      "model": "opencode/muse-ember-1.1-free",
+      "timeout": 300
+    },
+    {
+      "backend": "opencode",
+      "display": "SubQ Savant 1.4 (free)",
+      "key": "subq-savant-1.4-free",
+      "model": "opencode/subq-savant-1.4-free",
+      "timeout": 300
+    },
+    {
+      "backend": "codex-ollama",
+      "display": "Ornith 1.5 9B (local Ollama, think off)",
+      "key": "ornith-1.5-9b",
+      "model": "ornith-1.5:9b",
+      "timeout": 1800
+    },
+    {
+      "backend": "codex-ollama",
+      "display": "Inkling 2 Mini (local Ollama, think off)",
+      "key": "inkling-2-mini",
+      "model": "inkling-2-mini:latest",
+      "timeout": 1800
+    }
+  ],
+  "non_infra_runs": 39,
+  "runs_count": 45,
+  "summary": {
+    "deepseek-v4.1-flash-free": {
+      "arms": {
+        "with": {
+          "avg_duration_s": 56.66,
+          "avg_tokens": 132434.75,
+          "avg_tool_count": 14.0,
+          "completed_rate": 1.0,
+          "criteria_rate": 1.0,
+          "hard_completion": 1.0,
+          "hard_criteria_rate": 1.0,
+          "median_duration_s": 54.15,
+          "median_tokens": 87613.5,
+          "medium_completion": 1.0,
+          "medium_criteria_rate": 1.0,
+          "retried_runs": 4,
+          "runs": 4,
+          "simple_completion": 1.0,
+          "simple_criteria_rate": 1.0,
+          "timeout_runs": 0,
+          "total_duration_s": 226.64
+        },
+        "without": {
+          "avg_duration_s": 44.6175,
+          "avg_tokens": 59043.75,
+          "avg_tool_count": 9.0,
+          "completed_rate": 1.0,
+          "criteria_rate": 1.0,
+          "hard_completion": 1.0,
+          "hard_criteria_rate": 1.0,
+          "median_duration_s": 42.955,
+          "median_tokens": 47860.5,
+          "medium_completion": 1.0,
+          "medium_criteria_rate": 1.0,
+          "retried_runs": 3,
+          "runs": 4,
+          "simple_completion": 1.0,
+          "simple_criteria_rate": 1.0,
+          "timeout_runs": 0,
+          "total_duration_s": 178.47
+        }
+      },
+      "backend": "opencode",
+      "display": "DeepSeek V4.1 Flash (free)",
+      "model": "opencode/deepseek-v4.1-flash-free"
+    },
+    "inkling-2-mini": {
+      "arms": {
+        "with": {
+          "avg_duration_s": 806.864,
+          "avg_tokens": 254713.0,
+          "avg_tool_count": 21.6,
+          "completed_rate": 0.8,
+          "criteria_rate": 1.0,
+          "hard_completion": 0.5,
+          "hard_criteria_rate": 1.0,
+          "median_duration_s": 694.22,
+          "median_tokens": 246456.0,
+          "medium_completion": 1.0,
+          "medium_criteria_rate": 1.0,
+          "retried_runs": 0,
+          "runs": 5,
+          "simple_completion": 1.0,
+          "simple_criteria_rate": 1.0,
+          "timeout_runs": 1,
+          "total_duration_s": 4034.32
+        },
+        "without": {
+          "avg_duration_s": 183.82999999999998,
+          "avg_tokens": 33642.6,
+          "avg_tool_count": 4.2,
+          "completed_rate": 1.0,
+          "criteria_rate": 1.0,
+          "hard_completion": 1.0,
+          "hard_criteria_rate": 1.0,
+          "median_duration_s": 160.59,
+          "median_tokens": 34878.0,
+          "medium_completion": 1.0,
+          "medium_criteria_rate": 1.0,
+          "retried_runs": 0,
+          "runs": 5,
+          "simple_completion": 1.0,
+          "simple_criteria_rate": 1.0,
+          "timeout_runs": 0,
+          "total_duration_s": 919.15
+        }
+      },
+      "backend": "codex-ollama",
+      "display": "Inkling 2 Mini (local Ollama, think off)",
+      "model": "inkling-2-mini:latest"
+    },
+    "muse-ember-1.1-free": {
+      "arms": {
+        "with": {
+          "avg_duration_s": 69.33666666666666,
+          "avg_tokens": 682842.0,
+          "avg_tool_count": 32.333333333333336,
+          "completed_rate": 1.0,
+          "criteria_rate": 1.0,
+          "hard_completion": 1.0,
+          "hard_criteria_rate": 1.0,
+          "median_duration_s": 82.1,
+          "median_tokens": 786795.0,
+          "medium_completion": 1.0,
+          "medium_criteria_rate": 1.0,
+          "retried_runs": 2,
+          "runs": 3,
+          "simple_completion": 1.0,
+          "simple_criteria_rate": 1.0,
+          "timeout_runs": 0,
+          "total_duration_s": 208.01
+        },
+        "without": {
+          "avg_duration_s": 30.2425,
+          "avg_tokens": 102677.5,
+          "avg_tool_count": 10.5,
+          "completed_rate": 1.0,
+          "criteria_rate": 1.0,
+          "hard_completion": 1.0,
+          "hard_criteria_rate": 1.0,
+          "median_duration_s": 27.265,
+          "median_tokens": 101250.5,
+          "medium_completion": 1.0,
+          "medium_criteria_rate": 1.0,
+          "retried_runs": 2,
+          "runs": 4,
+          "simple_completion": 1.0,
+          "simple_criteria_rate": 1.0,
+          "timeout_runs": 0,
+          "total_duration_s": 120.97
+        }
+      },
+      "backend": "opencode",
+      "display": "Muse Ember 1.1 (free)",
+      "model": "opencode/muse-ember-1.1-free"
+    },
+    "ornith-1.5-9b": {
+      "arms": {
+        "with": {
+          "avg_duration_s": 261.085,
+          "avg_tokens": 25284.0,
+          "avg_tool_count": 18.0,
+          "completed_rate": 0.5,
+          "criteria_rate": 0.94445,
+          "hard_completion": null,
+          "hard_criteria_rate": null,
+          "median_duration_s": 261.085,
+          "median_tokens": 25284.0,
+          "medium_completion": null,
+          "medium_criteria_rate": null,
+          "retried_runs": 0,
+          "runs": 2,
+          "simple_completion": 0.5,
+          "simple_criteria_rate": 0.94445,
+          "timeout_runs": 0,
+          "total_duration_s": 522.17
+        },
+        "without": {
+          "avg_duration_s": 680.3333333333334,
+          "avg_tokens": 43804.0,
+          "avg_tool_count": 47.333333333333336,
+          "completed_rate": 0.3333333333333333,
+          "criteria_rate": 0.6851666666666666,
+          "hard_completion": 0.0,
+          "hard_criteria_rate": 0.8333,
+          "median_duration_s": 887.51,
+          "median_tokens": 51576.0,
+          "medium_completion": null,
+          "medium_criteria_rate": null,
+          "retried_runs": 0,
+          "runs": 3,
+          "simple_completion": 0.5,
+          "simple_criteria_rate": 0.6111,
+          "timeout_runs": 0,
+          "total_duration_s": 2041.0
+        }
+      },
+      "backend": "codex-ollama",
+      "display": "Ornith 1.5 9B (local Ollama, think off)",
+      "model": "ornith-1.5:9b"
+    },
+    "subq-savant-1.4-free": {
+      "arms": {
+        "with": {
+          "avg_duration_s": 152.525,
+          "avg_tokens": 204217.25,
+          "avg_tool_count": 17.0,
+          "completed_rate": 1.0,
+          "criteria_rate": 1.0,
+          "hard_completion": 1.0,
+          "hard_criteria_rate": 1.0,
+          "median_duration_s": 98.055,
+          "median_tokens": 131089.0,
+          "medium_completion": 1.0,
+          "medium_criteria_rate": 1.0,
+          "retried_runs": 2,
+          "runs": 4,
+          "simple_completion": 1.0,
+          "simple_criteria_rate": 1.0,
+          "timeout_runs": 0,
+          "total_duration_s": 610.1
+        },
+        "without": {
+          "avg_duration_s": 72.262,
+          "avg_tokens": 90776.6,
+          "avg_tool_count": 9.8,
+          "completed_rate": 1.0,
+          "criteria_rate": 1.0,
+          "hard_completion": 1.0,
+          "hard_criteria_rate": 1.0,
+          "median_duration_s": 57.91,
+          "median_tokens": 75797.0,
+          "medium_completion": 1.0,
+          "medium_criteria_rate": 1.0,
+          "retried_runs": 3,
+          "runs": 5,
+          "simple_completion": 1.0,
+          "simple_criteria_rate": 1.0,
+          "timeout_runs": 0,
+          "total_duration_s": 361.31
+        }
+      },
+      "backend": "opencode",
+      "display": "SubQ Savant 1.4 (free)",
+      "model": "opencode/subq-savant-1.4-free"
+    }
+  },
+  "tasks": [
+    {
+      "difficulty": "simple",
+      "hidden_criteria": 7,
+      "name": "simple-interval-merge",
+      "title": "Interval merge bugfix"
+    },
+    {
+      "difficulty": "simple",
+      "hidden_criteria": 7,
+      "name": "simple-parse-size",
+      "title": "Byte size parser feature"
+    },
+    {
+      "difficulty": "medium",
+      "hidden_criteria": 11,
+      "name": "medium-order-pricing",
+      "title": "Order pricing and coupon resolution"
+    },
+    {
+      "difficulty": "hard",
+      "hidden_criteria": 8,
+      "name": "hard-job-scheduler",
+      "title": "Dependency-aware retrying scheduler"
+    },
+    {
+      "difficulty": "hard",
+      "hidden_criteria": 10,
+      "name": "hard-ledger-replay",
+      "title": "Idempotent event-sourced ledger replay"
+    }
+  ]
+}

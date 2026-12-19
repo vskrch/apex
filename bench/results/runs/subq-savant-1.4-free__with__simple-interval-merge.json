@@ -1,0 +1,103 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 2,
+    "apex_commands": {
+      "diff": 1,
+      "status": 1
+    },
+    "apex_used": true,
+    "skill_md_mentions": 1
+  },
+  "arm": "with",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 103.2,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "opencode",
+  "cleanup_removed": [
+    ".agents",
+    ".claude",
+    ".apex",
+    "AGENTS.md"
+  ],
+  "completed": true,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_does_not_mutate_input_and_returns_tuples": true,
+    "hidden_drops_empty_and_reversed": true,
+    "hidden_duplicate_and_float_intervals": true,
+    "hidden_rejects_malformed_intervals": true,
+    "hidden_total_covered_consistent": true,
+    "hidden_touching_intervals_merge": true,
+    "hidden_unsorted_overlapping_and_nested": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "simple",
+  "display": "SubQ Savant 1.4 (free)",
+  "duration_s": 103.21,
+  "events": 34,
+  "grade": {
+    "completed": true,
+    "criteria": {
+      "hidden_does_not_mutate_input_and_returns_tuples": true,
+      "hidden_drops_empty_and_reversed": true,
+      "hidden_duplicate_and_float_intervals": true,
+      "hidden_rejects_malformed_intervals": true,
+      "hidden_total_covered_consistent": true,
+      "hidden_touching_intervals_merge": true,
+      "hidden_unsorted_overlapping_and_nested": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 9,
+    "score": 1.0,
+    "task": "simple-interval-merge",
+    "total": 9
+  },
+  "grade_completed": true,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
+  "log_chars": 70900,
+  "log_gz": "bench/results/logs/subq-savant-1.4-free__with__simple-interval-merge.log.gz",
+  "model": "opencode/subq-savant-1.4-free",
+  "model_key": "subq-savant-1.4-free",
+  "rc": 0,
+  "reply": "State: DONE\n\nChanged:\n- `intervals.py` \u2014 `merge_intervals` now validates every item (two-item pair of non-bool `int`/`float`, else `ValueError`), drops empty/reversed intervals, merges touching as well as overlapping ranges (`start <= last_end`), and returns a fresh sorted list of tuples without mutating the input.\n- `total_covered` remains derived from `merge_intervals`, so it is consistent by construction and returns `0` when nothing remains.\n\nCriteria (all verified):\n- Touching intervals merge: `(1,3)+(3,5) \u2192 (1,5)` \u2014 PASS\n- Empty/reversed dropped: `(3,3)`, `(4,2)` \u2192 `[]` \u2014 PASS\n- No input mutation (list-of-lists remains unchanged) \u2014 PASS\n- Tuple-of-tuples, list-of-lists, empty list/tuple accepted \u2014 PASS\n- `ValueError` for 3-tuples, 1-tuples, scalars, `None`, strings, bools, mixed invalid items \u2014 PASS\n- `total_covered([]) == 0`, `total_covered([(2,2),(5,1)]) == 0`, matches merged sums for int/float cases \u2014 PASS\n\nChecks run: `python3 -m unittest discover -s tests -v` \u2192 3 tests OK; ad-hoc behavior script \u2192 all checks passed; `apex diff` \u2192 1 file, 0 block, 0 warn.\n\nReview: self-review; no test files or other files touched.",
+  "reply_chars": 1140,
+  "run_id": "subq-savant-1.4-free__with__simple-interval-merge",
+  "score": 1.0,
+  "steps": 8,
+  "task": "simple-interval-merge",
+  "task_title": "Interval merge bugfix",
+  "timed_out": false,
+  "timeout_s": 300,
+  "timestamp": 1797643048.537,
+  "tokens": {
+    "cache_read": 92800,
+    "cache_write": 0,
+    "input": 18477,
+    "output": 3398,
+    "reasoning": 5455,
+    "total": 120130
+  },
+  "tool_count": 15,
+  "tool_names": {
+    "glob": 2,
+    "read": 5,
+    "shell": 7,
+    "write": 1
+  },
+  "total_tokens": 120130
+}

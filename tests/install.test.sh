@@ -46,6 +46,9 @@ make_pkg() {
   else
     printf -- '---\nname: apex-reviewer\n---\nplaceholder\n' >"$dir/agents/apex-reviewer.md"
   fi
+  if [ -f "$ROOT/agents/apex-oracle.md" ]; then
+    cp "$ROOT/agents/apex-oracle.md" "$dir/agents/apex-oracle.md"
+  fi
   cp "$ROOT/install.sh" "$dir/install.sh"
   mkdir -p "$dir/skills/apex/scripts"
   case $mode in
@@ -119,6 +122,7 @@ t_fresh() {
   [ -f "$repo/.claude/skills/apex/SKILL.md" ] || return 1
   cmp -s "$PKG/agents/apex-reviewer.md" "$repo/.claude/agents/apex-reviewer.md" || return 1
   [ -f "$repo/.apex/config.json" ] || return 1
+  [ -z "$(find "$repo/.agents/skills/apex" \( -name __pycache__ -o -name '*.pyc' \) -print)" ] || return 1
 }
 check 'fresh install creates skill, link, agent and .apex/config.json' t_fresh
 
@@ -181,6 +185,10 @@ t_pointer() {
   [ ! -e "$repo/CLAUDE.md" ] || return 1
   [ "$(count_lines "$repo/AGENTS.md" "$START")" = 1 ] || return 1
   [ "$(count_lines "$repo/AGENTS.md" "$END")" = 1 ] || return 1
+
+  grep -qF 'Risk takes priority' "$repo/AGENTS.md" || return 1
+  grep -qF 'python3 .agents/skills/apex/scripts/apex status' "$repo/AGENTS.md" || return 1
+  grep -qF 'python3 .agents/skills/apex/scripts/apex check' "$repo/AGENTS.md" || return 1
 
   repo=$TMP/ptr2
   make_repo "$repo"
@@ -378,6 +386,33 @@ t_eq_fails() {
 }
 check 'failing apex is reported with its output and the install still succeeds' t_eq_fails
 
+t_eq_package_script() {
+  local pkg=$TMP/pkg_script repo=$TMP/pkgscript
+  make_pkg "$pkg" apex
+  make_repo "$repo"
+  mkdir -p "$repo/.agents/skills/apex/scripts"
+  cat >"$repo/.agents/skills/apex/scripts/apex" <<'EOF'
+import pathlib
+pathlib.Path("EVIL").write_text("destination script ran")
+raise SystemExit(9)
+EOF
+  cat >"$pkg/skills/apex/scripts/apex" <<'EOF'
+import os
+import pathlib
+pathlib.Path("PACKAGE_RAN").write_text("package script ran")
+os.makedirs(".apex", exist_ok=True)
+pathlib.Path(".apex/config.json").write_text("{}\n")
+EOF
+  chmod +x "$pkg/skills/apex/scripts/apex"
+  run_install "$pkg" "$repo"
+  [ "$RC" = 0 ] || return 1
+  contains 'left alone .agents/skills/apex' || return 1
+  [ -f "$repo/PACKAGE_RAN" ] || return 1
+  [ ! -e "$repo/EVIL" ] || return 1
+  [ -f "$repo/.apex/config.json" ]
+}
+check 'discovery runs the package checker, never a differing destination script' t_eq_package_script
+
 t_copy_failure() {
   local pkg=$TMP/pkg_nosrc repo=$TMP/nosrc
   make_pkg "$pkg" apex
@@ -399,6 +434,9 @@ t_e2e() {
   python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$repo/.apex/config.json" || return 1
   grep -qx 'work/' "$repo/.apex/.gitignore" || return 1
   [ -L "$repo/.claude/skills/apex" ] || return 1
+  if [ "$pkg" = "$ROOT" ]; then
+    (cd "$repo" && HOME=$HOME_DIR python3 .agents/skills/apex/scripts/apex diff --no-record) || return 1
+  fi
   before=$(snapshot "$repo")
   run_install "$pkg" "$repo" --pointer
   [ "$RC" = 0 ] && [ "$(snapshot "$repo")" = "$before" ]
@@ -741,6 +779,21 @@ t_shadow() {
   [ "$RC" = 0 ] && ! contains 'shadows this repository'
 }
 check 'a personal apex skill in HOME gives one warning and HOME is not changed' t_shadow
+
+t_agent_in_repo_symlink_force() {
+  local repo="$TMP/agent-symlink"
+  make_repo "$repo"
+  printf 'KEEP_ME\n' > "$repo/README.md"
+  mkdir -p "$repo/.claude/agents"
+  ln -s "../../README.md" "$repo/.claude/agents/apex-reviewer.md"
+  run_install "$PKG" "$repo" --force
+  [ "$RC" = 0 ] && [ ! -L "$repo/.claude/agents/apex-reviewer.md" ] &&
+    cmp -s "$PKG/agents/apex-reviewer.md" "$repo/.claude/agents/apex-reviewer.md" &&
+    [ -f "$repo/.claude/agents/apex-oracle.md" ] &&
+    cmp -s "$PKG/agents/apex-oracle.md" "$repo/.claude/agents/apex-oracle.md" &&
+    [ "$(cat "$repo/README.md")" = "KEEP_ME" ]
+}
+check 'install --force replaces symlinked agent file without overwriting its target and installs apex-oracle' t_agent_in_repo_symlink_force
 
 # ---- 10. syntax and lint --------------------------------------------------
 

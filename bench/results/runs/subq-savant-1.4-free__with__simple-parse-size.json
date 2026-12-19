@@ -1,0 +1,103 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 2,
+    "apex_commands": {
+      "diff": 1,
+      "status": 1
+    },
+    "apex_used": true,
+    "skill_md_mentions": 1
+  },
+  "arm": "with",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 47.26,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "opencode",
+  "cleanup_removed": [
+    ".agents",
+    ".claude",
+    ".apex",
+    "AGENTS.md"
+  ],
+  "completed": true,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_binary_units": true,
+    "hidden_decimal_units": true,
+    "hidden_exact_fraction_required": true,
+    "hidden_format_size_unchanged": true,
+    "hidden_invalid_strings": true,
+    "hidden_non_strings_raise_type_error": true,
+    "hidden_plain_and_bytes": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "simple",
+  "display": "SubQ Savant 1.4 (free)",
+  "duration_s": 47.26,
+  "events": 28,
+  "grade": {
+    "completed": true,
+    "criteria": {
+      "hidden_binary_units": true,
+      "hidden_decimal_units": true,
+      "hidden_exact_fraction_required": true,
+      "hidden_format_size_unchanged": true,
+      "hidden_invalid_strings": true,
+      "hidden_non_strings_raise_type_error": true,
+      "hidden_plain_and_bytes": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 9,
+    "score": 1.0,
+    "task": "simple-parse-size",
+    "total": 9
+  },
+  "grade_completed": true,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
+  "log_chars": 64634,
+  "log_gz": "bench/results/logs/subq-savant-1.4-free__with__simple-parse-size.log.gz",
+  "model": "opencode/subq-savant-1.4-free",
+  "model_key": "subq-savant-1.4-free",
+  "rc": 0,
+  "reply": "Implemented `parse_size` in `sizeof.py`; `format_size` is unchanged.\n\n**Approach**\n- Validates the input is a `str` (`TypeError` otherwise).\n- Strips outer whitespace, then matches `digits[.digits] [suffix]` with a strict regex, so signs, exponents, underscores, and malformed numbers are rejected.\n- Looks up the case-insensitive suffix (`B`, `KB`\u2013`TB`, `KiB`\u2013`TiB`, or none) and computes with exact integer arithmetic (`int(digits) * factor / 10**len(fraction)`), raising `ValueError` when the result isn't a whole number of bytes.\n\n**Verification**\n- `python3 -m unittest discover -s tests` \u2192 3 tests, OK.\n- Ad-hoc edge-case check (all suffix families, spacing/case variants, fractional exactness, invalid forms, wrong types) \u2192 all passed.\n- `apex diff` \u2192 1 file changed, 0 BLOCK, 0 WARN.",
+  "reply_chars": 791,
+  "run_id": "subq-savant-1.4-free__with__simple-parse-size",
+  "score": 1.0,
+  "steps": 7,
+  "task": "simple-parse-size",
+  "task_title": "Byte size parser feature",
+  "timed_out": false,
+  "timeout_s": 300,
+  "timestamp": 1797641993.056,
+  "tokens": {
+    "cache_read": 71296,
+    "cache_write": 0,
+    "input": 14331,
+    "output": 2534,
+    "reasoning": 1907,
+    "total": 90068
+  },
+  "tool_count": 11,
+  "tool_names": {
+    "edit": 1,
+    "glob": 1,
+    "read": 4,
+    "shell": 5
+  },
+  "total_tokens": 90068
+}

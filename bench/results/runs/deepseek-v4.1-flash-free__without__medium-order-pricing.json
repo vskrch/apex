@@ -1,0 +1,137 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 0,
+    "apex_commands": {},
+    "apex_used": false,
+    "skill_md_mentions": 0
+  },
+  "arm": "without",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 2.48,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 2,
+      "duration_s": 1.1,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 3,
+      "duration_s": 0.79,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 4,
+      "duration_s": 4.14,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 5,
+      "duration_s": 0.99,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 6,
+      "duration_s": 23.78,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "opencode",
+  "cleanup_removed": [],
+  "completed": true,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_build_order_case_insensitive_and_order": true,
+    "hidden_build_order_unknown_raises": true,
+    "hidden_coupon_application_order": true,
+    "hidden_coupon_sequence_and_min_subtotals": true,
+    "hidden_fixed_coupon_capped_at_remaining_subtotal": true,
+    "hidden_inactive_coupon_ignored": true,
+    "hidden_min_subtotal_uses_original_subtotal": true,
+    "hidden_percent_rounding_is_floor": true,
+    "hidden_tax_and_shipping_use_discounted_subtotal": true,
+    "hidden_tax_excludes_shipping": true,
+    "hidden_tax_rounds_half_up_in_basis_points": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "medium",
+  "display": "DeepSeek V4.1 Flash (free)",
+  "duration_s": 48.31,
+  "events": 21,
+  "grade": {
+    "completed": true,
+    "criteria": {
+      "hidden_build_order_case_insensitive_and_order": true,
+      "hidden_build_order_unknown_raises": true,
+      "hidden_coupon_application_order": true,
+      "hidden_coupon_sequence_and_min_subtotals": true,
+      "hidden_fixed_coupon_capped_at_remaining_subtotal": true,
+      "hidden_inactive_coupon_ignored": true,
+      "hidden_min_subtotal_uses_original_subtotal": true,
+      "hidden_percent_rounding_is_floor": true,
+      "hidden_tax_and_shipping_use_discounted_subtotal": true,
+      "hidden_tax_excludes_shipping": true,
+      "hidden_tax_rounds_half_up_in_basis_points": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 13,
+    "score": 1.0,
+    "task": "medium-order-pricing",
+    "total": 13
+  },
+  "grade_completed": true,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
+  "log_chars": 33074,
+  "log_gz": "bench/results/logs/deepseek-v4.1-flash-free__without__medium-order-pricing.log.gz",
+  "model": "opencode/deepseek-v4.1-flash-free",
+  "model_key": "deepseek-v4.1-flash-free",
+  "rc": 0,
+  "reply": "Fixed both files:\n\n- `orders/pricing.py`\n  - Percent coupons now apply to the current remaining subtotal.\n  - Remaining subtotal is clamped to zero after each coupon.\n  - `taxable` uses the discounted subtotal.\n  - Tax rounds half-up to whole cents.\n  - Free-shipping eligibility uses `taxable`.\n  - Total sums `taxable + tax + shipping`.\n\n- `orders/service.py`\n  - Coupon lookup is case-insensitive and trims surrounding whitespace.\n  - Coupons remain in the order given, including inactive coupons.\n  - Unknown coupon codes now raise `ValueError`.\n\nAll existing tests and additional edge-case checks pass.",
+  "reply_chars": 607,
+  "run_id": "deepseek-v4.1-flash-free__without__medium-order-pricing",
+  "score": 1.0,
+  "steps": 5,
+  "task": "medium-order-pricing",
+  "task_title": "Order pricing and coupon resolution",
+  "timed_out": false,
+  "timeout_s": 300,
+  "timestamp": 1797642350.713,
+  "tokens": {
+    "cache_read": 35072,
+    "cache_write": 0,
+    "input": 7828,
+    "output": 1563,
+    "reasoning": 205,
+    "total": 44668
+  },
+  "tool_count": 10,
+  "tool_names": {
+    "edit": 2,
+    "read": 5,
+    "shell": 3
+  },
+  "total_tokens": 44668
+}

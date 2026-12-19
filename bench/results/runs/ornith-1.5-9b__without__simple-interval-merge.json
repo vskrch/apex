@@ -1,0 +1,90 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 0,
+    "apex_commands": {},
+    "apex_used": false,
+    "skill_md_mentions": 0
+  },
+  "arm": "without",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 105.09,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "codex-ollama",
+  "cleanup_removed": [],
+  "completed": true,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_does_not_mutate_input_and_returns_tuples": true,
+    "hidden_drops_empty_and_reversed": true,
+    "hidden_duplicate_and_float_intervals": true,
+    "hidden_rejects_malformed_intervals": true,
+    "hidden_total_covered_consistent": true,
+    "hidden_touching_intervals_merge": true,
+    "hidden_unsorted_overlapping_and_nested": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "simple",
+  "display": "Ornith 1.5 9B (local Ollama, think off)",
+  "duration_s": 105.67,
+  "events": 368,
+  "grade": {
+    "completed": true,
+    "criteria": {
+      "hidden_does_not_mutate_input_and_returns_tuples": true,
+      "hidden_drops_empty_and_reversed": true,
+      "hidden_duplicate_and_float_intervals": true,
+      "hidden_rejects_malformed_intervals": true,
+      "hidden_total_covered_consistent": true,
+      "hidden_touching_intervals_merge": true,
+      "hidden_unsorted_overlapping_and_nested": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 9,
+    "score": 1.0,
+    "task": "simple-interval-merge",
+    "total": 9
+  },
+  "grade_completed": true,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
+  "log_chars": 15892,
+  "log_gz": "bench/results/logs/ornith-1.5-9b__without__simple-interval-merge.log.gz",
+  "model": "ornith-1.5:9b",
+  "model_key": "ornith-1.5-9b",
+  "rc": 0,
+  "reply": "All behaviors confirmed correct. The two earlier \"FAIL\"s were mistakes in my test script (`[1,2]` is a valid list-of-lists interval, and the float gap case legitimately covers 2.0).\n\nFixed the interval helpers in `intervals.py`:\n\n**Root-cause fixes**\n- **Touching slots merged**: changed the overlap test from `start < last_end` to `start <= last_end`, so adjacent `(1,3)` and `(3,5)` merge into `(1,5)`.\n- **Empty/reversed dropped**: added a `_clean` pass that filters out any `start >= end` interval before merging.\n- **No mutation**: `merge_intervals` now builds a new list and never reassigns the caller's items (verified with tuple-of-tuples and list-of-lists inputs).\n- **Type validation**: non-two-item pairs and non-number values raise `ValueError`; `bool` is explicitly rejected even though it subclasses `int`.\n- **`total_covered` consistency**: now derives directly from `merge_intervals`, so it's always aligned and returns `0` for empty/all-dropped input.\n\n**Verification**\n- Existing tests pass: `python3 -m unittest tests.test_intervals` \u2192 OK.\n- Extra checks confirm: touching/overlapping/nested merges, dropping reversed/empty ranges, input-order sorting, float support, no mutation, and `ValueError` for bad shapes/values (including `bool`).\n\nNote: the repo's `tests/` only had 3 basic tests; I added the edge cases above as ad-hoc checks rather than committing test changes.",
+  "reply_chars": 1392,
+  "run_id": "ornith-1.5-9b__without__simple-interval-merge",
+  "score": 1.0,
+  "steps": null,
+  "task": "simple-interval-merge",
+  "task_title": "Interval merge bugfix",
+  "timed_out": false,
+  "timeout_s": 1800,
+  "timestamp": 1797655467.344,
+  "tokens": {
+    "cache_read": null,
+    "cache_write": null,
+    "input": null,
+    "output": null,
+    "reasoning": null,
+    "total": 13386
+  },
+  "tool_count": 9,
+  "tool_names": {},
+  "total_tokens": 13386
+}

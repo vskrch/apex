@@ -1,0 +1,101 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 0,
+    "apex_commands": {},
+    "apex_used": false,
+    "skill_md_mentions": 0
+  },
+  "arm": "without",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 0.8,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 2,
+      "duration_s": 17.31,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "opencode",
+  "cleanup_removed": [],
+  "completed": true,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_does_not_mutate_input_and_returns_tuples": true,
+    "hidden_drops_empty_and_reversed": true,
+    "hidden_duplicate_and_float_intervals": true,
+    "hidden_rejects_malformed_intervals": true,
+    "hidden_total_covered_consistent": true,
+    "hidden_touching_intervals_merge": true,
+    "hidden_unsorted_overlapping_and_nested": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "simple",
+  "display": "Muse Ember 1.1 (free)",
+  "duration_s": 23.11,
+  "events": 20,
+  "grade": {
+    "completed": true,
+    "criteria": {
+      "hidden_does_not_mutate_input_and_returns_tuples": true,
+      "hidden_drops_empty_and_reversed": true,
+      "hidden_duplicate_and_float_intervals": true,
+      "hidden_rejects_malformed_intervals": true,
+      "hidden_total_covered_consistent": true,
+      "hidden_touching_intervals_merge": true,
+      "hidden_unsorted_overlapping_and_nested": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 9,
+    "score": 1.0,
+    "task": "simple-interval-merge",
+    "total": 9
+  },
+  "grade_completed": true,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
+  "log_chars": 20317,
+  "log_gz": "bench/results/logs/muse-ember-1.1-free__without__simple-interval-merge.log.gz",
+  "model": "opencode/muse-ember-1.1-free",
+  "model_key": "muse-ember-1.1-free",
+  "rc": 0,
+  "reply": "Fixed `intervals.py`:\n\n- Intervals that touch (`start == last_end`) now merge, e.g. `(1, 3)` and `(3, 5)` \u2192 `(1, 5)`.\n- Empty or reversed intervals (`start >= end`) are dropped before merging.\n- Input is copied before sorting, so the caller's list/tuples/lists are not mutated; results are always returned as tuples.\n- Each item is validated as a two-item pair of `int`/`float` values, explicitly rejecting `bool`; anything else raises `ValueError`.\n- `total_covered` still delegates to `merge_intervals`, so it stays consistent and returns `0` for empty/all-dropped input.\n\nVerified with existing unit tests (3 passed) and manual checks for touching, unsorted, list-of-lists, empty/reversed, and malformed inputs including booleans.",
+  "reply_chars": 733,
+  "run_id": "muse-ember-1.1-free__without__simple-interval-merge",
+  "score": 1.0,
+  "steps": 6,
+  "task": "simple-interval-merge",
+  "task_title": "Interval merge bugfix",
+  "timed_out": false,
+  "timeout_s": 300,
+  "timestamp": 1797641671.213,
+  "tokens": {
+    "cache_read": 50232,
+    "cache_write": 0,
+    "input": 4624,
+    "output": 1292,
+    "reasoning": 3003,
+    "total": 59151
+  },
+  "tool_count": 6,
+  "tool_names": {
+    "read": 4,
+    "shell": 1,
+    "write": 1
+  },
+  "total_tokens": 59151
+}

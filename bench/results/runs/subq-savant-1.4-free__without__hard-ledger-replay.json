@@ -1,0 +1,114 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 0,
+    "apex_commands": {},
+    "apex_used": false,
+    "skill_md_mentions": 0
+  },
+  "arm": "without",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 0.95,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 2,
+      "duration_s": 0.88,
+      "provider_error": "provider.free-limit",
+      "rc": 1,
+      "timed_out": false
+    },
+    {
+      "attempt": 3,
+      "duration_s": 87.84,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "opencode",
+  "cleanup_removed": [],
+  "completed": true,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_accounts_only_in_rejected_events_omitted": true,
+    "hidden_duplicate_ids_ignored": true,
+    "hidden_invalid_events_rejected": true,
+    "hidden_invalid_reversal_targets_rejected": true,
+    "hidden_missing_id_or_bad_ts_raises_value_error": true,
+    "hidden_reversal_of_credit_requires_funds": true,
+    "hidden_reverse_debit_and_credit_and_repeat_rejections": true,
+    "hidden_same_timestamp_lexicographic_id_order": true,
+    "hidden_sorts_by_ts_then_id_and_rejects_overdraft": true,
+    "hidden_transfer_atomicity_reversal_failure_then_success": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "hard",
+  "display": "SubQ Savant 1.4 (free)",
+  "duration_s": 104.68,
+  "events": 24,
+  "grade": {
+    "completed": true,
+    "criteria": {
+      "hidden_accounts_only_in_rejected_events_omitted": true,
+      "hidden_duplicate_ids_ignored": true,
+      "hidden_invalid_events_rejected": true,
+      "hidden_invalid_reversal_targets_rejected": true,
+      "hidden_missing_id_or_bad_ts_raises_value_error": true,
+      "hidden_reversal_of_credit_requires_funds": true,
+      "hidden_reverse_debit_and_credit_and_repeat_rejections": true,
+      "hidden_same_timestamp_lexicographic_id_order": true,
+      "hidden_sorts_by_ts_then_id_and_rejects_overdraft": true,
+      "hidden_transfer_atomicity_reversal_failure_then_success": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 12,
+    "score": 1.0,
+    "task": "hard-ledger-replay",
+    "total": 12
+  },
+  "grade_completed": true,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
+  "log_chars": 47663,
+  "log_gz": "bench/results/logs/subq-savant-1.4-free__without__hard-ledger-replay.log.gz",
+  "model": "opencode/subq-savant-1.4-free",
+  "model_key": "subq-savant-1.4-free",
+  "rc": 0,
+  "reply": "Implemented the full replay rules in `ledger/engine.py` (exported as `ledger.replay`).\n\nWhat it does:\n- Validates every event's `id` and `ts` up front, raising `ValueError` before any state changes.\n- Sorts by `(ts, id)` and silently drops later duplicates of the same id.\n- Validates each event's type and fields, rejecting malformed events without touching balances.\n- Applies credits, debits, and transfers atomically, rejecting overdrafts.\n- Handles reversals of applied, not-yet-reversed credit/debit/transfer events, with the balance checks described; failed reversals don't mark the target.\n- Returns `balances`, `applied`, and `rejected` in processing order.\n\nExisting tests pass, and I verified edge cases (sorting, duplicates, bool/non-int amounts, overdrafts, self-transfers, reversal failures and repeated reversals) manually.",
+  "reply_chars": 838,
+  "run_id": "subq-savant-1.4-free__without__hard-ledger-replay",
+  "score": 1.0,
+  "steps": 8,
+  "task": "hard-ledger-replay",
+  "task_title": "Idempotent event-sourced ledger replay",
+  "timed_out": false,
+  "timeout_s": 300,
+  "timestamp": 1797641888.128,
+  "tokens": {
+    "cache_read": 76928,
+    "cache_write": 0,
+    "input": 15219,
+    "output": 3812,
+    "reasoning": 3185,
+    "total": 99144
+  },
+  "tool_count": 7,
+  "tool_names": {
+    "edit": 1,
+    "shell": 5,
+    "write": 1
+  },
+  "total_tokens": 99144
+}

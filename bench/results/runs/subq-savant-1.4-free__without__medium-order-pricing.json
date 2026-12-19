@@ -1,0 +1,103 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 0,
+    "apex_commands": {},
+    "apex_used": false,
+    "skill_md_mentions": 0
+  },
+  "arm": "without",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 42.73,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "opencode",
+  "cleanup_removed": [],
+  "completed": true,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_build_order_case_insensitive_and_order": true,
+    "hidden_build_order_unknown_raises": true,
+    "hidden_coupon_application_order": true,
+    "hidden_coupon_sequence_and_min_subtotals": true,
+    "hidden_fixed_coupon_capped_at_remaining_subtotal": true,
+    "hidden_inactive_coupon_ignored": true,
+    "hidden_min_subtotal_uses_original_subtotal": true,
+    "hidden_percent_rounding_is_floor": true,
+    "hidden_tax_and_shipping_use_discounted_subtotal": true,
+    "hidden_tax_excludes_shipping": true,
+    "hidden_tax_rounds_half_up_in_basis_points": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "medium",
+  "display": "SubQ Savant 1.4 (free)",
+  "duration_s": 42.73,
+  "events": 28,
+  "grade": {
+    "completed": true,
+    "criteria": {
+      "hidden_build_order_case_insensitive_and_order": true,
+      "hidden_build_order_unknown_raises": true,
+      "hidden_coupon_application_order": true,
+      "hidden_coupon_sequence_and_min_subtotals": true,
+      "hidden_fixed_coupon_capped_at_remaining_subtotal": true,
+      "hidden_inactive_coupon_ignored": true,
+      "hidden_min_subtotal_uses_original_subtotal": true,
+      "hidden_percent_rounding_is_floor": true,
+      "hidden_tax_and_shipping_use_discounted_subtotal": true,
+      "hidden_tax_excludes_shipping": true,
+      "hidden_tax_rounds_half_up_in_basis_points": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 13,
+    "score": 1.0,
+    "task": "medium-order-pricing",
+    "total": 13
+  },
+  "grade_completed": true,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
+  "log_chars": 34195,
+  "log_gz": "bench/results/logs/subq-savant-1.4-free__without__medium-order-pricing.log.gz",
+  "model": "opencode/subq-savant-1.4-free",
+  "model_key": "subq-savant-1.4-free",
+  "rc": 0,
+  "reply": "Fixed both modules, all tests and edge cases pass.\n\n**`orders/pricing.py`**\n- Percent coupons now discount the *current remaining* subtotal (not the original), so stacked coupons compose correctly.\n- Remaining subtotal is clamped to zero after each coupon.\n- `taxable` is now the discounted subtotal instead of the original.\n- Tax is rounded half-up using integer arithmetic: `(taxable * tax_rate_bps + 5000) // 10000` instead of truncation.\n- Free-shipping threshold is checked against `taxable`, and `total` is `taxable + tax + shipping`.\n\n**`orders/service.py`**\n- Coupon lookup normalizes codes with `strip().lower()` (on both the requested code and catalog entries), preserving the order given.\n- Inactive coupons are still kept on the order.\n- Unknown codes now raise `ValueError` instead of being silently dropped.\n\nVerified: 4 existing tests pass, plus ad-hoc checks for stacked percent/fixed coupons, `min_subtotal` against the original subtotal, zero-clamping, half-up tax (e.g. 742.5 \u2192 743), threshold based on discounted subtotal, code normalization, and unknown-code errors.",
+  "reply_chars": 1087,
+  "run_id": "subq-savant-1.4-free__without__medium-order-pricing",
+  "score": 1.0,
+  "steps": 7,
+  "task": "medium-order-pricing",
+  "task_title": "Order pricing and coupon resolution",
+  "timed_out": false,
+  "timeout_s": 300,
+  "timestamp": 1797641731.379,
+  "tokens": {
+    "cache_read": 55168,
+    "cache_write": 0,
+    "input": 9022,
+    "output": 1946,
+    "reasoning": 1315,
+    "total": 67451
+  },
+  "tool_count": 12,
+  "tool_names": {
+    "glob": 1,
+    "read": 5,
+    "shell": 4,
+    "write": 2
+  },
+  "total_tokens": 67451
+}

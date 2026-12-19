@@ -1,0 +1,90 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 0,
+    "apex_commands": {},
+    "apex_used": false,
+    "skill_md_mentions": 0
+  },
+  "arm": "without",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 313.39,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "codex-ollama",
+  "cleanup_removed": [],
+  "completed": true,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_does_not_mutate_input_and_returns_tuples": true,
+    "hidden_drops_empty_and_reversed": true,
+    "hidden_duplicate_and_float_intervals": true,
+    "hidden_rejects_malformed_intervals": true,
+    "hidden_total_covered_consistent": true,
+    "hidden_touching_intervals_merge": true,
+    "hidden_unsorted_overlapping_and_nested": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "simple",
+  "display": "Inkling 2 Mini (local Ollama, think off)",
+  "duration_s": 315.09,
+  "events": 170,
+  "grade": {
+    "completed": true,
+    "criteria": {
+      "hidden_does_not_mutate_input_and_returns_tuples": true,
+      "hidden_drops_empty_and_reversed": true,
+      "hidden_duplicate_and_float_intervals": true,
+      "hidden_rejects_malformed_intervals": true,
+      "hidden_total_covered_consistent": true,
+      "hidden_touching_intervals_merge": true,
+      "hidden_unsorted_overlapping_and_nested": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 9,
+    "score": 1.0,
+    "task": "simple-interval-merge",
+    "total": 9
+  },
+  "grade_completed": true,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
+  "log_chars": 6648,
+  "log_gz": "/tmp/ink-pilot/logs/inkling-2-mini__without__simple-interval-merge.log.gz",
+  "model": "inkling-2-mini:latest",
+  "model_key": "inkling-2-mini",
+  "rc": 0,
+  "reply": "Fixed. Changes in `intervals.py`:\n\n- `_parse_interval` validates each item is a two-item pair of non-bool `int`/`float`; raises `ValueError` otherwise.\n- `merge_intervals` filters out `start >= end` before merging, sorts by start, and merges when `start <= last_end` (touching intervals like `(1,3)` and `(3,5)` now merge).\n- `total_covered` derives from `merge_intervals`, so it stays consistent and returns `0` for empty/no-valid input.\n\nExisting tests pass.",
+  "reply_chars": 460,
+  "run_id": "inkling-2-mini__without__simple-interval-merge",
+  "score": 1.0,
+  "steps": null,
+  "task": "simple-interval-merge",
+  "task_title": "Interval merge bugfix",
+  "timed_out": false,
+  "timeout_s": 1800,
+  "timestamp": 1797658266.815,
+  "tokens": {
+    "cache_read": null,
+    "cache_write": null,
+    "input": null,
+    "output": null,
+    "reasoning": null,
+    "total": 34878
+  },
+  "tool_count": 4,
+  "tool_names": {},
+  "total_tokens": 34878
+}

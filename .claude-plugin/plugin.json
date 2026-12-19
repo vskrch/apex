@@ -1,8 +1,21 @@
 {
   "name": "apex",
-  "version": "0.1.0",
-  "description": "Evidence-based engineering workflow for coding agents: Done Contracts, deterministic diff and evidence checks, and an independent read-only reviewer.",
+  "version": "1.0.0",
+  "description": "Evidence-based engineering workflow for coding agents: autonomy with staff-level judgment, Done Contracts, deterministic diff/evidence gates, independent review, repo map, mutation testing, frozen oracles, and full SDLC guidance.",
   "author": {
     "name": "vskrch"
-  }
+  },
+  "license": "MIT",
+  "repository": "https://github.com/vskrch/apex",
+  "homepage": "https://github.com/vskrch/apex#readme",
+  "keywords": [
+    "agent-skills",
+    "ai-sdlc",
+    "coding-agents",
+    "verification",
+    "mutation-testing",
+    "code-review",
+    "claude-code",
+    "codex"
+  ]
 }

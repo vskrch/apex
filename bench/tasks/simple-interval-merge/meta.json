@@ -1,0 +1,5 @@
+{
+  "title": "Interval merge bugfix",
+  "difficulty": "simple",
+  "description": "Fix half-open interval merging, validation and total coverage in one module."
+}

@@ -1,66 +1,67 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="420" viewBox="0 0 1280 420" role="img" aria-labelledby="arch-t">
-  <title id="arch-t">Apex v2 repository-scoped architecture</title>
-  <defs>
-    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M1 1 9 5 1 9z" fill="#59636e"/>
-    </marker>
-    <marker id="arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M1 1 9 5 1 9z" fill="#0969da"/>
-    </marker>
-  </defs>
-  <rect x="0.5" y="0.5" width="1279" height="419" rx="14" fill="#f6f8fa" stroke="#d0d7de"/>
-  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
-    <text x="48" y="48" font-size="22" font-weight="700" fill="#1f2328">Repository-Scoped Architecture</text>
-    <text x="48" y="74" font-size="15" fill="#59636e">Everything installed and tracked lives inside the target repository — never in $HOME or global tool configs.</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 410" role="img" aria-label="Apex 4-role repository-scoped architecture">
+  <rect width="1200" height="410" rx="16" fill="#f6f9ff"/>
+  <rect x="16" y="16" width="1168" height="378" rx="12" fill="none" stroke="#0077b6" stroke-opacity="0.22" stroke-width="1.2"/>
+  <text x="42" y="50" fill="#0077b6" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="13" letter-spacing="2.5" font-weight="700">// APEX SYSTEM ARCHITECTURE · 4 ROLES · 16 COMMANDS · 25 DIFF RULES</text>
+  <text x="42" y="76" fill="#415a77" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="14">Maker never writes its own frozen oracle or edits its own reviewer verdict. Everything lives inside the target repository.</text>
 
-    <!-- Left column: Installers -->
-    <rect x="48" y="106" width="270" height="120" rx="10" fill="#ffffff" stroke="#d0d7de"/>
-    <text x="68" y="138" font-size="17" font-weight="600" fill="#0969da">bootstrap.sh | install.sh</text>
-    <text x="68" y="164" font-size="14" fill="#1f2328">Clones to ~/.local/share/apex</text>
-    <text x="68" y="186" font-size="14" fill="#59636e">Copies skill + links Claude</text>
-    <text x="68" y="208" font-size="14" fill="#59636e">Refuses $HOME &amp; outside symlinks</text>
+  <g font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="12">
+    <rect x="42" y="102" width="210" height="170" rx="10" fill="#ffffff" stroke="#0077b6" stroke-width="1.6"/>
+    <text x="58" y="128" fill="#0077b6" font-weight="700">1. ORCHESTRATION</text>
+    <text x="58" y="152" fill="#0d1729">skills/apex/SKILL.md</text>
+    <text x="58" y="174" fill="#415a77">• 4 modes (Fast→Rigorous)</text>
+    <text x="58" y="194" fill="#415a77">• 11 triggered references</text>
+    <text x="58" y="214" fill="#415a77">• autonomy + Ruling log</text>
+    <text x="58" y="234" fill="#415a77">• 5 explicit exit states</text>
+    <text x="58" y="256" fill="#008f5a">apex status · map · discover</text>
 
-    <rect x="48" y="254" width="270" height="124" rx="10" fill="#ffffff" stroke="#d0d7de"/>
-    <text x="68" y="286" font-size="17" font-weight="600" fill="#1a7f37">Hosts (repo-scoped)</text>
-    <text x="68" y="312" font-size="14" fill="#1f2328">.claude/skills/apex → .agents</text>
-    <text x="68" y="334" font-size="14" fill="#59636e">.claude/agents/apex-reviewer.md</text>
-    <text x="68" y="356" font-size="14" fill="#59636e">Codex · Gemini · Cursor · opencode</text>
+    <rect x="276" y="102" width="210" height="170" rx="10" fill="#ffffff" stroke="#c97a00" stroke-width="1.6"/>
+    <text x="292" y="128" fill="#c97a00" font-weight="700">2. ORACLE AUTHOR</text>
+    <text x="292" y="152" fill="#0d1729">agents/apex-oracle.md</text>
+    <text x="292" y="174" fill="#415a77">• Fresh context, no patch</text>
+    <text x="292" y="194" fill="#415a77">• Writes durable repo tests</text>
+    <text x="292" y="214" fill="#415a77">• Flags conflicting ACs</text>
+    <text x="292" y="234" fill="#415a77">• SHA-256 locks tests</text>
+    <text x="292" y="256" fill="#c97a00">apex oracle lock · status</text>
 
-    <!-- Middle column: .apex/ state -->
-    <rect x="380" y="106" width="380" height="272" rx="10" fill="#ffffff" stroke="#0969da" stroke-width="1.5"/>
-    <text x="404" y="140" font-size="18" font-weight="700" fill="#1f2328">Target Repo (.apex/)</text>
+    <rect x="510" y="102" width="210" height="170" rx="10" fill="#ffffff" stroke="#c9184a" stroke-width="1.6"/>
+    <text x="526" y="128" fill="#c9184a" font-weight="700">3. DETERMINISTIC GATE</text>
+    <text x="526" y="152" fill="#0d1729">scripts/apex (stdlib)</text>
+    <text x="526" y="174" fill="#415a77">• Tree-bound receipts</text>
+    <text x="526" y="194" fill="#415a77">• Zero-test &amp; sleep blocks</text>
+    <text x="526" y="214" fill="#415a77">• Secret scan + 0600 logs</text>
+    <text x="526" y="234" fill="#415a77">• Isolated AST mutation</text>
+    <text x="526" y="256" fill="#c9184a">run · mutate · diff · check</text>
 
-    <rect x="404" y="160" width="332" height="84" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
-    <text x="420" y="186" font-size="14" font-weight="600" fill="#1a7f37">Committed (shared with team &amp; CI)</text>
-    <text x="420" y="208" font-size="13" fill="#1f2328" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">.apex/config.json  ·  .apex/lessons.md</text>
-    <text x="420" y="228" font-size="13" fill="#59636e">Verified commands, protected globs, curated facts</text>
+    <rect x="744" y="102" width="210" height="170" rx="10" fill="#ffffff" stroke="#6c3cc4" stroke-width="1.6"/>
+    <text x="760" y="128" fill="#6c3cc4" font-weight="700">4. INDEPENDENT REVIEW</text>
+    <text x="760" y="152" fill="#0d1729">agents/apex-reviewer.md</text>
+    <text x="760" y="174" fill="#415a77">• Notes &amp; status stripped</text>
+    <text x="760" y="194" fill="#415a77">• Spec + Standards lenses</text>
+    <text x="760" y="214" fill="#415a77">• Non-blocking subprocess</text>
+    <text x="760" y="234" fill="#415a77">• Snapshot + SHA binding</text>
+    <text x="760" y="256" fill="#6c3cc4">review-brief · run · record</text>
 
-    <rect x="404" y="262" width="332" height="96" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
-    <text x="420" y="288" font-size="14" font-weight="600" fill="#9a6700">Gitignored per-task (.apex/work/)</text>
-    <text x="420" y="310" font-size="13" fill="#1f2328" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">contract.md · evidence.jsonl</text>
-    <text x="420" y="330" font-size="13" fill="#1f2328" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">logs/E&lt;n&gt;.log · review-brief.md</text>
-    <text x="420" y="348" font-size="12" fill="#59636e">Each evidence line stamped with git tree SHA</text>
+    <rect x="978" y="102" width="180" height="170" rx="10" fill="#ffffff" stroke="#008f5a" stroke-width="1.8"/>
+    <text x="994" y="128" fill="#008f5a" font-weight="700">5. CI AUTHORITY</text>
+    <text x="994" y="152" fill="#0d1729">apex-check action</text>
+    <text x="994" y="174" fill="#415a77">• Pinned base policy</text>
+    <text x="994" y="194" fill="#415a77">• Ignores candidate</text>
+    <text x="994" y="212" fill="#415a77">  waivers/exceptions</text>
+    <text x="994" y="234" fill="#415a77">• Whole-tree secrets</text>
+    <text x="994" y="256" fill="#008f5a">--policy-from-base</text>
+  </g>
 
-    <!-- Right column: Deterministic gates & reviewer -->
-    <rect x="822" y="106" width="410" height="128" rx="10" fill="#ffffff" stroke="#d0d7de"/>
-    <text x="844" y="138" font-size="17" font-weight="600" fill="#0969da">apex (single-file Python 3.8+ CLI)</text>
-    <text x="844" y="164" font-size="14" fill="#1f2328">apex run       → redacted log + tree SHA</text>
-    <text x="844" y="186" font-size="14" fill="#1f2328">apex diff      → 14 BLOCK / WARN rules</text>
-    <text x="844" y="208" font-size="14" fill="#1f2328">apex evidence  → fresh &amp; passing gate</text>
+  <g stroke="#0077b6" stroke-width="2" fill="none" opacity="0.85">
+    <path d="M 252 187 L 276 187"/><polygon points="270,182 276,187 270,192" fill="#0077b6"/>
+    <path d="M 486 187 L 510 187"/><polygon points="504,182 510,187 504,192" fill="#c97a00"/>
+    <path d="M 720 187 L 744 187"/><polygon points="738,182 744,187 738,192" fill="#c9184a"/>
+    <path d="M 954 187 L 978 187"/><polygon points="972,182 978,187 972,192" fill="#008f5a"/>
+  </g>
 
-    <rect x="822" y="254" width="410" height="124" rx="10" fill="#ffffff" stroke="#d0d7de"/>
-    <text x="844" y="286" font-size="17" font-weight="600" fill="#8250df">apex-reviewer (read-only checker)</text>
-    <text x="844" y="312" font-size="14" fill="#1f2328">Reads review-brief.md (maker Notes stripped)</text>
-    <text x="844" y="334" font-size="14" fill="#59636e">Re-runs doubted oracles; verifies tests fail on bug</text>
-    <text x="844" y="356" font-size="14" fill="#1a7f37">Verdict: APPROVE or REJECT → DONE</text>
-
-    <!-- Arrows -->
-    <g stroke="#59636e" stroke-width="2" fill="none" marker-end="url(#arr)">
-      <path d="M318 166H374"/>
-      <path d="M318 316H374"/>
-      <path d="M760 170H816"/>
-      <path d="M760 316H816"/>
-    </g>
-    <path d="M1027 234V248" stroke="#0969da" stroke-width="2" fill="none" marker-end="url(#arr-b)"/>
+  <rect x="42" y="296" width="1116" height="74" rx="10" fill="#ffffff" stroke="#415a77" stroke-opacity="0.35" stroke-width="1.2"/>
+  <text x="60" y="322" fill="#0077b6" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="12" font-weight="700">REPO-SCOPED STATE (.apex/)</text>
+  <g font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="12" fill="#0d1729">
+    <text x="60" y="348">committed:</text><text x="150" y="348" fill="#008f5a">config.json · lessons.md · .gitignore</text>
+    <text x="470" y="348">gitignored (.apex/work/):</text><text x="668" y="348" fill="#c97a00">contract.md · start.json · oracle.json · verified.json · evidence.jsonl · logs/</text>
   </g>
 </svg>

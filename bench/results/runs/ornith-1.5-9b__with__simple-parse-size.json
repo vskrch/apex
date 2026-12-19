@@ -1,0 +1,95 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 0,
+    "apex_commands": {},
+    "apex_used": true,
+    "skill_md_mentions": 1
+  },
+  "arm": "with",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 426.03,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "codex-ollama",
+  "cleanup_removed": [
+    ".agents",
+    ".claude",
+    ".apex",
+    "AGENTS.md"
+  ],
+  "completed": true,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_binary_units": true,
+    "hidden_decimal_units": true,
+    "hidden_exact_fraction_required": true,
+    "hidden_format_size_unchanged": true,
+    "hidden_invalid_strings": true,
+    "hidden_non_strings_raise_type_error": true,
+    "hidden_plain_and_bytes": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "simple",
+  "display": "Ornith 1.5 9B (local Ollama, think off)",
+  "duration_s": 426.28,
+  "events": 1624,
+  "grade": {
+    "completed": true,
+    "criteria": {
+      "hidden_binary_units": true,
+      "hidden_decimal_units": true,
+      "hidden_exact_fraction_required": true,
+      "hidden_format_size_unchanged": true,
+      "hidden_invalid_strings": true,
+      "hidden_non_strings_raise_type_error": true,
+      "hidden_plain_and_bytes": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 9,
+    "score": 1.0,
+    "task": "simple-parse-size",
+    "total": 9
+  },
+  "grade_completed": true,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
+  "log_chars": 75795,
+  "log_gz": "bench/results/logs/ornith-1.5-9b__with__simple-parse-size.log.gz",
+  "model": "ornith-1.5:9b",
+  "model_key": "ornith-1.5-9b",
+  "rc": 0,
+  "reply": "All 3 tests pass. The temp files in `/tmp` are outside the workspace and harmless, so no cleanup needed.\n\nDone. Implemented `parse_size` in `sizeof.py` without touching `format_size`.\n\n**Approach**\n- `sizeof.py:1` \u2014 strict regex `_SIZE_RE` matches a non-negative decimal (`512`, `1.5`, `0.25`) with zero-or-more spaces before an optional, case-insensitive suffix; `fullmatch` rejects anything else.\n- `sizeof.py:19` \u2014 decimal digits and fractional scale combined into an exact integer numerator/denominator, avoiding float rounding entirely.\n- `sizeof.py:28` \u2014 suffix factors look up by `unit.lower()` against canonical keys, so `KB`/`kb`/`KiB`/`kib` all work.\n- `sizeof.py:37` \u2014 exact division check (`total % denominator`) raises `ValueError` unless the result is a whole number of bytes.\n\n**Behavior verified**\n- `TypeError` for non-str inputs (int, float, list, dict, bytes, tuple, object).\n- Decimal and binary suffixes, decimal/binary KB/MB/GB/TB, case-insensitive, plain bytes, optional separators and surrounding whitespace.\n- `ValueError` for: bare suffix (`KiB`, `KB`, `B`), no number, plurals (`KBs`), signs/underscores/exponents, malformed decimals (`1.5.5`, `1.`, `.5`, `5.`), non-whole bytes (`0.1 KiB`, `0.5 B`, `1.5`).\n\n**Validation**\n- Existing tests pass: `python3 -m unittest tests.test_sizeof` (3/3 OK).\n- Full-suite discovery: `python3 -m unittest discover -s tests` \u2192 OK.\n- Extra spot checks against the installed `sizeof.py` (round-trips with `format_size`) all pass.",
+  "reply_chars": 1490,
+  "run_id": "ornith-1.5-9b__with__simple-parse-size",
+  "score": 1.0,
+  "steps": null,
+  "task": "simple-parse-size",
+  "task_title": "Byte size parser feature",
+  "timed_out": false,
+  "timeout_s": 1800,
+  "timestamp": 1797655039.276,
+  "tokens": {
+    "cache_read": null,
+    "cache_write": null,
+    "input": null,
+    "output": null,
+    "reasoning": null,
+    "total": 34249
+  },
+  "tool_count": 25,
+  "tool_names": {},
+  "total_tokens": 34249
+}

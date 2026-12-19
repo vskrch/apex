@@ -1,0 +1,34 @@
+{
+  "models": [
+    {
+      "key": "deepseek-v4.1-flash-free",
+      "display": "DeepSeek V4.1 Flash (free)",
+      "backend": "opencode",
+      "model": "opencode/deepseek-v4.1-flash-free",
+      "timeout": 300
+    },
+    {
+      "key": "muse-ember-1.1-free",
+      "display": "Muse Ember 1.1 (free)",
+      "backend": "opencode",
+      "model": "opencode/muse-ember-1.1-free",
+      "timeout": 300
+    },
+    {
+      "key": "subq-savant-1.4-free",
+      "display": "SubQ Savant 1.4 (free)",
+      "backend": "opencode",
+      "model": "opencode/subq-savant-1.4-free",
+      "timeout": 300
+    },
+    {
+      "key": "ornith-1.5-9b",
+      "display": "Ornith 1.5 9B (local Ollama, think off)",
+      "backend": "codex-ollama",
+      "model": "ornith-1.5:9b",
+      "timeout": 1800,
+      "think": false,
+      "ollama_context": 65536
+    }
+  ]
+}

@@ -1,0 +1,95 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 0,
+    "apex_commands": {},
+    "apex_used": false,
+    "skill_md_mentions": 0
+  },
+  "arm": "without",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 14.11,
+      "provider_error": null,
+      "rc": 0,
+      "timed_out": false
+    }
+  ],
+  "backend": "opencode",
+  "cleanup_removed": [],
+  "completed": true,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_does_not_mutate_input_and_returns_tuples": true,
+    "hidden_drops_empty_and_reversed": true,
+    "hidden_duplicate_and_float_intervals": true,
+    "hidden_rejects_malformed_intervals": true,
+    "hidden_total_covered_consistent": true,
+    "hidden_touching_intervals_merge": true,
+    "hidden_unsorted_overlapping_and_nested": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "simple",
+  "display": "DeepSeek V4.1 Flash (free)",
+  "duration_s": 14.11,
+  "events": 23,
+  "grade": {
+    "completed": true,
+    "criteria": {
+      "hidden_does_not_mutate_input_and_returns_tuples": true,
+      "hidden_drops_empty_and_reversed": true,
+      "hidden_duplicate_and_float_intervals": true,
+      "hidden_rejects_malformed_intervals": true,
+      "hidden_total_covered_consistent": true,
+      "hidden_touching_intervals_merge": true,
+      "hidden_unsorted_overlapping_and_nested": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 9,
+    "score": 1.0,
+    "task": "simple-interval-merge",
+    "total": 9
+  },
+  "grade_completed": true,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
+  "log_chars": 24027,
+  "log_gz": "bench/results/logs/deepseek-v4.1-flash-free__without__simple-interval-merge.log.gz",
+  "model": "opencode/deepseek-v4.1-flash-free",
+  "model_key": "deepseek-v4.1-flash-free",
+  "rc": 0,
+  "reply": "Fixed `intervals.py`. Changes:\n\n- **Validation first**: every item must be a `tuple`/`list` of exactly two non-`bool` `int`/`float` values, otherwise `ValueError`. This runs before filtering, so malformed items are rejected even if they would have been dropped.\n- **Drops empty/reversed ranges** (`start >= end`) before merging.\n- **Merges touching intervals** by changing the overlap check from `start < last_end` to `start <= last_end`, so `(1, 3)` + `(3, 5)` \u2192 `(1, 5)`.\n- **No mutation**: a new validated list is built, then sorted; the input is only iterated over.\n- **`total_covered`** still delegates to `merge_intervals`, keeping the two consistent (returns `0` for empty or all-empty input).\n\nAll existing tests pass, and spot checks confirm touching merges, mixed `int`/`float`, tuple/list inputs, non-mutation, and `ValueError` for bad pairs (including `bool`s).",
+  "reply_chars": 873,
+  "run_id": "deepseek-v4.1-flash-free__without__simple-interval-merge",
+  "score": 1.0,
+  "steps": 6,
+  "task": "simple-interval-merge",
+  "task_title": "Interval merge bugfix",
+  "timed_out": false,
+  "timeout_s": 300,
+  "timestamp": 1797641749.491,
+  "tokens": {
+    "cache_read": 43264,
+    "cache_write": 0,
+    "input": 5207,
+    "output": 1830,
+    "reasoning": 752,
+    "total": 51053
+  },
+  "tool_count": 9,
+  "tool_names": {
+    "glob": 2,
+    "read": 2,
+    "shell": 4,
+    "write": 1
+  },
+  "total_tokens": 51053
+}
