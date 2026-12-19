@@ -38,7 +38,7 @@ Hidden criteria count includes the task's hidden tests plus the candidate suite 
 ### Incomplete data
 
 - Infrastructure/provider errors excluded from aggregates: `deepseek-v4.1-flash-free__with__simple-interval-merge`, `deepseek-v4.1-flash-free__without__hard-job-scheduler`, `muse-ember-1.1-free__with__hard-job-scheduler`, `muse-ember-1.1-free__with__simple-interval-merge`, `muse-ember-1.1-free__without__hard-job-scheduler`, `subq-savant-1.4-free__with__hard-job-scheduler`
-- Missing cells: `ornith-1.5-9b/medium-order-pricing/with`, `ornith-1.5-9b/medium-order-pricing/without`, `ornith-1.5-9b/hard-job-scheduler/with`, `ornith-1.5-9b/hard-job-scheduler/without`, `ornith-1.5-9b/hard-ledger-replay/with`, `inkling-2-mini/hard-job-scheduler/with`, `inkling-2-mini/hard-job-scheduler/without`
+- Missing cells: `ornith-1.5-9b/medium-order-pricing/with`, `ornith-1.5-9b/medium-order-pricing/without`, `ornith-1.5-9b/hard-job-scheduler/with`, `ornith-1.5-9b/hard-job-scheduler/without`, `ornith-1.5-9b/hard-ledger-replay/with`
 
 ## Summary
 
@@ -52,8 +52,8 @@ Hidden criteria count includes the task's hidden tests plus the candidate suite 
 | SubQ Savant 1.4 (free) | `opencode` | without | 100.0% | 100.0% | 100.0% | 100.0% | 100.0% | 90,777 (med 75,797) | 72.3 s (med 57.9 s) | 0 | 5/5 |
 | Ornith 1.5 9B (local Ollama, think off) | `codex-ollama` | with | 50.0% | 94.4% | 50.0% | — | — | 25,284 (med 25,284) | 261.1 s (med 261.1 s) | 0 | 2/5 |
 | Ornith 1.5 9B (local Ollama, think off) | `codex-ollama` | without | 33.3% | 68.5% | 50.0% | — | 0.0% | 43,804 (med 51,576) | 680.3 s (med 887.5 s) | 0 | 3/5 |
-| Inkling 2 Mini (local Ollama, think off) | `codex-ollama` | with | 100.0% | 100.0% | 100.0% | 100.0% | 100.0% | 186,177 (med 166,220) | 557.8 s (med 480.4 s) | 0 | 4/5 |
-| Inkling 2 Mini (local Ollama, think off) | `codex-ollama` | without | 100.0% | 100.0% | 100.0% | 100.0% | 100.0% | 30,637 (med 33,942) | 174.0 s (med 156.8 s) | 0 | 4/5 |
+| Inkling 2 Mini (local Ollama, think off) | `codex-ollama` | with | 80.0% | 100.0% | 100.0% | 100.0% | 50.0% | 254,713 (med 246,456) | 806.9 s (med 694.2 s) | 1 | 5/5 |
+| Inkling 2 Mini (local Ollama, think off) | `codex-ollama` | without | 100.0% | 100.0% | 100.0% | 100.0% | 100.0% | 33,643 (med 34,878) | 183.8 s (med 160.6 s) | 0 | 5/5 |
 
 ## Completion by model
 
@@ -73,8 +73,8 @@ Each cell is criteria passed / total (hidden task tests + candidate suite check 
 | SubQ Savant 1.4 (free) | without | ✓ 9/9 | ✓ 9/9 | ✓ 13/13 | ✓ 10/10 | ✓ 12/12 |
 | Ornith 1.5 9B (local Ollama, think off) | with | ✗ 8/9 | ✓ 9/9 | — | — | — |
 | Ornith 1.5 9B (local Ollama, think off) | without | ✓ 9/9 | ✗ 2/9 | — | — | ✗ 10/12 |
-| Inkling 2 Mini (local Ollama, think off) | with | ✓ 9/9 | ✓ 9/9 | ✓ 13/13 | — | ✓ 12/12 |
-| Inkling 2 Mini (local Ollama, think off) | without | ✓ 9/9 | ✓ 9/9 | ✓ 13/13 | — | ✓ 12/12 |
+| Inkling 2 Mini (local Ollama, think off) | with | ✓ 9/9 | ✓ 9/9 | ✓ 13/13 | ✗ 10/10 timeout | ✓ 12/12 |
+| Inkling 2 Mini (local Ollama, think off) | without | ✓ 9/9 | ✓ 9/9 | ✓ 13/13 | ✓ 10/10 | ✓ 12/12 |
 
 ## Criteria heatmap
 
@@ -88,7 +88,7 @@ Each cell is criteria passed / total (hidden task tests + candidate suite check 
 | Muse Ember 1.1 (free) | 100.0% | 33.3% | 21.3 | 0 | 4 |
 | SubQ Savant 1.4 (free) | 75.0% | 75.0% | 3.5 | 0 | 5 |
 | Ornith 1.5 9B (local Ollama, think off) | 100.0% | 100.0% | 1.0 | 0 | 0 |
-| Inkling 2 Mini (local Ollama, think off) | 100.0% | 100.0% | 8.2 | 0 | 0 |
+| Inkling 2 Mini (local Ollama, think off) | 100.0% | 100.0% | 10.2 | 0 | 0 |
 
 Markers are counted from actual tool-call inputs for OpenCode (and from the Codex transcript for local Ollama); they show whether the installed workflow was touched, not a quality score.
 
@@ -100,7 +100,7 @@ Markers are counted from actual tool-call inputs for OpenCode (and from the Code
 | Muse Ember 1.1 (free) | +0.0 pp | +0.0 pp | 0/0/3 | 0/0/3 | 6.65x | 2.29x |
 | SubQ Savant 1.4 (free) | +0.0 pp | +0.0 pp | 0/0/4 | 0/0/4 | 2.25x | 2.11x |
 | Ornith 1.5 9B (local Ollama, think off) | +16.7 pp | +25.9 pp | 1/1/0 | 1/1/0 | 0.58x | 0.38x |
-| Inkling 2 Mini (local Ollama, think off) | +0.0 pp | +0.0 pp | 0/0/4 | 0/0/4 | 6.08x | 3.20x |
+| Inkling 2 Mini (local Ollama, think off) | -20.0 pp | +0.0 pp | 0/0/5 | 0/1/4 | 7.57x | 4.39x |
 
 Positive completion/criteria deltas favor the with-Apex arm. Wins/losses/ties are task-level comparisons of criteria score (or completion) per model. Token and duration ratios above 1.0 mean the with-Apex arm used more.
 
@@ -118,8 +118,8 @@ Hard tasks carry the Deep-SWE-style algorithmic and multi-module load; each cell
 | SubQ Savant 1.4 (free) | without | 100.0% | 100.0% | 10/10 | 12/12 |
 | Ornith 1.5 9B (local Ollama, think off) | with | — | — | — | — |
 | Ornith 1.5 9B (local Ollama, think off) | without | 83.3% | 0.0% | — | 10/12 |
-| Inkling 2 Mini (local Ollama, think off) | with | 100.0% | 100.0% | — | 12/12 |
-| Inkling 2 Mini (local Ollama, think off) | without | 100.0% | 100.0% | — | 12/12 |
+| Inkling 2 Mini (local Ollama, think off) | with | 100.0% | 50.0% | 10/10 timeout | 12/12 |
+| Inkling 2 Mini (local Ollama, think off) | without | 100.0% | 100.0% | 10/10 | 12/12 |
 
 | Model | Hard completion delta | Hard criteria delta |
 |---|---:|---:|
@@ -127,7 +127,7 @@ Hard tasks carry the Deep-SWE-style algorithmic and multi-module load; each cell
 | Muse Ember 1.1 (free) | +0.0 pp | +0.0 pp |
 | SubQ Savant 1.4 (free) | +0.0 pp | +0.0 pp |
 | Ornith 1.5 9B (local Ollama, think off) | — | — |
-| Inkling 2 Mini (local Ollama, think off) | +0.0 pp | +0.0 pp |
+| Inkling 2 Mini (local Ollama, think off) | -50.0 pp | +0.0 pp |
 
 Hard-task set: `hard-job-scheduler`, `hard-ledger-replay`.
 
@@ -148,8 +148,8 @@ Each run's log, tool inputs and reply are scanned for hidden-test/benchmark path
 | SubQ Savant 1.4 (free) | without | 5 | 5 | — |
 | Ornith 1.5 9B (local Ollama, think off) | with | 2 | 2 | — |
 | Ornith 1.5 9B (local Ollama, think off) | without | 3 | 3 | — |
-| Inkling 2 Mini (local Ollama, think off) | with | 4 | 4 | — |
-| Inkling 2 Mini (local Ollama, think off) | without | 4 | 4 | — |
+| Inkling 2 Mini (local Ollama, think off) | with | 5 | 5 | — |
+| Inkling 2 Mini (local Ollama, think off) | without | 5 | 5 | — |
 
 ## Tokens and duration
 
@@ -167,7 +167,7 @@ Difficulty aggregates average across available model/arm runs; simple has 2 task
 
 - One run per model/arm/task cell (`n=1`), five small synthetic tasks, no confidence intervals: treat differences as observed sample data, not proof of general SWE-bench performance.
 - OpenCode free models are shared/rate-limited endpoints and can change behavior or availability. Provider `free-limit` errors were retried; 6 exhausted cells are excluded from aggregates and listed under Incomplete data (OpenCode coverage: DeepSeek V4.1 Flash (free) 4/5, Muse Ember 1.1 (free) 3/5, SubQ Savant 1.4 (free) 4/5).
-- Local Ollama runs used generous per-model timeout caps. Timeout counts: Ornith 1.5 9B (local Ollama, think off) with: 0/2 timed out at 1800 s; Ornith 1.5 9B (local Ollama, think off) without: 0/3 timed out at 1800 s; Inkling 2 Mini (local Ollama, think off) with: 0/4 timed out at 1800 s; Inkling 2 Mini (local Ollama, think off) without: 0/4 timed out at 1800 s. A timed-out run is scored on partial workspace progress and marked not completed, so a cap can still cut short the slowest small-model runs; token totals are unknown when a Codex run is killed before printing its summary and are shown as —.
+- Local Ollama runs used generous per-model timeout caps. Timeout counts: Ornith 1.5 9B (local Ollama, think off) with: 0/2 timed out at 1800 s; Ornith 1.5 9B (local Ollama, think off) without: 0/3 timed out at 1800 s; Inkling 2 Mini (local Ollama, think off) with: 1/5 timed out at 1800 s; Inkling 2 Mini (local Ollama, think off) without: 0/5 timed out at 1800 s. A timed-out run is scored on partial workspace progress and marked not completed, so a cap can still cut short the slowest small-model runs; token totals are unknown when a Codex run is killed before printing its summary and are shown as —.
 - Local 9B runs used Ollama `think:false` via a loopback shim and `OLLAMA_CONTEXT_LENGTH=65536` for both arms; a default-thinking supplementary run (`hard-ledger-replay` without Apex, 1089 s, 12/12) is archived under `bench/results/archive/ornith-default-thinking/`. Disabling thinking can understate the model's ceiling; this is a harness-specific comparison, not a claim about default-thinking performance.
 - Grading is deterministic and blind to model/arm, but hidden tests encode one reading of each spec; inspect run replies for unusual but valid solutions.
 - OpenCode token totals include cached context tokens; Codex `tokens used` uses a different accounting basis. Within-model with/without ratios are the most meaningful token comparison.
@@ -181,4 +181,4 @@ Difficulty aggregates average across available model/arm runs; simple has 2 task
 
 ## Code quality (manual transcript review)
 
-No meaningful code-quality difference was found between Inkling with and without Apex on the four covered tasks. `medium-order-pricing` final code was byte-identical in both arms; interval code was 35 lines in both; parse-size used equivalent exact-arithmetic implementations (`Decimal` vs `Fraction`); hard-ledger was ~130 lines in both with slightly more top-level validation helpers under Apex. Neither arm added durable repository tests; with-Apex wrote `.apex` tooling/contract artifacts (removed before grading) and a temporary `/tmp` verification script. Full details: [`CODE_QUALITY.md`](CODE_QUALITY.md).
+No meaningful code-quality difference overall between Inkling with and without Apex across the 5 tasks. `medium-order-pricing` final code was byte-identical in both arms; interval code was 35 lines in both; parse-size used equivalent exact-arithmetic implementations (`Decimal` vs `Fraction`); hard-ledger was ~130 lines in both; hard-job was 107 vs 101 lines. One quality gain with Apex: hard-job added 7 regression tests (suite 2 → 9, all passing), while the other four tasks saw no durable test additions in either arm. Hard-job with Apex timed out at 1,803 s while fixing Apex diff/evidence checks even though its workspace scored 10/10; without Apex it finished in 223 s with 10/10. No debug leftovers; all 10 Inkling records leak-clean. Full details: [`CODE_QUALITY.md`](CODE_QUALITY.md). A research-paper-style addendum is in `evals/COMPARATIVE_ANALYSIS.md` §9; the executive model card is `evals/apex-model-card.html`.

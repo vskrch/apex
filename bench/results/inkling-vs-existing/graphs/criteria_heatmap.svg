@@ -106,8 +106,8 @@
 <text x="499.0" y="489.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">9/9  100%</text>
 <rect x="578.0" y="466.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
 <text x="653.0" y="489.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">13/13  100%</text>
-<rect x="732.0" y="466.0" width="150" height="38" rx="5" fill="#e5e7eb" stroke="#ffffff" stroke-width="1"/>
-<text x="807.0" y="489.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">—</text>
+<rect x="732.0" y="466.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="807.0" y="489.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">10/10  100%</text>
 <rect x="886.0" y="466.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
 <text x="961.0" y="489.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">12/12  100%</text>
 <text x="16" y="525.0" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#374151">Inkling 2 Mini (local Ollama, think</text>
@@ -118,8 +118,8 @@
 <text x="499.0" y="531.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">9/9  100%</text>
 <rect x="578.0" y="508.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
 <text x="653.0" y="531.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">13/13  100%</text>
-<rect x="732.0" y="508.0" width="150" height="38" rx="5" fill="#e5e7eb" stroke="#ffffff" stroke-width="1"/>
-<text x="807.0" y="531.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">—</text>
+<rect x="732.0" y="508.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
+<text x="807.0" y="531.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">10/10  100%</text>
 <rect x="886.0" y="508.0" width="150" height="38" rx="5" fill="#8fd3b0" stroke="#ffffff" stroke-width="1"/>
 <text x="961.0" y="531.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111827">12/12  100%</text>
 <text x="16" y="618" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" fill="#6b7280">Cell text: criteria passed / total. Color: red = 0% to green = 100%.</text>

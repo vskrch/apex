@@ -9,43 +9,43 @@
 <line x1="92" y1="408.0" x2="1040" y2="408.0" stroke="#e5e7eb" stroke-width="1"/>
 <text x="82" y="412.0" text-anchor="end" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" fill="#6b7280">0 s</text>
 <line x1="92" y1="336.5" x2="1040" y2="336.5" stroke="#e5e7eb" stroke-width="1"/>
-<text x="82" y="340.5" text-anchor="end" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" fill="#6b7280">180 s</text>
+<text x="82" y="340.5" text-anchor="end" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" fill="#6b7280">210 s</text>
 <line x1="92" y1="265.0" x2="1040" y2="265.0" stroke="#e5e7eb" stroke-width="1"/>
-<text x="82" y="269.0" text-anchor="end" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" fill="#6b7280">360 s</text>
+<text x="82" y="269.0" text-anchor="end" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" fill="#6b7280">420 s</text>
 <line x1="92" y1="193.5" x2="1040" y2="193.5" stroke="#e5e7eb" stroke-width="1"/>
-<text x="82" y="197.5" text-anchor="end" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" fill="#6b7280">540 s</text>
+<text x="82" y="197.5" text-anchor="end" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" fill="#6b7280">630 s</text>
 <line x1="92" y1="122.0" x2="1040" y2="122.0" stroke="#e5e7eb" stroke-width="1"/>
-<text x="82" y="126.0" text-anchor="end" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" fill="#6b7280">720 s</text>
+<text x="82" y="126.0" text-anchor="end" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" fill="#6b7280">840 s</text>
 <line x1="92" y1="408.0" x2="1040" y2="408.0" stroke="#9ca3af" stroke-width="1.2"/>
-<rect x="129.9" y="385.5" width="53.1" height="22.5" rx="4" fill="#2563eb"/>
-<text x="156.5" y="379.5" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#111827">57s</text>
-<rect x="190.6" y="390.3" width="53.1" height="17.7" rx="4" fill="#ea580c"/>
-<text x="217.1" y="384.3" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#111827">45s</text>
+<rect x="129.9" y="388.7" width="53.1" height="19.3" rx="4" fill="#2563eb"/>
+<text x="156.5" y="382.7" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#111827">57s</text>
+<rect x="190.6" y="392.8" width="53.1" height="15.2" rx="4" fill="#ea580c"/>
+<text x="217.1" y="386.8" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#111827">45s</text>
 <text x="186.8" y="426.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#374151">DeepSeek V4.1</text>
 <text x="186.8" y="441.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#374151">Flash (free)</text>
-<rect x="319.5" y="380.5" width="53.1" height="27.5" rx="4" fill="#2563eb"/>
-<text x="346.1" y="374.5" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#111827">69s</text>
-<rect x="380.2" y="396.0" width="53.1" height="12.0" rx="4" fill="#ea580c"/>
-<text x="406.7" y="390.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#111827">30s</text>
+<rect x="319.5" y="384.4" width="53.1" height="23.6" rx="4" fill="#2563eb"/>
+<text x="346.1" y="378.4" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#111827">69s</text>
+<rect x="380.2" y="397.7" width="53.1" height="10.3" rx="4" fill="#ea580c"/>
+<text x="406.7" y="391.7" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#111827">30s</text>
 <text x="376.4" y="426.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#374151">Muse Ember 1.1</text>
 <text x="376.4" y="441.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#374151">(free)</text>
-<rect x="509.1" y="347.4" width="53.1" height="60.6" rx="4" fill="#2563eb"/>
-<text x="535.7" y="341.4" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#111827">153s</text>
-<rect x="569.8" y="379.3" width="53.1" height="28.7" rx="4" fill="#ea580c"/>
-<text x="596.3" y="373.3" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#111827">72s</text>
+<rect x="509.1" y="356.1" width="53.1" height="51.9" rx="4" fill="#2563eb"/>
+<text x="535.7" y="350.1" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#111827">153s</text>
+<rect x="569.8" y="383.4" width="53.1" height="24.6" rx="4" fill="#ea580c"/>
+<text x="596.3" y="377.4" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#111827">72s</text>
 <text x="566.0" y="426.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#374151">SubQ Savant 1.4</text>
 <text x="566.0" y="441.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#374151">(free)</text>
-<rect x="698.7" y="304.3" width="53.1" height="103.7" rx="4" fill="#2563eb"/>
-<text x="725.3" y="298.3" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#111827">261s</text>
-<rect x="759.4" y="137.8" width="53.1" height="270.2" rx="4" fill="#ea580c"/>
-<text x="785.9" y="131.8" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#111827">680s</text>
+<rect x="698.7" y="319.1" width="53.1" height="88.9" rx="4" fill="#2563eb"/>
+<text x="725.3" y="313.1" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#111827">261s</text>
+<rect x="759.4" y="176.4" width="53.1" height="231.6" rx="4" fill="#ea580c"/>
+<text x="785.9" y="170.4" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#111827">680s</text>
 <text x="755.6" y="426.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#374151">Ornith 1.5 9B</text>
 <text x="755.6" y="441.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#374151">(local Ollama,</text>
 <text x="755.6" y="456.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#374151">think off)</text>
-<rect x="888.3" y="186.4" width="53.1" height="221.6" rx="4" fill="#2563eb"/>
-<text x="914.9" y="180.4" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#111827">558s</text>
-<rect x="949.0" y="338.9" width="53.1" height="69.1" rx="4" fill="#ea580c"/>
-<text x="975.5" y="332.9" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#111827">174s</text>
+<rect x="888.3" y="133.3" width="53.1" height="274.7" rx="4" fill="#2563eb"/>
+<text x="914.9" y="127.3" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#111827">807s</text>
+<rect x="949.0" y="345.4" width="53.1" height="62.6" rx="4" fill="#ea580c"/>
+<text x="975.5" y="339.4" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#111827">184s</text>
 <text x="945.2" y="426.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#374151">Inkling 2 Mini</text>
 <text x="945.2" y="441.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#374151">(local Ollama,</text>
 <text x="945.2" y="456.0" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#374151">think off)</text>

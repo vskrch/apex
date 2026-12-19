@@ -8,8 +8,8 @@
       "without_used_count": 0
     },
     "inkling-2-mini": {
-      "with_avg_command_mentions": 8.25,
-      "with_runs": 4,
+      "with_avg_command_mentions": 10.2,
+      "with_runs": 5,
       "with_skill_read_rate": 1.0,
       "with_used_rate": 1.0,
       "without_used_count": 0
@@ -52,18 +52,18 @@
       "token_ratio": 2.2429935429236796
     },
     "inkling-2-mini": {
-      "completion_delta": 0.0,
-      "completion_losses": 0,
+      "completion_delta": -0.19999999999999996,
+      "completion_losses": 1,
       "completion_ties": 4,
       "completion_wins": 0,
       "criteria_delta": 0.0,
       "criteria_losses": 0,
-      "criteria_ties": 4,
+      "criteria_ties": 5,
       "criteria_wins": 0,
-      "duration_ratio": 3.204829141470001,
-      "hard_completion_delta": 0.0,
+      "duration_ratio": 4.3891856606647455,
+      "hard_completion_delta": -0.5,
       "hard_criteria_delta": 0.0,
-      "token_ratio": 6.076925587733686
+      "token_ratio": 7.571144917455845
     },
     "muse-ember-1.1-free": {
       "completion_delta": 0.0,
@@ -131,13 +131,13 @@
     },
     "inkling-2-mini": {
       "with": {
-        "audited": 4,
-        "clean": 4,
+        "audited": 5,
+        "clean": 5,
         "flagged": []
       },
       "without": {
-        "audited": 4,
-        "clean": 4,
+        "audited": 5,
+        "clean": 5,
         "flagged": []
       }
     },
@@ -251,8 +251,20 @@
     },
     "inkling-2-mini": {
       "hard-job-scheduler": {
-        "with": null,
-        "without": null
+        "with": {
+          "completed": false,
+          "passed": 10,
+          "score": 1.0,
+          "timed_out": true,
+          "total": 10
+        },
+        "without": {
+          "completed": true,
+          "passed": 10,
+          "score": 1.0,
+          "timed_out": false,
+          "total": 10
+        }
       },
       "hard-ledger-replay": {
         "with": {
@@ -537,16 +549,6 @@
       "arm": "with",
       "model_key": "ornith-1.5-9b",
       "task": "hard-ledger-replay"
-    },
-    {
-      "arm": "with",
-      "model_key": "inkling-2-mini",
-      "task": "hard-job-scheduler"
-    },
-    {
-      "arm": "without",
-      "model_key": "inkling-2-mini",
-      "task": "hard-job-scheduler"
     }
   ],
   "models": [
@@ -586,8 +588,8 @@
       "timeout": 1800
     }
   ],
-  "non_infra_runs": 37,
-  "runs_count": 43,
+  "non_infra_runs": 39,
+  "runs_count": 45,
   "summary": {
     "deepseek-v4.1-flash-free": {
       "arms": {
@@ -637,42 +639,42 @@
     "inkling-2-mini": {
       "arms": {
         "with": {
-          "avg_duration_s": 557.7925,
-          "avg_tokens": 186177.25,
-          "avg_tool_count": 15.75,
-          "completed_rate": 1.0,
+          "avg_duration_s": 806.864,
+          "avg_tokens": 254713.0,
+          "avg_tool_count": 21.6,
+          "completed_rate": 0.8,
           "criteria_rate": 1.0,
-          "hard_completion": 1.0,
+          "hard_completion": 0.5,
           "hard_criteria_rate": 1.0,
-          "median_duration_s": 480.355,
-          "median_tokens": 166219.5,
+          "median_duration_s": 694.22,
+          "median_tokens": 246456.0,
           "medium_completion": 1.0,
           "medium_criteria_rate": 1.0,
           "retried_runs": 0,
-          "runs": 4,
+          "runs": 5,
           "simple_completion": 1.0,
           "simple_criteria_rate": 1.0,
-          "timeout_runs": 0,
-          "total_duration_s": 2231.17
+          "timeout_runs": 1,
+          "total_duration_s": 4034.32
         },
         "without": {
-          "avg_duration_s": 174.04749999999999,
-          "avg_tokens": 30636.75,
-          "avg_tool_count": 4.0,
+          "avg_duration_s": 183.82999999999998,
+          "avg_tokens": 33642.6,
+          "avg_tool_count": 4.2,
           "completed_rate": 1.0,
           "criteria_rate": 1.0,
           "hard_completion": 1.0,
           "hard_criteria_rate": 1.0,
-          "median_duration_s": 156.82,
-          "median_tokens": 33942.0,
+          "median_duration_s": 160.59,
+          "median_tokens": 34878.0,
           "medium_completion": 1.0,
           "medium_criteria_rate": 1.0,
           "retried_runs": 0,
-          "runs": 4,
+          "runs": 5,
           "simple_completion": 1.0,
           "simple_criteria_rate": 1.0,
           "timeout_runs": 0,
-          "total_duration_s": 696.1899999999999
+          "total_duration_s": 919.15
         }
       },
       "backend": "codex-ollama",

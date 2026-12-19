@@ -6,9 +6,9 @@ Question: does Apex make any observable difference for a capable local open mode
 
 - Model: `inkling-2-mini:latest` via Ollama, backend `codex-ollama`, `think:false` loopback shim, context `32768`, per-run cap `1800 s`.
 - Harness/grading: unchanged from the main benchmark — fresh git fixture, `with` installs Apex via `install.sh --repo <ws> --pointer`, `without` stays pristine, blind deterministic `bench/grade.py`, per-run `leak_audit`.
-- Runs saved in this directory: **8 scored cells** (4 of 5 tasks, both arms). `hard-job-scheduler` with/without was not run (rerun stopped after wall-time cost; listed as Missing cells).
+- Runs saved in this directory: **10 scored cells** (all 5 tasks, both arms, n=1). `hard-job-scheduler` with Apex timed out at 1803 s during the Apex evidence/check loop, though its graded workspace scored 10/10; without Apex it completed in 223 s with 10/10.
 - Full generated report with all 5 models and graphs: [`report.md`](report.md), [`benchmark.json`](benchmark.json), [`graphs/`](graphs/); raw runs/logs: [`runs/`](runs/), [`logs/`](logs/).
-- All 8 Inkling records have a clean `leak_audit` (0 hidden-test/benchmark-path flags).
+- All 10 Inkling records have a clean `leak_audit` (0 hidden-test/benchmark-path flags).
 
 ## Inkling per-cell results
 
@@ -22,17 +22,17 @@ Question: does Apex make any observable difference for a capable local open mode
 | `medium-order-pricing` | without | 13/13 | yes | 67.5 s | 15,336 | 3 | 0 |
 | `hard-ledger-replay` | with | 12/12 | yes | 1,040.2 s | 329,164 | 26 | 14 |
 | `hard-ledger-replay` | without | 12/12 | yes | 153.1 s | 33,006 | 4 | 0 |
-| `hard-job-scheduler` | with | not run | — | — | — | — | — |
-| `hard-job-scheduler` | without | not run | — | — | — | — | — |
+| `hard-job-scheduler` | with | 10/10 | **no (timeout)** | 1,803.2 s | 528,856 | 45 | 18 |
+| `hard-job-scheduler` | without | 10/10 | yes | 223.0 s | 45,666 | 5 | 0 |
 
-Aggregate over the 8 scored cells (`n=1`):
+Aggregate over the 10 scored cells (`n=1`):
 
 | Arm | Completed | Criteria | Tokens avg (median) | Duration avg (median) |
 |---|---:|---:|---:|---:|
-| with Apex | 100.0% | 100.0% | 186,177 (166,220) | 557.8 s (480.4 s) |
-| without Apex | 100.0% | 100.0% | 30,637 (33,942) | 174.0 s (156.8 s) |
+| with Apex | 80.0% | 100.0% | 254,713 (246,456) | 806.9 s (694.2 s) |
+| without Apex | 100.0% | 100.0% | 33,643 (34,878) | 183.8 s (160.6 s) |
 
-**With vs without Apex on Inkling:** completion delta `+0.0 pp`, criteria delta `+0.0 pp`, criteria wins/losses/ties `0/0/4`, token ratio **6.08×**, duration ratio **3.20×**.
+**With vs without Apex on Inkling:** completion delta **−20.0 pp** (one timeout), criteria delta `+0.0 pp`, criteria wins/losses/ties `0/0/5`, completion wins/losses/ties `0/1/4`, token ratio **7.57×**, duration ratio **4.39×**.
 
 ## Comparison with existing open-model runs
 
@@ -43,10 +43,10 @@ Aggregate over the 8 scored cells (`n=1`):
 | SubQ Savant 1.4 (free) | with / without | 100% | 100% | 100%* | 100% | 2.25× | 2.11× |
 | Ornith 1.5 9B (Qwen3.5, local) | with | 8/9, 9/9 | not run | not run | 50% | 0.58× | 0.38× |
 | Ornith 1.5 9B (Qwen3.5, local) | without | 9/9, 2/9 | not run | 10/12 | 33% | — | — |
-| **Inkling 2 Mini (local, 26.4B)** | **with** | **9/9, 9/9** | **13/13** | **12/12** | **100%** | **6.08×** | **3.20×** |
-| **Inkling 2 Mini (local, 26.4B)** | **without** | **9/9, 9/9** | **13/13** | **12/12** | **100%** | — | — |
+| **Inkling 2 Mini (local, 26.4B)** | **with** | **9/9, 9/9** | **13/13** | **12/12, timeout on hard-job (10/10)** | **80%** | **7.57×** | **4.39×** |
+| **Inkling 2 Mini (local, 26.4B)** | **without** | **9/9, 9/9** | **13/13** | **12/12, 10/10** | **100%** | — | — |
 
-\*Some OpenCode free-model cells are excluded as `provider.free-limit` infrastructure errors (see main report). Inkling covers 4/5 tasks (8 cells); `hard-job-scheduler` was not run.
+\*Some OpenCode free-model cells are excluded as `provider.free-limit` infrastructure errors (see main report). Inkling covers all 5 tasks (10 cells).
 
 ## Code quality (with vs without Apex)
 
@@ -56,12 +56,13 @@ A transcript-level source review ([`CODE_QUALITY.md`](CODE_QUALITY.md)) found **
 - `simple-interval-merge`: 35 lines in both arms; only validation style differed (`try/except` vs explicit type/length checks).
 - `simple-parse-size`: equivalent regex + exact-arithmetic implementations (`Decimal` with Apex vs `Fraction` without), both clean and 9/9.
 - `hard-ledger-replay`: ~130 lines in both; with-Apex used slightly more top-level validation helpers; both 12/12.
-- Neither arm added durable repository tests on these four tasks; with-Apex wrote a temporary `/tmp` verification script and `.apex` contract/evidence files that are removed before grading. No debug leftovers or leak-audit hits.
+- `hard-job-scheduler`: 107 vs 101 lines; **with Apex added 7 regression tests** (suite 2 → 9); both scored 10/10, but with-Apex timed out at 1803 s while fixing Apex evidence/check problems (without finished in 223 s).
+- Other four tasks added no durable repository tests; with-Apex wrote a temporary `/tmp` verification script and `.apex` contract/evidence files that are removed before grading. No debug leftovers or leak-audit hits.
 
 ## What this means
 
-- For **Inkling 2 Mini**, Apex produced **no completion or criteria gain** on every task it ran: both arms solved all 4 covered tasks at 100%. It added **6.08× tokens** and **3.20× wall time** on average, with the largest overhead on `medium-order-pricing` (~10× time / ~16× tokens) and `hard-ledger-replay` (~6.8× time / ~10× tokens).
-- This matches the OpenCode free-model pattern (all 24 scored cells 100% both arms; Apex only added 2.2–6.7× tokens), and differs from the weak-Ornith case where Apex turned `simple-parse-size` from 2/9 into a 9/9 completion.
-- Practical reading: on tasks a capable model already solves, Apex is **pure verification overhead**; its plausible real-life benefit is on failure-prone models/tasks (e.g., small 9B models, trap cases such as contradictory AC or weakened tests), which this 5-task suite does not exercise for Inkling.
+- For **Inkling 2 Mini**, code correctness was identical (100% criteria both arms), but **completion fell from 100% to 80%**: Apex hit the 1,800 s cap on `hard-job-scheduler` while its workspace already scored 10/10; it spent the time fighting its own `apex diff`/`apex check` evidence loop after adding tests. Across all five tasks it used **7.57× tokens** and **4.39× wall time**, with the largest overhead on `medium-order-pricing` (~10× time / ~16× tokens) and `hard-ledger-replay` (~6.8× time / ~10× tokens).
+- This mostly matches the OpenCode free-model pattern (all 24 scored cells 100% both arms; Apex only added 2.2–6.7× tokens), and differs from the weak-Ornith case where Apex turned `simple-parse-size` from 2/9 into a 9/9 completion.
+- Practical reading: on tasks a capable model already solves, Apex is **verification overhead and timeout risk**; its plausible real-life benefit is on failure-prone models/tasks (e.g., small 9B models, trap cases such as contradictory AC or weakened tests).
 - **OpenCode Go Beam Contributor** was not included: its route works through the existing OpenCode login, but the isolated harness would need the user's real OpenCode data/credential store, which was declined; isolated Go auth was not set up.
 - **Qwen:** the existing `ornith-1.5:9b` is a Qwen3.5-architecture local model and is included above; a separate local Qwen3.8-27B run was not performed.

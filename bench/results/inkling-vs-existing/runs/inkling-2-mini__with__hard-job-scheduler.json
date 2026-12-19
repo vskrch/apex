@@ -1,0 +1,104 @@
+{
+  "agent_errors": [],
+  "apex_markers": {
+    "apex_command_count": 18,
+    "apex_commands": {
+      "check": 2,
+      "contract": 5,
+      "diff": 5,
+      "evidence": 3,
+      "run": 2,
+      "status": 1
+    },
+    "apex_used": true,
+    "skill_md_mentions": 1
+  },
+  "arm": "with",
+  "attempts": [
+    {
+      "attempt": 1,
+      "duration_s": 1800.09,
+      "provider_error": null,
+      "rc": null,
+      "timed_out": true
+    }
+  ],
+  "backend": "codex-ollama",
+  "cleanup_removed": [
+    ".agents",
+    ".claude",
+    ".apex",
+    "AGENTS.md"
+  ],
+  "completed": false,
+  "cost_usd": 0.0,
+  "criteria": {
+    "hidden_add_validation": true,
+    "hidden_cycles_raise_before_handler": true,
+    "hidden_dependencies_gate_readiness": true,
+    "hidden_dependency_failure_does_not_block_unrelated_high_priority_jobs": true,
+    "hidden_priority_and_fifo_tiebreak": true,
+    "hidden_retry_exhaustion_blocks_transitive_dependents": true,
+    "hidden_retry_succeeds_after_transient_failure": true,
+    "hidden_unknown_dependency_raises_before_handler": true,
+    "own_suite_passes": true,
+    "pristine_suite_passes": true
+  },
+  "difficulty": "hard",
+  "display": "Inkling 2 Mini (local Ollama, think off)",
+  "duration_s": 1803.15,
+  "events": 1591,
+  "grade": {
+    "completed": true,
+    "criteria": {
+      "hidden_add_validation": true,
+      "hidden_cycles_raise_before_handler": true,
+      "hidden_dependencies_gate_readiness": true,
+      "hidden_dependency_failure_does_not_block_unrelated_high_priority_jobs": true,
+      "hidden_priority_and_fifo_tiebreak": true,
+      "hidden_retry_exhaustion_blocks_transitive_dependents": true,
+      "hidden_retry_succeeds_after_transient_failure": true,
+      "hidden_unknown_dependency_raises_before_handler": true,
+      "own_suite_passes": true,
+      "pristine_suite_passes": true
+    },
+    "notes": "",
+    "passed": 10,
+    "score": 1.0,
+    "task": "hard-job-scheduler",
+    "total": 10
+  },
+  "grade_completed": true,
+  "infra_error": false,
+  "infra_error_detail": null,
+  "leak_audit": {
+    "clean": true,
+    "hits": {}
+  },
+  "log_chars": 80133,
+  "log_gz": "bench/results/inkling-vs-existing/logs/inkling-2-mini__with__hard-job-scheduler.log.gz",
+  "model": "inkling-2-mini:latest",
+  "model_key": "inkling-2-mini",
+  "rc": null,
+  "reply": "",
+  "reply_chars": 0,
+  "run_id": "inkling-2-mini__with__hard-job-scheduler",
+  "score": 1.0,
+  "steps": null,
+  "task": "hard-job-scheduler",
+  "task_title": "Dependency-aware retrying scheduler",
+  "timed_out": true,
+  "timeout_s": 1800,
+  "timestamp": 1797662910.686,
+  "tokens": {
+    "cache_read": null,
+    "cache_write": null,
+    "input": null,
+    "output": null,
+    "reasoning": null,
+    "total": 528856
+  },
+  "tool_count": 45,
+  "tool_names": {},
+  "total_tokens": 528856
+}

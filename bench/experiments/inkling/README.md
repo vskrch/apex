@@ -37,6 +37,6 @@ python3 bench/analyze.py --runs /tmp/apex-combined-runs \
 
 ## Notes
 
-- Results for 4/5 tasks (8 cells; `hard-job-scheduler` not run) are in `bench/results/inkling-vs-existing/` (`README.md`, `report.md`, `benchmark.json`, `graphs/`, `runs/`, `logs/`).
+- Results for all 5 tasks (10 cells; `hard-job-scheduler` with Apex timed out at 1,803 s though its workspace scored 10/10) are in `bench/results/inkling-vs-existing/` (`README.md`, `report.md`, `CODE_QUALITY.md`, `benchmark.json`, `graphs/`, `runs/`, `logs/`).
 - `opencode-go/beam-contributor` was probed and works with existing OpenCode login, but it was not included here: running it inside the isolated benchmark harness would require pointing the agent at the user's real OpenCode data/credential store, which was declined. The isolated-auth path was not set up.
 - Qwen: the saved main comparison includes `ornith-1.5:9b`, a Qwen3.5-architecture local model. A separate local Qwen3.8-27B run was not performed in this pass.

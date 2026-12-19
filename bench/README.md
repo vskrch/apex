@@ -86,7 +86,7 @@ bench/
 
 ## Focused follow-up: Inkling 2 Mini vs existing models (2026-12-18)
 
-A separate `inkling-2-mini:latest` local run (26.4B, think off, 1800 s cap) covers 4/5 tasks both arms (8 cells; `hard-job-scheduler` unrun): 100% completion and criteria in both arms, with Apex costing 6.08× tokens and 3.20× wall time, matching the ceiling/overhead pattern of the strong OpenCode models. Full data, generated report and graphs: [`results/inkling-vs-existing/README.md`](results/inkling-vs-existing/README.md), [`report.md`](results/inkling-vs-existing/report.md); experiment config: [`experiments/inkling/`](experiments/inkling/README.md).
+A separate `inkling-2-mini:latest` local run (26.4B, think off, 1800 s cap) covers all 5 tasks both arms (10 cells). Criteria are 100% in both arms, but **completion fell from 100% (without) to 80% (with)** because `hard-job-scheduler` with Apex timed out at 1,803 s while its workspace already scored 10/10 (without finished in 223 s). Apex cost 7.57× tokens and 4.39× wall time; code quality was mostly equivalent, with 7 added regression tests on hard-job being the one quality gain (and the source of the check loop that caused the timeout). Full data, generated report and graphs: [`results/inkling-vs-existing/README.md`](results/inkling-vs-existing/README.md), [`report.md`](results/inkling-vs-existing/report.md), [`CODE_QUALITY.md`](results/inkling-vs-existing/CODE_QUALITY.md); experiment config: [`experiments/inkling/`](experiments/inkling/README.md).
 
 ## Add a task
 
