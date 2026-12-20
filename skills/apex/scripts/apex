@@ -1436,6 +1436,17 @@ def cmd_contract_init(args):
     path.write_text(text, encoding="utf-8")
     write_work_json(root, path.with_name("start.json"), redact_obj(initial))
     emit("wrote %s (Mode: %s)" % (path.relative_to(root), canonical))
+    scope_globs = [] if initial["scope"] in ("", "-") else [g.strip() for g in initial["scope"].split(",") if g.strip()]
+    if scope_globs:
+        test_globs = cfg_list(cfg, "test_globs", DEFAULT_TEST_GLOBS)
+        ls_code, ls_out = git(root, "ls-files", "-z")
+        if ls_code == 0 and ls_out:
+            test_files = [p for p in ls_out.split("\0") if p and glob_match(test_globs, p)]
+            if test_files and not any(glob_match(scope_globs, p) for p in test_files):
+                sample_dirs = sorted({(p.split("/", 1)[0] + "/") if "/" in p else p for p in test_files})[:2]
+                suggested = ",".join(scope_globs + sample_dirs)
+                emit("note: --scope excludes test paths (%s); if you will edit tests, re-run contract init --force "
+                     "before editing with --scope %s" % (", ".join(sample_dirs), shlex.quote(suggested)))
     return 0
 
 
@@ -4880,7 +4891,11 @@ def _heal_plan(root, base_arg=None, contract_arg=None, analysis=None, qfindings=
         if rule == "oracle-tampered":
             cmd = "restore locked oracle %s and run apex oracle status" % shlex.quote(fpath)
         elif rule == "scope":
-            cmd = "revert out-of-scope edits in %s or document an approved scope exception in .apex/work/contract.md (do not overwrite start.json)" % fpath
+            cmd = (
+                "revert out-of-scope edits in %s, or under `## Exceptions` in .apex/work/contract.md add "
+                "`- scope %s: <reason> (approved by <approver>)` and re-run `apex check` "
+                "(do not overwrite start.json or invent approval)" % (fpath, fpath)
+            )
         elif rule == "secret":
             cmd = "remove literal secret in %s:%s and run apex secrets --all" % (fpath, fline)
         elif rule == "mutation-left":

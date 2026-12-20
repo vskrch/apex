@@ -17,8 +17,8 @@ All notable changes to Apex are documented here. Versioning tracks [`.claude-plu
 ### Fixed
 - Bootstrap supports full commit pins. Installation rejects empty targets and stages replacements before overwriting files.
 - Routing recognizes agent instructions and task risks, respects active contracts and reuses the status snapshot. The skill now works through one testable behaviour at a time.
-- `cmd_contract_init` autofills `` `<suite command>` `` from `.apex/config.json` `commands.test.run` (rejects `|`/`\n`/`\r`/`` ` ``).
-- `_heal_plan` uses top-level `e.get("full") is True` for `Q2`, never suggests overwriting a row's oracle with an unrelated `fresh_run`, backs up malformed `contract.md` before `--force`, and warns against recursive review when no reviewer is configured.
+- `cmd_contract_init` autofills `` `<suite command>` `` from `.apex/config.json` `commands.test.run` (rejects `|`/`\n`/`\r`/`` ` ``) and prints an advisory note when `--scope` excludes tracked repository test files.
+- `_heal_plan` uses top-level `e.get("full") is True` for `Q2`, never suggests overwriting a row's oracle with an unrelated `fresh_run`, backs up malformed `contract.md` before `--force`, warns against recursive review when no reviewer is configured, and prints the exact `## Exceptions` line format for `BLOCK scope` without encouraging fake approval or `start.json` overwrites.
 - `_search_run_round` runs `mutate` against `{ test_cmd\n} && { oracle_cmd\n}` instead of the tiny visible `test_cmd` alone.
 - `apex quality` detects multi-line JS/TS/Java/Kt/Go empty `catch {}` and collapses `duplicate-block` by `(file1, line1, file2, line2)` pair.
 - `bench/harness.py` catches `IncompleteRead`/`HTTPException`/`OSError` cleanly on Ollama shim teardown; `bench/analyze.py` uses dynamic `simple/medium/hard` counts.

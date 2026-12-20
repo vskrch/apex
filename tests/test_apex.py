@@ -4414,6 +4414,35 @@ class FrontierUpgradeTests(unittest.TestCase):
         st_clean = self.repo.apex("status")
         self.assertIn("re-check with `apex route --task", st_clean.stdout)
 
+    def test_contract_init_warns_when_scope_excludes_tests_and_heal_shows_exception_format(self):
+        self.repo.write("ratelimit/limiter.py", "x = 1\n")
+        self.repo.write("tests/test_limiter.py", "import unittest\n")
+        self.repo.write_config({"version": 1, "commands": {"test": {"run": "python3 -m unittest discover -s tests"}}})
+        self.repo.commit("base")
+        init_narrow = self.repo.apex(
+            "contract", "init", "--mode", "Standard", "--task", "demo", "--scope", "ratelimit/",
+        )
+        self.assertEqual(init_narrow.returncode, 0, init_narrow.stderr)
+        self.assertIn("excludes test paths (tests/)", init_narrow.stdout)
+        self.assertIn("ratelimit/,tests/", init_narrow.stdout)
+        # Re-initializing with tests/ included silences the advisory note.
+        init_wide = self.repo.apex(
+            "contract", "init", "--force", "--mode", "Standard", "--task", "demo", "--scope", "ratelimit/,tests/",
+        )
+        self.assertEqual(init_wide.returncode, 0, init_wide.stderr)
+        self.assertNotIn("excludes test paths", init_wide.stdout)
+        # Narrow scope + test edit produces a heal action with the exact EXCEPTION_RE syntax.
+        self.repo.apex(
+            "contract", "init", "--force", "--mode", "Standard", "--task", "demo", "--scope", "ratelimit/",
+        )
+        self.repo.write("tests/test_limiter.py", "import unittest\n# edited\n")
+        h = json.loads(self.repo.apex("heal", "--json").stdout)
+        scope_cmds = [a["cmd"] for a in h["actions"] if "BLOCK scope tests/test_limiter.py" in a["issue"]]
+        self.assertEqual(len(scope_cmds), 1)
+        self.assertIn("## Exceptions", scope_cmds[0])
+        self.assertIn("- scope tests/test_limiter.py: <reason> (approved by <approver>)", scope_cmds[0])
+        self.assertIn("do not overwrite start.json or invent approval", scope_cmds[0])
+
 
 if __name__ == "__main__":
     unittest.main()
