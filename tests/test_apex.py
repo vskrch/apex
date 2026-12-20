@@ -77,7 +77,8 @@ class Repo:
 
     def commit(self, message="commit"):
         self.git("add", "-A")
-        self.git("commit", "-q", "-m", message)
+        # Detached Git maintenance can race object-store snapshots in these temporary repos.
+        self.git("-c", "maintenance.auto=false", "commit", "-q", "-m", message)
 
     def apex(self, *args, cwd=None, timeout=120, env=None):
         proc = subprocess.run([sys.executable, str(APEX)] + list(args), cwd=str(cwd or self.path),
