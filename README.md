@@ -39,6 +39,10 @@ curl -fsSL https://raw.githubusercontent.com/vskrch/apex/main/bootstrap.sh | bas
 | **DO NOT USE IT** | Typos, comments, formatting, pure Q&A, throwaway prototypes/spikes (use `Fast / Spike` mode or skip); aesthetic/UX/product-taste decisions; small ceiling tasks where your model already scores 100% under tight latency/cost budgets (**2.48×–7.57×** measured token overhead, up to **16.07×** for byte-identical code!); as a substitute for human merge authority or OS container sandboxing. |
 | **HOW IT IMPROVES YOUR STUFF** | 1. **Fake `"tests pass"` → tree-bound `E<n>` receipts** (rejects stale runs, zero-test suites, tree mutation).<br>2. **Weak self-written tests → frozen `apex-oracle` tests + `apex mutate` + `apex search --rounds`** (drove `inkling-2-mini` from 55% → **100% mutation score** on `hard-state-migration` and broke through the `0.8750` single-shot wall on `medium-rate-limiter`!).<br>3. **Silent shortcuts → 25 deterministic diff blocks + diff-scoped `apex quality`** (folded into `apex check`; `HIGH` blocks in Rigorous).<br>4. **Manual thrashing → 3-call core loop** (`status` auto-routes & surfaces matching lessons; `check` auto-runs quality + inline `heal` + `STUCK` loop-breaker + `learn harvest` hints).<br>5. **Confirmation bias → `review-brief` + `review-run`** (strips maker notes, captures fresh read-only subprocess verdict directly).<br>6. **Session amnesia → `.apex/config.json` + `.apex/lessons.md`** (`learn record/prune`, committed with your repo; optional opt-in `templates/apex-hook.json`). |
 
+### Autonomous coding
+
+Give the host agent an outcome and constraints. Apex guides it through one observable behaviour at a time, from a failing test through a working change and review. It reuses the repo’s language, tests and module boundaries. These practices draw on [Matt Pocock’s engineering skills](https://github.com/mattpocock/skills). No additional skill pack, daemon or external service is required. The host supplies execution and any independent reviewer. Missing authority or proof blocks completion.
+
 ### Model-tier guide (from this repo's verified runs)
 
 | Model / Tier | Best used for | Avoid |
@@ -111,7 +115,7 @@ The CLI checks recorded facts. Agents and reviewers still judge whether tests ca
 
 Requirements: `git`, `bash` (3.2+ supported), Python `3.8+`. Everything installs **inside your target repository** (plus an optional checkout under `${XDG_DATA_HOME:-~/.local/share}/apex` used by `bootstrap.sh`).
 
-### One-click install (recommended)
+### One-click install
 
 ```sh
 cd /path/to/your/repo
@@ -122,8 +126,16 @@ curl -fsSL https://raw.githubusercontent.com/vskrch/apex/main/bootstrap.sh | bas
 # Preview first without writing anything
 curl -fsSL https://raw.githubusercontent.com/vskrch/apex/main/bootstrap.sh | bash -s -- --pointer --dry-run
 
-# Pin a reviewed release tag or commit SHA (recommended for teams/CI)
-APEX_REF=<reviewed-sha-or-tag> curl -fsSL https://raw.githubusercontent.com/vskrch/apex/main/bootstrap.sh | bash -s -- --pointer
+# Verify the installed checker from your target repository
+python3 .agents/skills/apex/scripts/apex status
+```
+
+For teams and CI, set `REV` to a reviewed full commit SHA. Pin both the bootstrap script and its checkout. Use a separate `APEX_HOME` when switching to an older or unrelated commit.
+
+```bash
+set -o pipefail
+curl -fsSL "https://raw.githubusercontent.com/vskrch/apex/${REV:?set REV to a reviewed 40-character commit SHA}/bootstrap.sh" |
+  APEX_REF="$REV" bash -s -- --pointer
 ```
 
 ### One-click CI GitHub Action
@@ -155,7 +167,9 @@ jobs:
 git clone https://github.com/vskrch/apex.git ~/.local/share/apex
 cd /path/to/your/repo
 ~/.local/share/apex/install.sh --pointer          # add --copy for Windows checkouts without symlinks
-~/.local/share/apex/install.sh --dry-run --force  # preview upgrade
+git -C ~/.local/share/apex pull --ff-only
+~/.local/share/apex/install.sh --dry-run --force  # inspect conflicts and back up edits first
+~/.local/share/apex/install.sh --force            # replace differing installed files
 ~/.local/share/apex/install.sh --uninstall        # remove skill, link, both agents, pointer blocks (add --purge to remove .apex/)
 ```
 
@@ -221,7 +235,7 @@ Exit codes: `0` ok · `1` check failed or blocking finding · `2` usage or envir
 | `map [--query TEXT] [--budget N] [--json]` | Builds a ranked Python AST (plus JS/TS/Go/Rust/Java regex) symbol, reverse-caller, test-file, and monorepo sub-package map for fast localization |
 | `mutate [--base REF] [--files A,B] [--max N] [--timeout S] [--no-record] [--json] -- CMD…` | Diff-scoped Python AST mutation testing in an isolated copy (`PYTHONDONTWRITEBYTECODE=1`, UTF-8 byte offsets, comment-masked ops); exits `1` if any mutant survives or baseline fails |
 | `search --task TEXT --oracle NAME --oracle-files F1,F2 [-n N] [--rounds K] [--test NAME] [--scope G,G] [--timeout S] [--keep] [--json] -- CMD…` | Runs `N` (1–8, default `3`) independent candidate attempts in isolated snapshot copies with optional failure-feedback repair rounds (`1–5`); `{task}`/`{workspace}`/`{feedback}` substituted cleanly in a single pass; requires passing agent, suite, frozen oracle files, clean `diff --policy-from-base`, and clean diff-scoped mutation; writes redacted logs, `report.json` and `winner.patch` under `.apex/work/search/<run-id>/`; never edits the parent tree |
-| `route [--task TEXT] [--files A,B] [--base REF] [--json]` | Deterministic adaptive router: detects risk triggers (`security-auth`, `payments-data`, `concurrency`, `ci-infra-deps`, `public-api`, `large-diff`, `weak-tests`) and outputs the smallest safe mode (`fast`/`light`/`standard`/`rigorous`), exact minimal commands, budget, and ≤3 matching repo lessons |
+| `route [--task TEXT] [--files A,B] [--base REF] [--json]` | Deterministic adaptive router: detects risk triggers (`agent-config`, `security-auth`, `payments-data`, `concurrency`, `ci-infra-deps`, `public-api`, `large-diff`, `weak-tests`) and outputs the smallest safe mode (`fast`/`light`/`standard`/`rigorous`), respecting active contract mode, suggested steps, budget, and ≤3 matching repo lessons |
 | `quality [--base REF] [--files A,B] [--strict] [--json]` | Diff-scoped codebase quality & standards analyzer: flags `silent-except` (`HIGH`), `mutable-default` (`HIGH`), `function-complex` (`WARN`), `duplicate-block` (`WARN`), and `convention-drift` (`WARN`) on changed code only; `--strict` exits `1` on `HIGH` findings |
 | `learn record\|match\|harvest\|list\|prune [...]` | Structured, evidence-backed self-reinforcing memory in `.apex/lessons.md`: requires existing `E<n>` or `--verified-by`, redacts secrets, deduplicates by signature, harvests resolved failures, prunes dead globs (`--apply`), and auto-surfaces ≤3 matches in `status`, `map`, `route`, and `review-brief` |
 | `heal [--base REF] [--contract P] [--json]` | Self-healing repair planner and stuck-loop breaker: inspects config/diff/quality/evidence blockers, emits exact minimal next command(s), fingerprints blockers in `.apex/work/heal.json`, and flags `STUCK` after 2 identical hits |

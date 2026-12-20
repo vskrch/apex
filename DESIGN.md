@@ -215,12 +215,13 @@ Oracle commands may declare their execution mode inside the backticks: `shell: <
 
 `install.sh [--repo PATH] [--copy] [--pointer] [--force] [--dry-run] [--uninstall [--purge]]`
 
+- `bootstrap.sh` accepts a branch, tag or full commit SHA in `APEX_REF`. Updates require a clean checkout and fast-forward history. A SHA must match HEAD before running the installer.
 - Default repo: the git top-level of the current directory. Writes only inside it. Refuses `$HOME` itself as the repo.
 - Copies `skills/apex/` to `<repo>/.agents/skills/apex/` (read by Codex, Gemini CLI, Cursor and other Agent Skills hosts) and links `<repo>/.claude/skills/apex` → `../../.agents/skills/apex` (`--copy` copies instead, for Windows checkouts).
 - Copies `agents/apex-reviewer.md` and `agents/apex-oracle.md` to `<repo>/.claude/agents/`.
 - Runs `discover --write` using **the package's** `skills/apex/scripts/apex` (never a differing destination script left alone), with the target repo as cwd.
-- An existing different file at a target path is left alone and reported unless `--force`. Re-running is idempotent.
-- `--pointer` adds a marked block (`<!-- apex:start -->` … `end`) to `AGENTS.md` (created if missing) and to `CLAUDE.md` if it exists.
+- An existing different file at a target path is left alone and reported unless `--force`. Each replacement is staged beside its target before swapping. A failed copy preserves that target. Re-running is idempotent.
+- `--pointer` adds a marked block (`<!-- apex:start -->` … `end`) to `AGENTS.md` (created if missing) and to `CLAUDE.md` if it exists. Existing pointer files must be regular files with one link. Managed install directories may not be symlinks.
 - `--uninstall` removes what install created (the skill folder and link, the agent file if unchanged, pointer blocks); keeps `.apex/` unless `--purge`.
 - Prints one line per action and a summary. Never touches `$HOME`, global settings or other tools.
 

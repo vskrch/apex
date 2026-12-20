@@ -3,7 +3,7 @@
 # summary; exits non-zero if any check failed. Every check runs the installer
 # against a temp git repo with HOME pointing at an empty temp dir. Checks use a
 # stand-in package (the repo's skills/ and agents/ plus a fake scripts/apex), so
-# they do not depend on the real apex; the e2e check uses the real apex when present.
+# the end-to-end check always uses the real apex.
 set -u
 
 ROOT=$(cd -P -- "$(dirname -- "$0")/.." && pwd -P)
@@ -320,7 +320,8 @@ t_refuse_escape() {
   rm "$repo/.claude"
   ln -s "$outside/AGENTS.md" "$repo/AGENTS.md"
   run_install "$PKG" "$repo" --pointer
-  [ "$RC" != 0 ] && contains 'outside the repo' && [ ! -e "$outside/AGENTS.md" ]
+  [ "$RC" != 0 ] && contains 'outside the repo' && [ ! -e "$outside/AGENTS.md" ] &&
+    [ ! -e "$repo/.agents" ] && [ ! -e "$repo/.apex" ]
 }
 check 'refuses symlinks that lead outside the repo' t_refuse_escape
 
@@ -425,28 +426,21 @@ check 'a missing package source fails before writing anything' t_copy_failure
 
 # ---- e2e ------------------------------------------------------------------
 
-# Uses the real apex when it is executable, otherwise the stand-in package.
 t_e2e() {
-  local repo=$TMP/e2e pkg=$1 before
+  local repo=$TMP/e2e pkg=$ROOT before
+  [ -x "$pkg/skills/apex/scripts/apex" ] || return 1
   make_repo "$repo"
   run_install "$pkg" "$repo" --pointer
   [ "$RC" = 0 ] || return 1
   python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$repo/.apex/config.json" || return 1
   grep -qx 'work/' "$repo/.apex/.gitignore" || return 1
   [ -L "$repo/.claude/skills/apex" ] || return 1
-  if [ "$pkg" = "$ROOT" ]; then
-    (cd "$repo" && HOME=$HOME_DIR python3 .agents/skills/apex/scripts/apex diff --no-record) || return 1
-  fi
+  (cd "$repo" && HOME=$HOME_DIR python3 .agents/skills/apex/scripts/apex diff --no-record) || return 1
   before=$(snapshot "$repo")
   run_install "$pkg" "$repo" --pointer
   [ "$RC" = 0 ] && [ "$(snapshot "$repo")" = "$before" ]
 }
-if [ -x "$ROOT/skills/apex/scripts/apex" ]; then
-  check 'e2e install with the real apex (run twice, idempotent)' t_e2e "$ROOT"
-else
-  printf 'NOTE e2e uses the stand-in apex: skills/apex/scripts/apex is missing or not executable\n'
-  check 'e2e install with the stand-in apex (run twice, idempotent)' t_e2e "$PKG"
-fi
+check 'e2e install with the real apex (run twice, idempotent)' t_e2e
 
 # ---- repo must be a git top level -----------------------------------------
 
@@ -620,6 +614,71 @@ t_failure_exit() {
 }
 check 'a failed copy is reported and the exit status is non-zero' t_failure_exit
 
+t_invalid_targets() {
+  local repo=$TMP/invalid before
+  make_repo "$repo"
+  mkdir "$repo/.claude"
+  touch "$repo/.claude/skills"
+  before=$(snapshot "$repo")
+  run_install "$PKG" "$repo" --force
+  [ "$RC" != 0 ] && [ "$(snapshot "$repo")" = "$before" ] || return 1
+  rm "$repo/.claude/skills"
+  mkdir "$repo/AGENTS.md"
+  before=$(snapshot "$repo")
+  run_install "$PKG" "$repo" --pointer
+  [ "$RC" != 0 ] && [ "$(snapshot "$repo")" = "$before" ]
+}
+check 'invalid destination types fail before the first write' t_invalid_targets
+
+t_alias() {
+  local repo=$TMP/alias before
+  make_repo "$repo"
+  mkdir -p "$repo/.agents/skills/apex"
+  touch "$repo/.agents/skills/apex/keep"
+  ln -s .agents "$repo/.claude"
+  before=$(snapshot "$repo")
+  run_install "$PKG" "$repo" --force
+  [ "$RC" != 0 ] && [ "$(snapshot "$repo")" = "$before" ]
+}
+check 'aliased skill parents cannot overwrite each other' t_alias
+
+t_pointer_alias() {
+  local repo=$TMP/ptralias before
+  make_repo "$repo"
+  ln -s .agents/skills/apex/SKILL.md "$repo/AGENTS.md"
+  before=$(snapshot "$repo")
+  run_install "$PKG" "$repo" --pointer --force
+  [ "$RC" != 0 ] && [ "$(snapshot "$repo")" = "$before" ]
+}
+check 'a pointer cannot redirect writes into the installed skill' t_pointer_alias
+
+t_config_alias() {
+  local repo=$TMP/configalias before
+  make_repo "$repo"
+  mkdir "$repo/.apex"
+  echo '{}' >"$TMP/external.json"
+  ln "$TMP/external.json" "$repo/.apex/config.json"
+  before=$(snapshot "$repo")
+  run_install "$ROOT" "$repo" --pointer
+  [ "$RC" != 0 ] && [ "$(snapshot "$repo")" = "$before" ] && [ "$(cat "$TMP/external.json")" = '{}' ]
+}
+check 'a hard-linked config is refused before writing' t_config_alias
+
+t_failed_upgrade() {
+  local repo=$TMP/upgrade before
+  make_repo "$repo"
+  run_install "$PKG" "$repo" --pointer
+  [ "$RC" = 0 ] || return 1
+  printf 'local edit\n' >>"$repo/.agents/skills/apex/SKILL.md"
+  before=$(snapshot "$repo")
+  mkdir "$TMP/bincp"
+  printf '#!/bin/sh\nexit 1\n' >"$TMP/bincp/cp"
+  chmod +x "$TMP/bincp/cp"
+  PATH="$TMP/bincp:$PATH" run_install "$PKG" "$repo" --force --pointer
+  [ "$RC" != 0 ] && contains 'FAILED: copy' && [ "$(snapshot "$repo")" = "$before" ]
+}
+check 'failed force upgrade preserves the previous install' t_failed_upgrade
+
 t_partial_copy() {
   local pkg=$TMP/pkg_unread repo=$TMP/unread
   make_pkg "$pkg" apex
@@ -645,6 +704,13 @@ t_purge_usage() {
   [ "$RC" = 2 ] && contains '--purge needs --uninstall' && [ "$(snapshot "$repo")" = "$before" ]
 }
 check '--purge without --uninstall is a usage error' t_purge_usage
+
+t_empty_repo() {
+  local repo=$TMP/emptyrepo
+  make_repo "$repo"
+  (cd "$repo" && run_install "$PKG" '' --dry-run && [ "$RC" = 2 ])
+}
+check 'an empty --repo never defaults to the current checkout' t_empty_repo
 
 t_refuse_root() {
   run_install "$PKG" / --dry-run

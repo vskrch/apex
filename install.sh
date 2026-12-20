@@ -46,10 +46,11 @@ PURGE=0
 while [ $# -gt 0 ]; do
   case $1 in
     --repo)
-      [ $# -ge 2 ] || usage_error '--repo needs a path'
+      [ $# -ge 2 ] && [ -n "$2" ] || usage_error '--repo needs a path'
       REPO_ARG=$2
       shift 2
       ;;
+    --repo=) usage_error '--repo needs a path' ;;
     --repo=*)
       REPO_ARG=${1#--repo=}
       shift
@@ -170,8 +171,15 @@ guard() {
   esac
 }
 
-# guard_in DIR: DIR itself, not just its parent, must be inside the repo.
-guard_in() { guard "$1/x"; }
+# Managed parents must not redirect one install destination onto another.
+guard_in() {
+  local dir=$1
+  guard "$dir/x"
+  while [ "$dir" != "$REPO" ]; do
+    [ ! -L "$dir" ] || die "refusing symlinked install directory: $dir"
+    dir=${dir%/*}
+  done
+}
 
 # ---- tree and file helpers ------------------------------------------------
 
@@ -207,11 +215,32 @@ file_state() {
 }
 
 copy_tree() {
-  rm -rf "$2" && mkdir -p "$(dirname "$2")" && cp -R "$1" "$2" &&
+  cp -R "$1" "$2" &&
     find "$2" \( -name __pycache__ -o -name .DS_Store \) -prune -exec rm -rf {} +
 }
 
-# place_tree SRC DEST: create, or replace under --force, a copy of SRC at DEST.
+# Stage beside the destination. A failed copy must leave the working version intact.
+replace_path() {
+  local dest=$1 tmp
+  shift
+  mkdir -p "$(dirname "$dest")" || return 1
+  tmp=$(mktemp -d "$dest.tmp.XXXXXX") || return 1
+  if "$@" "$tmp/new"; then
+    if [ -e "$dest" ] || [ -L "$dest" ]; then
+      mv "$dest" "$tmp/old" || { rm -rf "$tmp"; return 1; }
+    fi
+    if mv "$tmp/new" "$dest"; then
+      rm -rf "$tmp"
+      return
+    fi
+    if [ -e "$tmp/old" ] || [ -L "$tmp/old" ]; then
+      mv "$tmp/old" "$dest" || die "restore failed; previous version saved at $tmp/old"
+    fi
+  fi
+  rm -rf "$tmp"
+  return 1
+}
+
 place_tree() {
   local src=$1 dest=$2 state
   state=$(tree_state "$src" "$dest")
@@ -219,8 +248,7 @@ place_tree() {
     same:*) same "$dest" ;;
     absent:* | different:1)
       if [ "$state" = absent ]; then plan create "$dest"; else plan replace "$dest"; fi
-      if [ "$DRY" = 0 ] && ! copy_tree "$src" "$dest"; then
-        rm -rf "$dest"
+      if [ "$DRY" = 0 ] && ! replace_path "$dest" copy_tree "$src"; then
         fail "copy to $(rel "$dest")"
       fi
       ;;
@@ -229,51 +257,37 @@ place_tree() {
 }
 
 place_link() {
-  local dest=$1 state=absent
-  if [ -L "$dest" ]; then
-    if [ "$(readlink "$dest")" = "$LINK_TARGET" ]; then state=same; else state=different; fi
-  elif [ -e "$dest" ]; then
-    state=different
+  local dest=$1
+  if [ -L "$dest" ] && [ "$(readlink "$dest")" = "$LINK_TARGET" ]; then
+    same "$dest"
+    return
+  elif [ ! -e "$dest" ] && [ ! -L "$dest" ]; then
+    plan link "$dest"
+  elif [ "$FORCE" = 1 ]; then
+    plan relink "$dest"
+  else
+    left "$dest" 'exists and is not the expected link; use --force to replace'
+    return
   fi
-  case $state:$FORCE in
-    same:*) same "$dest" ;;
-    absent:* | different:1)
-      if [ "$state" = absent ]; then plan link "$dest"; else plan relink "$dest"; fi
-      if [ "$DRY" = 0 ]; then
-        if ! { rm -rf "$dest" && mkdir -p "$(dirname "$dest")" && ln -s "$LINK_TARGET" "$dest"; }; then
-          fail "link $(rel "$dest")"
-        fi
-      fi
-      ;;
-    *) left "$dest" 'exists and is not the expected link; use --force to replace' ;;
-  esac
+  if [ "$DRY" = 0 ] && ! replace_path "$dest" ln -s "$LINK_TARGET"; then
+    fail "link $(rel "$dest")"
+  fi
 }
 
 place_agent_file() {
   local src=$1 dest=$2 state
-  state=$(file_state "$src" "$dest")
   guard "$dest"
+  state=$(file_state "$src" "$dest")
   case $state:$FORCE in
     same:*) same "$dest" ;;
     absent:* | different:1)
-      if [ "$state" = different ] && { [ -L "$dest" ] || [ ! -f "$dest" ]; }; then
-        if [ -L "$dest" ]; then
-          plan replace "$dest"
-          if [ "$DRY" = 0 ]; then
-            if ! { rm -f "$dest" && mkdir -p "$(dirname "$dest")" && cp "$src" "$dest"; }; then
-              fail "replace symlink at $(rel "$dest")"
-            fi
-          fi
-          return
-        fi
+      if [ "$state" = different ] && [ ! -L "$dest" ] && [ ! -f "$dest" ]; then
         left "$dest" 'exists and is not a regular file'
         return
       fi
       if [ "$state" = absent ]; then plan create "$dest"; else plan replace "$dest"; fi
-      if [ "$DRY" = 0 ]; then
-        if ! { mkdir -p "$(dirname "$dest")" && cp "$src" "$dest"; }; then
-          fail "copy to $(rel "$dest")"
-        fi
+      if [ "$DRY" = 0 ] && ! replace_path "$dest" cp "$src"; then
+        fail "copy to $(rel "$dest")"
       fi
       ;;
     *) left "$dest" 'differs from the package; use --force to replace' ;;
@@ -317,6 +331,13 @@ run_apex() {
 
 has_block() { [ -f "$1" ] && grep -qxF "$START_MARK" "$1"; }
 
+guard_regular() {
+  guard "$1"
+  [ ! -L "$1" ] || die "refusing symlinked file: $1"
+  [ ! -e "$1" ] || [ -n "$(find "$1" -prune -type f -links 1 -print)" ] ||
+    die "expected a regular file with one link: $1"
+}
+
 # Append the block. An existing file (even an empty one) gets a blank line
 # before it, so only a file install created is exactly the block. The file's
 # own bytes stay a prefix unless it lacked a final newline.
@@ -347,7 +368,7 @@ block_text() {
 
 add_pointer() {
   local f=$1
-  guard "$f"
+  guard_regular "$f"
   if has_block "$f"; then
     same "$f"
     return
@@ -369,7 +390,7 @@ blocks_complete() {
 remove_pointer() {
   local f=$1 tmp
   has_block "$f" || return 0
-  guard "$f"
+  guard_regular "$f"
   if ! blocks_complete "$f"; then
     warn "$(rel "$f") has a start marker without an end marker; left alone"
     return 0
@@ -381,7 +402,7 @@ remove_pointer() {
   fi
   plan remove-block "$f"
   [ "$DRY" = 1 ] && return 0
-  tmp=$f.apex-tmp.$$
+  tmp=$(mktemp "$f.apex-tmp.XXXXXX") || { fail "stage $(rel "$f")"; return; }
   if awk -v s="$START_MARK" -v e="$END_MARK" '
       skip { if ($0 == e) skip = 0; next }
       $0 == s { skip = 1; held = 0; next }
@@ -412,19 +433,42 @@ warn_shadow() {
 }
 
 do_install() {
+  local dest parent
   [ -d "$SRC_SKILL" ] || die "package is missing skills/$SKILL_NAME: $SRC_SKILL"
   [ -f "$SRC_AGENT" ] || die "package is missing agents/apex-reviewer.md: $SRC_AGENT"
 
-  guard_in "$REPO/.agents/skills"
-  guard_in "$REPO/.claude/skills"
-  guard_in "$REPO/.claude/agents"
+  for dest in "$SKILL_DEST" "$LINK_DEST" "$AGENT_DEST" "$APEX_DIR/config.json"; do
+    parent=${dest%/*}
+    guard_in "$parent"
+    while [ "$parent" != "$REPO" ] && [ ! -d "$parent" ]; do
+      if [ -e "$parent" ] || [ -L "$parent" ]; then
+        fail "copy to $(rel "$dest"): $(rel "$parent") is not a directory"
+        return 0
+      fi
+      parent=${parent%/*}
+    done
+  done
+  for dest in "$APEX_DIR/config.json" "$APEX_DIR/.gitignore" "$APEX_DIR/lessons.md"; do
+    guard_regular "$dest"
+  done
+  for dest in "$AGENT_DEST" "$ORACLE_DEST"; do
+    guard "$dest"
+    [ ! -e "$dest" ] || [ -L "$dest" ] || [ -f "$dest" ] || die "not a regular file: $dest"
+  done
+  if [ "$POINTER" = 1 ]; then
+    guard_regular "$REPO/AGENTS.md"
+    guard_regular "$REPO/CLAUDE.md"
+  fi
   place_tree "$SRC_SKILL" "$SKILL_DEST"
+  [ "$N_FAIL" = 0 ] || return 0
   if [ "$COPY" = 1 ]; then
     place_tree "$SRC_SKILL" "$LINK_DEST"
   else
     place_link "$LINK_DEST"
   fi
+  [ "$N_FAIL" = 0 ] || return 0
   place_agent
+  [ "$N_FAIL" = 0 ] || return 0
   run_apex
   if [ "$POINTER" = 1 ]; then
     add_pointer "$REPO/AGENTS.md"
@@ -466,6 +510,13 @@ do_uninstall() {
   guard_in "$REPO/.agents/skills"
   guard_in "$REPO/.claude/skills"
   guard_in "$REPO/.claude/agents"
+  for d in "$REPO/AGENTS.md" "$REPO/CLAUDE.md"; do
+    if has_block "$d"; then guard_regular "$d"; fi
+  done
+  if [ "$FORCE" = 1 ]; then
+    guard "$AGENT_DEST"
+    guard "$ORACLE_DEST"
+  fi
   ok=0
   if [ -L "$LINK_DEST" ]; then
     if [ "$(readlink "$LINK_DEST")" = "$LINK_TARGET" ]; then ok=1; fi
@@ -480,7 +531,6 @@ do_uninstall() {
     local psrc=$1 pdest=$2
     if [ -e "$pdest" ] || [ -L "$pdest" ]; then
       if [ -f "$psrc" ] && [ "$(file_state "$psrc" "$pdest")" = same ] || [ "$FORCE" = 1 ]; then
-        guard "$pdest"
         remove_path "$pdest"
       else
         left "$pdest" 'differs from the package; use --force to remove'

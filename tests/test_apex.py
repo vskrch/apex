@@ -4111,6 +4111,91 @@ class FrontierUpgradeTests(unittest.TestCase):
         rw = json.loads(self.repo.apex("learn", "match", "--files", "app.py", "--json").stdout)
         self.assertTrue(any("Keep functions small" in ls["rule"] for ls in rw["lessons"]), rw)
 
+    def test_route_respects_agent_instructions_and_active_contract(self):
+        self.repo.write("README.md", "# project\n")
+        self.repo.commit("base")
+        for path in ("AGENTS.md", "sub/CLAUDE.md", ".agents/skills/x/SKILL.md", ".mcp.json"):
+            with self.subTest(path=path):
+                plan = json.loads(self.repo.apex("route", "--files", path, "--json").stdout)
+                self.assertIn("agent-config", plan["risks"])
+                self.assertEqual(plan["mode"], "rigorous")
+        for task in ("upgrade dependencies", "add network access", "change CI/CD"):
+            with self.subTest(task=task):
+                plan = json.loads(self.repo.apex("route", "--task", task, "--json").stdout)
+                self.assertEqual(plan["mode"], "rigorous")
+        self.repo.write("README.md", "revised\n")
+        for mode in ("Standard", "Rigorous"):
+            self.repo.write(".apex/work/contract.md", contract_text(mode=mode))
+            status = json.loads(self.repo.apex("status", "--json").stdout)
+            self.assertEqual(status["route"]["mode"], mode.lower())
+            plan = json.loads(self.repo.apex("route", "--json").stdout)
+            self.assertEqual(plan["commands"][-1], "apex check")
+            self.assertFalse(any("contract init" in c or "apex quality" in c for c in plan["commands"]))
+
+    def test_route_keeps_risk_from_source_instructions_and_contract_task(self):
+        for path in ("skills/apex/SKILL.md", "agents/apex-reviewer.md"):
+            with self.subTest(path=path):
+                plan = json.loads(self.repo.apex("route", "--files", path, "--json").stdout)
+                self.assertEqual(plan["mode"], "rigorous")
+        self.repo.write(".apex/work/contract.md", contract_text(mode="Standard").replace("Task: demo", "Task: fix payments"))
+        plan = json.loads(self.repo.apex("route", "--task", "fix typo", "--files", "README.md", "--json").stdout)
+        self.assertIn("payments-data", plan["risks"])
+        self.assertEqual(plan["mode"], "rigorous")
+
+    def test_route_agent_paths_in_tasks_and_nested_workspaces(self):
+        nested = "sub/.claude/agents/x.md"
+        for path in (nested, "skills/apex/SKILL.md", "agents/apex-reviewer.md"):
+            for args in (("--files", path), ("--task", "fix typo in " + path)):
+                with self.subTest(args=args):
+                    plan = json.loads(self.repo.apex("route", *args, "--json").stdout)
+                    self.assertIn("agent-config", plan["risks"])
+                    self.assertEqual(plan["mode"], "rigorous")
+        self.repo.write(nested, "# Review")
+        self.repo.write(".apex/work/contract.md", contract_text(mode="Standard"))
+        self.assertIn(nested + " requires Rigorous", self.repo.apex("check").stdout)
+
+    def test_route_contract_floor_and_sensitive_path_precedence(self):
+        for path in (".github/workflows/check.yml", "./.circleci/config.yml", "package.json", ".env"):
+            with self.subTest(path=path):
+                plan = json.loads(self.repo.apex("route", "--task", "fix typo in " + path, "--json").stdout)
+                self.assertEqual(plan["mode"], "rigorous")
+        self.repo.write(".apex/work/contract.md", contract_text(mode="Lightweight"))
+        self.repo.write("README.md", "edit\n")
+        self.assertEqual(json.loads(self.repo.apex("status", "--json").stdout)["route"]["mode"], "light")
+        path = "sub/.claude/package.json"
+        self.repo.write(path, '{"scripts":{"build":"echo ok"}}')
+        self.repo.write(".apex/work/contract.md", contract_text(mode="Standard"))
+        self.assertIn(path + " requires Rigorous", self.repo.apex("check").stdout)
+
+    def test_route_includes_existing_diff_and_sensitive_directories(self):
+        for path in (".claude/", ".github/workflows/"):
+            plan = json.loads(self.repo.apex("route", "--task", "fix typo in " + path, "--json").stdout)
+            self.assertEqual(plan["mode"], "rigorous", path)
+        self.repo.write(".apex/work/contract.md", contract_text(mode="Standard"))
+        self.repo.write("sub/.agents/skills/local/SKILL.md", "rules")
+        for args in ((), ("--files", "README.md")):
+            plan = json.loads(self.repo.apex("route", *args, "--json").stdout)
+            self.assertEqual(plan["mode"], "rigorous", args)
+            self.assertIn("agent-config", plan["risks"])
+
+    def test_route_keeps_directory_and_rename_risks(self):
+        self.repo.write_config({"version": 1, "commands": {"test": {"run": "echo ok"}}})
+        self.repo.write("AGENTS.md", "instructions")
+        self.repo.write(".github/workflows/check.yml", "jobs: {}")
+        self.repo.commit("base")
+        for path in ("auth/", "payments/", "migrations/", "sub/queue/"):
+            with self.subTest(path=path):
+                plan = json.loads(self.repo.apex("route", "--files", path, "--json").stdout)
+                self.assertEqual(plan["mode"], "rigorous")
+        self.repo.git("mv", "AGENTS.md", "notes.md")
+        self.repo.git("mv", ".github/workflows/check.yml", "archive.md")
+        for cmd in ("route", "status"):
+            data = json.loads(self.repo.apex(cmd, "--json").stdout)
+            plan = data["route"] if cmd == "status" else data
+            self.assertEqual(plan["mode"], "rigorous")
+            self.assertIn("agent-config", plan["risks"])
+            self.assertIn("ci-infra-deps", plan["risks"])
+
     def test_quality_flags_changed_issues_and_respects_strict_and_conventions(self):
         legacy = (
             "def old_fn(a: int) -> int:\n    try:\n        return a\n    except Exception:\n        pass\n    return 0\n"
@@ -4218,7 +4303,7 @@ class FrontierUpgradeTests(unittest.TestCase):
         self.assertFalse(d1["stuck"])
         joined = " ".join(a["cmd"] for a in d1["actions"])
         self.assertIn("apex discover --write", joined)
-        self.assertIn("APEX-MUTATION", joined)
+        self.assertIn("APEX-" "MUTATION", joined)
         self.assertIn("mutable-default", joined)
         # Second identical heal call triggers STUCK loop breaker.
         h2 = self.repo.apex("heal", "--json")

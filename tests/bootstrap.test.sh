@@ -10,6 +10,7 @@ trap 'rm -rf "${T}"' EXIT
 export HOME="${T}/ho me"
 export XDG_DATA_HOME="${HOME}/.local/share"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+unset APEX_REF
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 export APEX_REC="${T}/rec" APEX_STDIN="${T}/stdin"
 mkdir -p "${HOME}" "${T}/nogit"
@@ -98,6 +99,23 @@ check "offline --uninstall: exits 0" ok
 check "offline --uninstall: no fetch" eq "${H}" "${V2}"
 check "offline --uninstall: runs the installer" eq "${R}" "--uninstall --purge"
 mv "${UP}.away" "${UP}"
+
+# A fresh pin must select the exact older commit, even after main advances.
+updated=${DIR}
+new_dir
+APEX_REF="${V1}" boot --pointer
+check "pin: fresh checkout runs the requested commit" eq "${H}" "${V1}"
+check "pin: installer ran" eq "${R}" "--pointer"
+APEX_REF="${V2}" boot --pointer
+check "pin: upgrade succeeds" ok
+check "pin: upgrade runs installer" eq "${R}" "--pointer"
+check "pin: fast-forward to another commit" eq "${H}" "${V2}"
+APEX_REF="${V1}" boot --dry-run
+check "pin: mismatched preview runs nothing" test ! -e "${APEX_REC}"
+APEX_REF="${V1}" boot
+check "pin: refuses a downgrade" failed
+check "pin: keeps newer checkout" eq "${H}" "${V2}"
+DIR=${updated}
 
 # local uncommitted change
 echo mine >"${DIR}/NOTES"
@@ -209,6 +227,9 @@ check "--purge without --uninstall: no clone" test ! -e "${DIR}"
 boot --repo
 check "--repo without path: exit 2" eq "${RC}" 2
 check "--repo without path: no clone" test ! -e "${DIR}"
+boot --repo=
+check "empty --repo: exit 2 before cloning" eq "${RC}" 2
+check "empty --repo: no clone" test ! -e "${DIR}"
 
 # --help exits 0 without cloning
 new_dir
@@ -231,6 +252,29 @@ check "--uninstall without a checkout: exits 1" eq "${RC}" 1
 check "--uninstall without a checkout: says what to do" has "${T}/out" "no checkout at ${DIR}"
 check "--uninstall without a checkout: clones nothing" test ! -e "${DIR}"
 check "--uninstall without a checkout: runs no installer" test ! -e "${APEX_REC}"
+
+# An index flag can hide local changes from status.
+new_dir
+mkdir -p "${W}/skills/apex/scripts"
+echo original >"${W}/skills/apex/scripts/apex"
+publish checker
+git clone -q "${REPO}" "${DIR}"
+git -C "${DIR}" update-index --assume-unchanged skills/apex/scripts/apex
+echo edited >"${DIR}/skills/apex/scripts/apex"
+APEX_REF=$(git -C "${W}" rev-parse HEAD) boot --pointer
+check "pin: refuses a hidden checker change" failed
+check "pin: modified package never runs" test ! -e "${APEX_REC}"
+
+# A matching HEAD alone does not authenticate an ignored installer.
+new_dir
+git -C "${W}" rm -q install.sh
+echo install.sh >"${W}/.gitignore"
+publish no-installer
+git clone -q "${REPO}" "${DIR}"
+git -C "${W}" show "${V1}:install.sh" >"${DIR}/install.sh"
+APEX_REF=$(git -C "${W}" rev-parse HEAD) boot --pointer
+check "pin: refuses an ignored installer" failed
+check "pin: ignored installer never runs" test ! -e "${APEX_REC}"
 
 # missing git
 new_dir

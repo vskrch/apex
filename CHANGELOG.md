@@ -15,6 +15,8 @@ All notable changes to Apex are documented here. Versioning tracks [`.claude-plu
   - `bench/results/phase2-search-proof/`: oracle-assisted `apex search -n 1 --rounds 2` broke through the `0.8750` single-shot wall on `medium-rate-limiter` (**`ok: true`, `oracle: pass`, `diff: 0/0`, `20/20` mutants killed** in `4m58s`).
 
 ### Fixed
+- Bootstrap supports full commit pins. Installation rejects empty targets and stages replacements before overwriting files.
+- Routing recognizes agent instructions and task risks, respects active contracts and reuses the status snapshot. The skill now works through one testable behaviour at a time.
 - `cmd_contract_init` autofills `` `<suite command>` `` from `.apex/config.json` `commands.test.run` (rejects `|`/`\n`/`\r`/`` ` ``).
 - `_heal_plan` uses top-level `e.get("full") is True` for `Q2`, never suggests overwriting a row's oracle with an unrelated `fresh_run`, backs up malformed `contract.md` before `--force`, and warns against recursive review when no reviewer is configured.
 - `_search_run_round` runs `mutate` against `{ test_cmd\n} && { oracle_cmd\n}` instead of the tiny visible `test_cmd` alone.

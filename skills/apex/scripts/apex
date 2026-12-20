@@ -520,8 +520,7 @@ def load_config(root):
 
 def save_config(root, cfg):
     path = config_path(root)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    _atomic_write_text(path, json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", default_mode=0o600)
 
 
 def cfg_list(cfg, key, default):
@@ -2510,7 +2509,20 @@ def is_full_diff(entry, tree, contract, default_sha, cfg=None, allow_unscoped_ba
     return True
 
 
+AGENT_CONFIG = re.compile(
+    r"(?:^|/)(?:\.(?:claude(?:-plugin)?|agents|cursor/rules|github/instructions)(?:/|$)|agents/[^/]+\.md$|"
+    r"(?:\.mcp\.json|AGENTS(?:\.override)?\.md|CLAUDE\.md|GEMINI\.md|SKILL\.md|opencode\.json|"
+    r"\.(?:cursorrules|windsurfrules|clinerules)|copilot-instructions\.md)$)",
+    re.I)
+
+
+def ci_path(path):
+    return (path + "/").startswith((".github/workflows/", ".github/actions/")) or path in CI_FILES
+
+
 def requires_review(root, base, tree, path):
+    if AGENT_CONFIG.search(path) or ci_path(path):
+        return True
     name = path.rsplit("/", 1)[-1]
     if name == "package.json":
         sections = ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies",
@@ -2545,11 +2557,7 @@ def requires_review(root, base, tree, path):
             return requirements(base) != requirements(tree)
         except (ValueError, AttributeError):
             return True
-    return (path.startswith(".github/workflows/") or path in CI_FILES
-            or path.startswith((".claude/", ".agents/", ".cursor/rules/", ".github/instructions/"))
-            or name in (".mcp.json", "AGENTS.md", "CLAUDE.md", "AGENTS.override.md", "opencode.json",
-                        "copilot-instructions.md")
-            or dependency_manifest(name))
+    return dependency_manifest(name)
 
 
 def evaluate(root, contract, entries, tree, cfg, current_diff=None, base_override=None, paths=None):
@@ -3200,8 +3208,7 @@ def cmd_status(args):
         if data["next"]:
             lines.append("next: " + data["next"][0])
     else:
-        lines.append("contract: none; run: apex contract init")
-        data["next"].append("apex contract init")
+        lines.append("contract: none")
     if tree is None:
         lines.append("evidence: %d entr%s, freshness unknown (incomplete snapshot)" % (
             len(entries), "y" if len(entries) == 1 else "ies"))
@@ -3211,7 +3218,9 @@ def cmd_status(args):
     lines.append("note: gitignored files are not part of the tree id, so changing them leaves evidence fresh")
     data["evidence"] = {"entries": len(entries), "fresh": fresh_count}
     if tree is not None:
-        rplan = _route_plan(root, task_text=contract.task if contract else "", base_arg=None)
+        rplan = _route_plan(root, cfg or {}, contract, sha, tree)
+        if not contract and rplan["mode"] in ("standard", "rigorous"):
+            data["next"].append("apex contract init --mode " + rplan["mode"].title())
         data["route"] = {k: rplan[k] for k in ("mode", "risks", "files", "source_files", "changed_lines", "budget")}
         data["lessons_matched"] = rplan["lessons"]
         hint = " (clean tree; re-check with `apex route --task '…'`)" if (not dirty and not contract) else ""
@@ -4713,50 +4722,51 @@ def cmd_quality(args):
 # ---------------------------------------------------------------- route (adaptive mode sizer)
 
 RISK_TASK_PATTERNS = (
+    ("ci-infra-deps", re.compile(r"\b(?:ci(?:/cd)?|dependencies|dependency|production config\w*|prod config\w*)\b", re.I)),
+    ("agent-config", re.compile(r"\b(?:network access|tool access|mcp)\b", re.I)),
     ("security-auth", re.compile(r"\b(?:auth\w*|login|logout|oauth|jwt|token|session|cookie\w*|rbac|permission\w*|acl|crypto|encrypt\w*|secret\w*|password\w*|credential\w*|idor|tenant|xss|csrf|ssrf|injection)\b", re.I)),
     ("payments-data", re.compile(r"\b(?:payment\w*|billing|invoice\w*|stripe|checkout|charge\w*|refund\w*|ledger|pii|gdpr|migrat\w*|schema|sql|drop\s+table|delet(?:e|ion))\b", re.I)),
     ("concurrency", re.compile(r"\b(?:concurren\w*|thread\w*|async|await|mutex|lock\w*|deadlock|race|atomic|queue|retry|retries|cron|schedul\w*)\b", re.I)),
     ("public-api", re.compile(r"\b(?:public\s+api|breaking\s+change|openapi|graphql|grpc|proto|endpoint\w*|webhook\w*)\b", re.I)),
 )
 RISK_PATH_PATTERNS = (
-    ("security-auth", re.compile(r"(?:^|/)(?:auth|security|crypto|rbac|permissions?|secrets?|login|session)(?:/|_|\.)", re.I)),
-    ("payments-data", re.compile(r"(?:^|/)(?:payments?|billing|invoices?|ledger|migrations?|schema)(?:/|_|\.)", re.I)),
-    ("concurrency", re.compile(r"(?:^|/)(?:queue|scheduler|workers?|concurrency|locks?)(?:/|_|\.)", re.I)),
+    ("security-auth", re.compile(r"(?:^|/)(?:auth|security|crypto|rbac|permissions?|secrets?|login|session)(?:/|_|\.|$)", re.I)),
+    ("payments-data", re.compile(r"(?:^|/)(?:payments?|billing|invoices?|ledger|migrations?|schema)(?:/|_|\.|$)", re.I)),
+    ("concurrency", re.compile(r"(?:^|/)(?:queue|scheduler|workers?|concurrency|locks?)(?:/|_|\.|$)", re.I)),
     ("public-api", re.compile(r"(?:^|/)(?:openapi|schema\.graphql|proto|routes|api/v\d+)", re.I)),
 )
 DOC_EXTS = {".md", ".rst", ".txt", ".adoc"}
 
 
-def _route_plan(root, task_text="", files_arg=None, base_arg=None):
-    cfg = load_config(root) or {}
-    contract = load_optional_contract(root, None)
-    _, base_sha = resolve_base(root, base_arg, contract, cfg, quiet=True)
-    tree = tree_id(root)
+def _route_plan(root, cfg, contract, base_sha, tree, task_text="", files_arg=None):
+    if contract:
+        task_text = (contract.task + "\n" + task_text).strip()
     test_globs = cfg_list(cfg, "test_globs", DEFAULT_TEST_GLOBS)
     protected = cfg_list(cfg, "protected", [])
-    changed_lines = 0
+    # Planned paths supplement the real diff and cannot hide earlier changes.
+    entries = diff_entries(root, base_sha, tree)
+    files = [e.path for e in entries]
+    changed_lines = sum(len(e.added) + len(e.removed) for e in entries)
     if files_arg:
-        files = []
         for raw in files_arg.split(","):
-            s = raw.strip()
-            while s.startswith("./"):
-                s = s[2:]
-            if s and ".." not in s.split("/"):
-                files.append(s)
-    else:
-        entries = diff_entries(root, base_sha, tree)
-        files = [e.path for e in entries]
-        changed_lines = sum(len(e.added) + len(e.removed) for e in entries)
+            path = os.path.normpath(raw.strip())
+            if path != "." and ".." not in path.split("/") and path not in files:
+                files.append(path)
     risks = []
     for label, rx in RISK_TASK_PATTERNS:
         if task_text and rx.search(task_text):
             risks.append(label)
-    for path in files:
+    task_paths = [os.path.normpath(p.rstrip(".")) for p in re.findall(r"[\w./-]+", task_text)
+                  if "." in p or "/" in p or p in ("Dockerfile", "Jenkinsfile")]
+    # Renaming a sensitive file removes the original as well as adding the destination.
+    for path in files + task_paths + [e.old for e in entries if e.old]:
         name = os.path.basename(path)
+        if AGENT_CONFIG.search(path) and "agent-config" not in risks:
+            risks.append("agent-config")
         for label, rx in RISK_PATH_PATTERNS:
             if rx.search(path) and label not in risks:
                 risks.append(label)
-        if (path.startswith(".github/workflows/") or path in CI_FILES or path == STATE + "/config.json"
+        if (ci_path(path) or path == STATE + "/config.json"
                 or name in ("Dockerfile", ".env") or name.startswith(("Dockerfile.", "docker-compose", "compose."))
                 or (name.startswith(".env.") and name not in (".env.example", ".env.sample", ".env.template"))
                 or dependency_manifest(name) or (protected and protected_match(protected, path))):
@@ -4770,35 +4780,43 @@ def _route_plan(root, task_text="", files_arg=None, base_arg=None):
     has_test_cmd = isinstance(test_spec, dict) and isinstance(test_spec.get("run"), str) and bool(test_spec["run"].strip())
     if src_files and not has_test_cmd and "weak-tests" not in risks:
         risks.append("weak-tests")
-    hard_risks = {"security-auth", "payments-data", "concurrency", "ci-infra-deps", "public-api", "large-diff", "weak-tests"}
-    if set(risks) & hard_risks:
+    # A small remaining diff cannot lower the active contract's review requirements.
+    minimum = contract.mode if contract else None
+    if contract and contract.initial:
+        minimum = max(minimum or MODES[0], contract.initial["mode"], key=MODES.index)
+    if risks or minimum == "Rigorous":
         mode = "rigorous"
-        commands = ["apex map --query '<sym>'", "apex oracle lock --files <tests>", "apex run --label AC1 -- <test>",
-                    "apex mutate -- <test>", "apex quality --strict", "apex check", "apex review-run --reviewer <name>"]
-        budget = {"max_apex_calls": 10, "max_attempts_per_failure": 3, "search_rounds": 3}
-    elif docs_only:
-        mode = "fast"
-        commands = ["skip apex ceremony; run focused check if applicable"]
-        budget = {"max_apex_calls": 0, "max_attempts_per_failure": 2, "search_rounds": 1}
-    elif len(src_files) >= 2 or changed_lines > 30:
+    elif minimum == "Standard":
         mode = "standard"
-        commands = ["apex map --query '<sym>'", "apex contract init --mode Standard --scope '<dirs>'",
-                    "apex run --label AC1 -- <test>", "apex quality", "apex check"]
-        budget = {"max_apex_calls": 6, "max_attempts_per_failure": 3, "search_rounds": 2}
-    elif files and changed_lines <= 30:
+    elif docs_only or (not files and re.search(r"\b(?:typo|comment|format|rename|readme|docs?|spike|prototype)\b", task_text, re.I)):
+        mode = "light" if minimum == "Lightweight" else "fast"
+    elif len(src_files) >= 2 or changed_lines > 30 or (task_text and not files):
+        mode = "standard"
+    else:
         mode = "light"
-        commands = ["<focused test> && apex diff --no-record"]
-        budget = {"max_apex_calls": 1, "max_attempts_per_failure": 2, "search_rounds": 1}
-    elif not risks and not files and task_text and re.search(r"\b(?:typo|comment|format|rename|readme|docs?|spike|prototype)\b", task_text, re.I):
-        mode = "fast"
+
+    if mode in ("standard", "rigorous"):
+        commands = ["apex map --budget 8 --query '<sym>'"]
+        if not contract:
+            commands.append("apex contract init --mode %s --scope '<dirs>'" % mode.title())
+        elif mode == "rigorous" and minimum != "Rigorous":
+            commands.append("escalate the active contract to Rigorous")
+        if mode == "rigorous" and not read_oracle_locks(root):
+            commands.append("apex oracle lock --files <tests>")
+        commands.append("apex run --label AC1 -- <test>")
+        if mode == "rigorous":
+            if any(f.endswith(".py") for f in src_files):
+                commands.append("apex mutate -- <test>")
+            commands.append("apex review-run --reviewer <name>" if cfg.get("reviewers") else "apex review-brief")
+        commands.append("apex check")
+        budget = {"max_apex_calls": 10 if mode == "rigorous" else 6, "max_attempts_per_failure": 3,
+                  "search_rounds": 3 if mode == "rigorous" else 2}
+    elif mode == "fast":
         commands = ["skip apex ceremony; run focused check if applicable"]
         budget = {"max_apex_calls": 0, "max_attempts_per_failure": 2, "search_rounds": 1}
     else:
-        mode = "standard" if task_text else "light"
-        commands = (["apex map --query '<sym>'", "apex run --label AC1 -- <test>", "apex check"]
-                    if mode == "standard" else ["<focused test> && apex diff --no-record"])
-        budget = ({"max_apex_calls": 6, "max_attempts_per_failure": 3, "search_rounds": 2}
-                  if mode == "standard" else {"max_apex_calls": 1, "max_attempts_per_failure": 2, "search_rounds": 1})
+        commands = ["<focused test> && apex diff --no-record"]
+        budget = {"max_apex_calls": 1, "max_attempts_per_failure": 2, "search_rounds": 1}
     lessons = _match_lessons(root, files=files, query=task_text, limit=3)
     return {
         "mode": mode, "risks": risks, "files": len(files), "source_files": len(src_files),
@@ -4808,7 +4826,10 @@ def _route_plan(root, task_text="", files_arg=None, base_arg=None):
 
 def cmd_route(args):
     root = find_root()
-    plan = _route_plan(root, task_text=args.task or "", files_arg=args.files, base_arg=args.base)
+    cfg = load_config(root) or {}
+    contract = load_optional_contract(root, None)
+    _, base_sha = resolve_base(root, args.base, contract, cfg, quiet=True)
+    plan = _route_plan(root, cfg, contract, base_sha, tree_id(root), args.task or "", args.files)
     if args.json:
         emit_json(plan)
         return 0
