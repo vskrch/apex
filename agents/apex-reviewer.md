@@ -25,7 +25,7 @@ Standards findings: <...>
 Blocking:
 1. <file:line> <what is wrong> → <what would fix it>
 Should fix: <...>
-Nits: <at most five>
+Nits: <at most three>
 Checks I ran: <command → result>
 ```
 

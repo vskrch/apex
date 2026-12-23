@@ -359,10 +359,10 @@ block_text() {
     i=$((i + 1))
   done
   printf '%s\n' "$START_MARK" '## Engineering quality' ''
-  printf '%s\n' "For non-trivial code changes (features, bugs, refactors, risk triggers, or code review), read \`.agents/skills/$SKILL_NAME/SKILL.md\` and follow it; skip it for Q&A, typos, comments, formatting, or throwaway spikes."
-  printf '%s\n' "For Standard or Rigorous work, start with \`python3 .agents/skills/$SKILL_NAME/scripts/apex status\`; skip it for Fast/Spike or Lightweight changes. Batch apex calls in one shell step."
-  printf '%s\n' 'Risk takes priority over patch size: use Rigorous for privacy, security, payments, or shared data isolation, even for one line.'
-  printf '%s\n' "Before finishing, run \`python3 .agents/skills/$SKILL_NAME/scripts/apex diff --no-record\` for Lightweight work or \`python3 .agents/skills/$SKILL_NAME/scripts/apex check\` for Standard/Rigorous. Report the result or blocker."
+  printf '%s\n' "For engineering work (building, debugging, review, triage, planning, design, handoff, delivery), read \`.agents/skills/$SKILL_NAME/SKILL.md\` and follow the one workflow it routes to; skip it for Q&A, typos, formatting or throwaway snippets."
+  printf '%s\n' "Ordinary changes: test the behaviour, then run \`python3 .agents/skills/$SKILL_NAME/scripts/apex check --diff-only --no-record\` once before finishing. No contract is needed."
+  printf '%s\n' 'Risk takes priority over patch size: use Rigorous when behaviour changes in auth, secrets, payments, personal data, migrations, deletion, concurrency, public APIs, dependencies, CI or agent instructions, even for one line.'
+  printf '%s\n' "Start Rigorous work with \`python3 .agents/skills/$SKILL_NAME/scripts/apex status\`."
   printf '%s\n' "$END_MARK"
 }
 

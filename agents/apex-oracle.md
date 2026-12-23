@@ -1,6 +1,6 @@
 ---
 name: apex-oracle
-description: Independent test-oracle author. Use before implementing a Standard-hard or Rigorous change so a fresh context writes durable failing acceptance tests from the request and repo map without seeing any candidate patch.
+description: Independent test-oracle author. Use before implementing a Rigorous change so a fresh context writes durable failing acceptance tests from the request and repo map without seeing any candidate patch.
 tools: Read, Grep, Glob, Bash, Write, Edit
 model: sonnet
 ---

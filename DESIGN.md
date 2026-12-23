@@ -2,7 +2,7 @@
 
 This file is the contract between the skill text, the `apex` tool, the installer and the eval suite. Change it before changing an interface.
 
-Apex is one repository-scoped engineering system: a concise orchestration skill with triggered references, a single-file deterministic checker, a read-only reviewer agent, a repository-scoped installer and an evaluation suite. Versioning is unified in `.claude-plugin/plugin.json`; the interfaces below are the current contract.
+Apex is one repository-scoped engineering system: a small intent router with one on-demand playbook per workflow, a single-file deterministic checker, a read-only reviewer agent, a repository-scoped installer and an evaluation suite. Versioning is unified in `.claude-plugin/plugin.json`; the interfaces below are the current contract.
 
 ## Layout
 
@@ -10,9 +10,10 @@ Apex is one repository-scoped engineering system: a concise orchestration skill 
 apex/                                   package root = Claude Code plugin root
 ├── .claude-plugin/plugin.json          lets `claude plugin validate` and `claude plugin eval` load the package
 ├── skills/apex/                        the skill; self-contained, copied as one folder
-│   ├── SKILL.md                        orchestration, autonomy, SDLC flow and reference map
-│   ├── references/                     loaded on trigger (planning, context, requirements, verification,
-│   │                                   test-automation, debugging, code-review, security, delivery, loops, repo-config)
+│   ├── SKILL.md                        intent router, effort sizing and standing rules
+│   ├── references/                     one playbook per workflow (implement, debugging, code-review, triage, planning,
+│   │                                   design, explore, handoff, delivery) + specialists (rigorous, verification,
+│   │                                   test-automation, security, requirements, loops, repo-config)
 │   ├── scripts/apex                    deterministic checks (Python 3.8+, stdlib only, one file)
 │   └── templates/                      done-contract.md, lessons.md
 ├── agents/apex-reviewer.md             read-only reviewer subagent (Claude Code)

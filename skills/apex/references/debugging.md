@@ -1,33 +1,45 @@
 # Debugging
 
-Read for a bug, a failing or flaky check, a regression or a production incident. No code change before step 3 has evidence.
+Read when something is broken, failing, flaky or slow. In a live incident, stabilise first (roll back, flag off, shift traffic), then diagnose. If the user asked only for the cause, stop after step 4 and report it.
 
-## Steps
+## 1. Get a command that goes red
 
-1. **Build a tight feedback loop.** Find the smallest command that reproduces the user's exact symptom and record it: `apex run --expect-fail --expect-match '<failure signature>' -- <cmd>` (or `--expect-match` for a pytest/unittest failure line). The loop is ready only when it has already been run, fails on the real symptom, is deterministic, fast and agent-runnable. Minimise it until every remaining element is load-bearing. Intermittent failure: `apex flaky -n 20 --expect-flaky -- <cmd>` to measure the rate and group signatures. If you cannot reproduce it, collect what you can (CI logs, versions, environment, traces) and say so; do not fix blind. In production, stabilise first (rollback, feature flag or traffic shift) before changing code.
-2. **Collect evidence.** Read the full error, stack trace, the code on that path, and `git log -p` for recent changes to it. Compare with a passing case: another input, environment or commit. `git bisect run <cmd>` finds the introducing commit. Separate facts from hypotheses.
-3. **List hypotheses.** Start with the most plausible cause and the cheapest observation that would disprove it. If several explanations fit, choose the experiment that separates them. Check a second path to the same owner before accepting a local fix. Test one at a time, cheapest first: add a log line or assertion, pin one variable, run a single test. Prefix temporary logs with a unique `[DEBUG-<id>]` marker so one grep finds and removes them; keep secrets redacted.
-4. **Fix the cause, not the symptom.** The smallest change that removes the cause. If the same cause can be reached by another path, cover that path too. If there is no correct test seam, say that as a finding instead of writing a change-detector test.
-5. **Prove it.** The reproduction now passes. For a bug, the regression test also failed before the fix (and a forced mutation still makes it fail). For a flaky test, `apex flaky -n 20 -- <cmd>` (or more for rare flakes) shows 0 failures and the test still fails when the behaviour is broken.
-6. **Check for regressions.** Run the full suite for the area and any callers you changed; warnings are findings, not noise. Update the contract evidence and lessons if the cause was surprising.
+Do this before theorising. You need one command, already run, that fails on **the user's exact symptom**, gives the same verdict each time and takes seconds. Try in this order: a failing test at the interface that reaches the bug; a script or HTTP call against a running instance; a CLI run compared with known-good output; a headless browser script; a replayed captured payload; a small harness around the failing path; random inputs; old and new versions run on the same input.
 
-Two fixes that change the same thing in different words count as one attempt. After a second failed attempt, go back to step 3 with the new evidence before trying anything else. After 3 attempts or 5 refine rounds, stop in `BUDGET`/`STUCK` and report what you ruled out.
+Then sharpen it: narrower scope, a more specific assertion, fixed time, seed and network. A quick, obvious error with a clear stack trace needs only the failing test.
 
-## Classifying a flaky or failing test
+- **Intermittent:** raise the failure rate with repetition, load, ordering or narrower timing. `apex flaky -n 20 --expect-flaky -- <cmd>` measures it and groups the failures.
+- **Slow:** measure a baseline with a profiler, timer or query plan. Compare measurements, not impressions.
+- **Cannot reproduce:** do not fix blind. List what you tried and ask for the specific missing thing: environment access, a redacted log or trace, or permission to add temporary instrumentation.
 
-Decide which kind of failure it is before you change anything, and write the class in the contract:
+## 2. Shrink it
 
-| Class | Signs | Fix lives in |
+Remove inputs, config and steps one at a time while it stays red. If it worked before, `git bisect run <cmd>` finds the commit. Compare with a case that passes. Read the whole error and the code on that path.
+
+## 3. Rank causes
+
+Write down two to five possible causes, each with a prediction: "if X, then changing Y makes it pass". Order them by likelihood and cost to check. Show the list if the user is around, but do not wait for them.
+
+## 4. Test one at a time
+
+Prefer a debugger or one targeted probe over logging everything. Change one variable per experiment. Tag temporary logs `[DEBUG-<id>]` so one search removes them, and keep secrets out. You have the cause when you can turn the failure on and off with it and it explains every symptom.
+
+## 5. Fix the cause
+
+1. Turn the minimal reproduction into a regression test at an interface where the real pattern occurs, and see it fail. If no such interface exists, report that as a design finding rather than writing a test that cannot catch the bug.
+2. Make the smallest change that removes the cause. Look for the same mistake on sibling paths.
+3. Check that the test passes, the original full scenario passes, and the relevant suite is green. For a flake, run `apex flaky -n 20 -- <cmd>` or more, and report "0 of N failed", not "fixed for good".
+4. Remove probes. State the cause in the commit or report, and what would have prevented it if that is useful.
+
+Rewording a failed fix is not a new attempt. After two failures go back to step 3 with the new evidence; after three, stop and report what is ruled out.
+
+## Whose fault is a failing test?
+
+| Class | Signs | Fix |
 |---|---|---|
-| Application defect | Wrong result under some timing, data or order; reproducible with the right input | Product code, plus a regression test |
-| Automation defect | Fixed sleeps, races with async UI, shared or leaked test data, order dependence, brittle locators, wrong assertion | Test code |
-| Infrastructure failure | Grid or Sauce Labs session errors, browser or driver crashes, DNS or connection resets, quota limits | CI or infrastructure config; report it, don't mask it in tests |
-| Environmental instability | Passes locally, fails only on a runner, time zone, locale, CPU load or clock | Make the test independent of that variable, or document the limit in lessons |
+| Product defect | Wrong result for some timing, data or order | Product code plus a regression test |
+| Test defect | Fixed sleep, shared data, order dependence, brittle locator | The test |
+| Infrastructure | Runner crash, network, quota, grid session errors | CI or infrastructure; do not hide it in the test |
+| Environment | Fails only for one OS, timezone, locale or load | Make the code or test independent of it |
 
-Evidence for a class: the failure signatures from `apex flaky -- <cmd>`, whether failures follow the test's order (`-p no:randomly`, or `--runInBand` against parallel runs), and whether they follow the machine. A real flake has both a valid pass and a real behaviour failure; a command that only times out, is missing or never passes is not proof of flakiness.
-
-Never "fix" a flake with a longer sleep, a retry, a skip, a quarantine without approval or a looser assertion. Those hide the defect and are blocked by `apex diff`.
-
-## Incident lessons
-
-After an incident, add a blameless impact/timeline/contributing-factors note, tracked actions with owners, and one regression test, gate or runbook update. Record only verified, reusable facts in `.apex/lessons.md`.
+A longer sleep, a retry, a skip or a looser assertion hides the defect. Quarantine needs the user's approval, an owner and an end date.

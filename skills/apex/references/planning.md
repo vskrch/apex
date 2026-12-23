@@ -1,48 +1,43 @@
-# Planning, specs and decisions
+# Planning: grill, spec, tickets
 
-Read for Standard multi-step work, Rigorous work, ambiguous requests, or any change to public behaviour or architecture. Lightweight fixes skip this file.
+Read to stress-test an idea, plan a change, or write a spec or tickets. Do the step the user asked for. Ordinary work needs a few sentences of plan, not a document. Do not start building until the user agrees, unless they already asked for the build.
 
-## Staff-level framing
+## Grill: reach a shared understanding
 
-1. **Find the facts first.** Read the task/spec/ticket, repository rules, matching `lessons.md`, the relevant code, callers, tests, docs and `git log` for conventions. Resolve repository facts yourself with search instead of asking the user. Record what you learned and the assumptions you make.
-2. **State the outcome.** One paragraph: user-visible outcome, non-goals, constraints and how a stranger would check it. If a requirement conflicts with another, quote both and treat it as an ambiguity.
-3. **Design the smallest sound change.** Reuse existing patterns and seams; avoid speculative abstraction, new infrastructure and drive-by cleanup. For a risky, hard-to-reverse or cross-cutting choice, compare one real alternative and record the decision and trade-off in the existing ADR/design/spec or under the contract's `## Rulings` (reserve `## Notes` for non-decision working notes).
-4. **Plan slices, not layers.** Each slice is independently verifiable and ends in runnable code. Prefer a thin end-to-end slice (tracer bullet) that retires the biggest uncertainty, then expand. Keep slice count small (typically 2–5) and list outcome, AC IDs, files or areas, and oracle per slice. For fresh-context implementers add `Interfaces: Consumes/Produces` when the boundary is non-obvious. Add a short `Review Focus`: the 2–3 input classes or edge cases the slice's own tests may not exercise. Parallelise only genuinely independent slices with disjoint write scopes.
+1. Look up every fact yourself first: code, docs, history, a quick experiment. Only decisions go to the user.
+2. Think of the decisions as a tree. In each round, ask only those that can be decided now, not ones that depend on another open answer.
+3. Number the questions. Give each the context it needs and your recommended answer, worded so that "yes" accepts it. Ask the ones that change the outcome first; three to five a round is usually enough.
+4. After each round, say what was settled and what it opens up. Challenge contradictions, vague words and missing cases (failure, permissions, limits, existing data, undo) with a concrete example.
+5. Finish when no open decision would change the result. Summarise the decisions and get a clear yes.
+
+For a light request ("sanity-check this"), one round is enough. If the answer lives in someone else's head, draft them a short questionnaire. If only something runnable can settle a question, use a prototype from `explore.md`.
+
+## Plan
+
+- **Outcome:** what the user will see, what is out of scope, and how a stranger would check it.
+- **Approach:** the smallest change that fits existing patterns. For a costly or irreversible choice, compare one real alternative.
+- **Seams:** the public interfaces where it will be tested. Prefer existing ones, as few and as high as possible.
+- **Slices:** two to five end-to-end steps, the riskiest assumption first, each with the command that proves it.
+- **Risks:** what could break, and how to undo it.
+
+## Spec
+
+Write one when the work spans sessions or people. Synthesize what is already known; do not restart the interview. Use the repo's spec system if it has one. Otherwise:
 
 ```
-## Slices
-- [ ] S1: <end-to-end outcome> (AC1, AC2) — files: <...> — verify: `<command>`
-  Interfaces: Consumes <...> / Produces <...> — Review Focus: <...>
-- [ ] S2: <next outcome> (AC3) — blocked by S1 — verify: `<command>`
+Problem · Solution (both from the user's side) · Behaviours (numbered, checkable, with edge and error cases)
+Decisions and reasons · Testing (seams, what must be proven) · Out of scope · Open questions (owner)
 ```
 
-Before dispatching a plan to another context, have a fresh-context check answer only: which questions or gaps would change the plan? Fix those, then execute.
+Avoid file paths and code that will go stale, except a schema or type that states a decision more precisely than prose.
 
-Keep plans in `.apex/work/contract.md` (`## Slices`) or `.apex/work/notes.md`; they are working state, not durable specs.
+## Tickets
 
-## Ambiguity and decisions
+- Each is a **thin vertical slice**: a complete path through every layer it needs, checkable alone, and small enough for one fresh session. "All the database work" is a layer, not a slice.
+- State what it delivers, its acceptance criteria and **what blocks it**. Preparatory refactoring goes first.
+- One mechanical change across the codebase does not slice vertically. Use expand → migrate in batches → contract.
+- Show the list (title, blocked by, delivers), adjust it with the user, then publish where they want it: the tracker, or one file per ticket. Publishing to a tracker needs their go-ahead.
 
-Classify every open point under `## Ambiguities` in the contract:
+## Too big or foggy to plan
 
-- **Repo fact:** discoverable by reading code, tests, docs, history or running a check. Resolve it yourself.
-- **Assumption:** a reasonable reading where a wrong choice is cheap to reverse. State it, pick the conservative reading, proceed, and name it in the report.
-- **User decision:** equal readings lead to different deliverables, or the choice is expensive/irreversible, or access/permission/product policy is missing. If two criteria cannot both hold, quote them and say plainly in the final reply that they conflict/are contradictory, then state the reading you chose. When questions are needed, work the frontier in rounds: resolve every lookupable fact first, then ask the currently decidable questions numbered, in full sentences, each with a recommended answer phrased so "yes" accepts it, the default if unanswered, and what continues meanwhile. Finish independent work first. Stop asking when the frontier is empty.
-
-Record consequential answers to your own decisions as `Ruling: <what decided> — <why> — <cost if wrong>` under `## Rulings`; do not bury them in prose. Do not stall on small confirmations; do not silently guess product behaviour, pricing, permissions, compatibility promises or data retention. An ambiguity that leaves a required criterion genuinely unverifiable blocks `DONE` unless the user rescopes it.
-
-If the user says "dig deeper", expand the options, evidence and trade-off analysis rather than repeating the existing plan.
-
-## Spec-driven repositories
-
-If the repository already maintains specs, follow its system and vocabulary rather than inventing a second one:
-
-- **OpenSpec-style:** proposal/why/impact + capability deltas (ADDED/MODIFIED/REMOVED requirements with scenarios) + optional design + tasks; apply, verify and archive/merge living specs when done.
-- **Spec Kit-style:** spec (prioritized stories, independent test, measurable success criteria) → plan → tasks → implement → converge by classifying missing/partial/contradicts/unrequested without rewriting intent to fit code.
-- **Kiro/AI-DLC-style:** requirements → design → tasks; for bug fixes capture Current behaviour, Expected behaviour and Unchanged behaviour; use a walking-skeleton first slice when integration risk is high.
-- **No spec system:** the Done Contract criteria and optional `## Slices` are enough. Update existing docs/README/API docs/ADRs in the same change when behaviour or a durable decision changes.
-
-Record only durable intent and decisions; do not copy task history. Update an existing glossary/domain model when terms settle, and reserve ADRs for decisions that are hard to reverse, surprising and involve a real trade-off. When implementation exposes a gap in the spec, add remediation against the original criterion instead of silently editing it.
-
-## Planning gate
-
-Before editing, you should be able to answer: what outcome, which criteria/oracles, what will not change, which files/interfaces are affected, what could go wrong, which slice is first, and which question (if any) is genuinely for the user. Re-plan when new evidence contradicts the plan.
+When even the questions are unclear, do not fake a plan. Keep a short map: the destination, decisions made, open decisions and what each depends on. Settle one at a time by research, prototype or a question round. Once the route is visible, turn the map into a spec.

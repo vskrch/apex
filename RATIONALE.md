@@ -12,7 +12,8 @@ Apex is a repository-scoped engineering system for coding agents. It combines a 
 | Risk overrides size when choosing ceremony | A small auth change needs more care than a large rename. Lightweight stays cheap; Rigorous gets proof and independent review. |
 | Maker is not checker | Independent review starts from a brief with the implementer's notes stripped and the evidence log as facts; review verdicts are bound to tree, contract, base and scope. |
 | Autonomy with an explicit stop set | A staff-level engineer decides reversible technical choices, records rulings, resolves ambiguities from the repository, and asks only for hard boundaries or user-only decisions. |
-| One required artifact, progressive disclosure | `SKILL.md` stays small; 11 focused references load only on trigger; for Standard/Rigorous the Done Contract is the only required task artifact (Lightweight records criteria in the report); existing spec systems are followed rather than duplicated. |
+| Route by intent, load one playbook | One skill covers the whole engineering loop, but a task pays only for `SKILL.md` plus the playbook it needs. Existing spec systems are followed rather than duplicated. |
+| Ordinary work needs no contract | Benchmarks of the earlier workflow showed several times the tokens with no measurable quality gain. Contracts, independent tests and review are now kept for changes with real risk. |
 | Repository-scoped installation | No writes to `$HOME`, global tool configs or other tools; the installer refuses unsafe targets and never runs a differing destination checker. |
 | Local gate plus trusted CI | `apex` checks are honest local evidence, not tamper-proof attestation; CI policy and the checker should come from a trusted base/pinned version. |
 
@@ -44,7 +45,7 @@ Apex builds on ideas from engineering write-ups, open-source skills and standard
 
 ## Deliberate exclusions
 
-- Host-specific hook runtimes, global memory directories, background observers, skill catalogues and multi-skill routers. Apex stays host-neutral and repo-scoped.
+- Host-specific hook runtimes, global memory directories, background observers, and skill catalogues. The router is one skill with internal playbooks, not a set of separately installed skills. Apex stays host-neutral and repo-scoped.
 - Personas, forced brevity/compression styles, auto-start/playwright gates, seeded aesthetic rules and UI design catalogues.
 - A second spec system: repositories keep their own specs/ADRs; the Done Contract and optional `## Slices`/`## Rulings` are the working artifacts.
 - Claims that deterministic tests prove model uplift. Deterministic tests validate the checker; live paired evals measure the skill.

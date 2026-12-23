@@ -5,8 +5,10 @@ Read when committing, opening/updating a pull request, changing CI, migrating da
 ## Commits and pull requests
 
 - Commit only when the user or repository workflow asks. Match repository history conventions; one logical change per commit; include the ticket key where the repo does (`issue_key`). Never commit secrets, generated junk or unrelated edits; never amend/rebase shared history.
-- Draft the PR description from facts, following the repo template (`pr_template`). Without one use: **What and why**, **Acceptance criteria** (trace table from `apex evidence --table`), **How it was tested** (commands and results, what was not run and why), **Risks and follow-ups** (only if any; rollout/rollback for risky changes).
+- Draft the PR description from facts, following the repo template (`pr_template`). Without one use: **What and why**, **Acceptance criteria** (a checklist, or the `apex evidence --table` output when there is a contract), **How it was tested** (commands and results, what was not run and why), **Risks and follow-ups** (only if any; rollout/rollback for risky changes). Lead with what a reviewer needs: a before/after example or screenshot when behaviour is visible, and whether the change is easy to undo.
 - Do not claim tests passed unless the recorded run on the current tree shows it. Pushing, opening/updating a PR, commenting or transitioning a ticket still needs approval unless the user already authorised that exact action.
+
+- When a step needs a person (dashboard, credential, approval), give exact numbered steps with links and how to confirm each one. Never ask for a secret in chat.
 
 ## CI and merge gates
 

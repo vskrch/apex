@@ -1,7 +1,7 @@
 {
   "name": "apex",
   "version": "1.0.0",
-  "description": "Evidence-based engineering workflow for coding agents: autonomy with staff-level judgment, Done Contracts, deterministic diff/evidence gates, independent review, repo map, mutation testing, frozen oracles, and full SDLC guidance.",
+  "description": "One adaptive engineering skill for coding agents: routes to build, debug, review, triage, plan, design, research, handoff or delivery, loads only that playbook, and scales deterministic checks and independent review to risk.",
   "author": {
     "name": "vskrch"
   },

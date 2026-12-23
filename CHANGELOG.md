@@ -4,6 +4,13 @@ All notable changes to Apex are documented here. Versioning tracks [`.claude-plu
 
 ## Unreleased
 
+### Changed: one adaptive skill
+- `SKILL.md` is now an intent router. New playbooks: `implement`, `triage`, `design`, `explore`, `handoff` (replaces `context`) and `rigorous`. `debugging`, `code-review` and `planning` were rewritten.
+- Ordinary work no longer needs a contract: tests, then `apex check --diff-only --no-record`. Contracts, independent tests and review are for risky changes. `apex route` follows this, and a missing test command alone no longer means Rigorous.
+- `apex diff` now catches Python tests disabled by a name prefix and tests that return early, and shows the old and new expectation when assertions change.
+- Fewer false alarms: assertions consolidated into a literal table, platform skips that still run here, and `noqa: F401` in `__init__.py`.
+- `apex evidence` rejects a few oracles known never to fail, such as `git status` and `true`. `apex check --diff-only --no-record` lists quality findings.
+
 ### Added
 - **3-call closed-loop integration (`status` + `check`):** `apex status` automatically prints `route:` (mode, risks, budget, clean-tree re-check hint) + ≤3 matching `lesson:` lines; `apex check` automatically runs diff-scoped `quality` (`HIGH` blocks in `Rigorous` or `--strict-quality`), inline `heal` commands on failure (respecting `--no-record` read-only guarantees and avoiding recursive unconfigured reviewer invocations), and `learn harvest` hints on pass.
 - **`apex learn prune [--apply] [--json]`:** predicate-safe glob pruning (handles `sig` collisions and empty `sig` safely under `guard_state`).

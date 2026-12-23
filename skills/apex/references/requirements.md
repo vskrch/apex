@@ -1,6 +1,6 @@
 # Requirements, tickets and pull requests
 
-Read when the task comes from a Jira ticket, a GitHub or GitLab issue, a written spec, or acceptance criteria.
+Read when the task comes from a ticket, issue or spec with acceptance criteria. For ordinary work, use the criteria as a checklist. The contract steps below apply to Rigorous work.
 
 ## Fetching the source
 
@@ -25,23 +25,4 @@ Read when the task comes from a Jira ticket, a GitHub or GitLab issue, a written
 
 `apex evidence --table` prints the trace table: criterion → status → evidence (command, exit code, fresh or stale). `apex check` is the final local gate. Put the table in the pull request description; include commands run and not run, risks and rollout/rollback only when applicable.
 
-## Commits and pull requests
-
-- Commit only when the user or repository workflow asks. Put the ticket key where the repository's convention puts it: check `git log --oneline -20` and the PR template. The default is `PROJ-123: <imperative summary>`; `issue_key` in `.apex/config.json` holds the key pattern. Never rewrite shared history or commit secrets/unrelated edits.
-- Fill in the repository's PR template (`pr_template` in the config) section by section. Without a template, use:
-
-```
-## What and why
-<two or three sentences, ticket link>
-
-## Acceptance criteria
-<trace table from apex evidence --table>
-
-## How it was tested
-<commands and results; what could not be run and why>
-
-## Risks and follow-ups
-<only if any; rollout and rollback for risk triggers>
-```
-
-- Drafting the description is part of the task. Pushing the branch, opening or updating the pull request, and commenting on or transitioning the ticket each need the user's approval unless explicitly authorised.
+For commits and pull requests, use `delivery.md`.

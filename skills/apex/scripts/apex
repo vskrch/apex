@@ -33,6 +33,7 @@ import sys
 import tempfile
 import threading
 import time
+import warnings
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -1797,6 +1798,112 @@ def is_assertion(text):
         and not TAUTOLOGY_RE.search(text)
 
 
+PLATFORM_SKIP_RE = re.compile(
+    r"""^\s*@(?:unittest\.(?P<unit>skipIf|skipUnless)|pytest\.mark\.skipif)\(\s*"""
+    r"""(?:(?P<attr>sys\.platform|os\.name)\s*(?P<op>==|!=)\s*(?P<q>["'])(?P<value>[\w-]+)(?P=q)"""
+    r"""|sys\.platform\.startswith\(\s*(?P<q2>["'])(?P<prefix>[\w-]+)(?P=q2)\s*\))"""
+    r"""\s*,\s*(?P<reason>reason\s*=\s*)?(?:"[^"\\]*"|'[^'\\]*')\s*,?\s*\)\s*(?:#.*)?$""")
+INIT_REEXPORT_RE = re.compile(r"#\s*noqa:\s*F401\s*$", re.I)
+PY_DEF_RE = re.compile(r"^\s*(?:async\s+)?def\s+(\w+)\s*\(")
+
+
+def platform_skip_runs_here(line):
+    """True for a lone platform condition that leaves the test running on this machine."""
+    m = PLATFORM_SKIP_RE.match(line)
+    # A second positional argument to pytest's skipif is another condition, not a reason.
+    if not m or (not m.group("unit") and not m.group("reason")):
+        return False
+    if m.group("attr"):
+        actual = sys.platform if m.group("attr") == "sys.platform" else os.name
+        condition = (actual == m.group("value")) == (m.group("op") == "==")
+    else:
+        condition = sys.platform.startswith(m.group("prefix"))
+    return condition if m.group("unit") == "skipUnless" else not condition
+
+
+def parse_python(path, text):
+    if not path.endswith(".py"):
+        return None
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            return ast.parse(text)
+    except (SyntaxError, ValueError, RecursionError):
+        return None
+
+
+def disabled_python_tests(entry, module):
+    """(line, message) for tests that this change stops from running or from reaching their assertions."""
+    out = []
+    added_defs = [(ln, m.group(1)) for ln, m in ((ln, PY_DEF_RE.match(t)) for ln, t in entry.added) if m]
+    added_names = {name for _, name in added_defs}
+    fixtures = {n.name for n in (ast.walk(module) if module else ())
+                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and any(getattr(f, "attr", getattr(f, "id", "")) == "fixture"
+                        for f in (getattr(d, "func", d) for d in n.decorator_list))}
+    for _, text in entry.removed:
+        m = PY_DEF_RE.match(text)
+        if not m or not m.group(1).startswith("test") or m.group(1) in added_names:
+            continue
+        for ln, name in added_defs:
+            if name not in fixtures and not name.startswith("test") and m.group(1).lower() in name.lower():
+                out.append((ln, "test renamed so it no longer runs: %s -> %s" % (m.group(1), name)))
+    added_lines = {ln for ln, _ in entry.added}
+    for node in ast.walk(module) if module else ():
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test"):
+            for stmt in node.body[:-1]:
+                if isinstance(stmt, ast.Return) and stmt.lineno in added_lines:
+                    out.append((stmt.lineno, "unconditional return leaves the rest of `%s` unreachable" % node.name))
+                    break
+    return out
+
+
+def literal_case_count(node):
+    """Distinct cases in a literal list or tuple; None when the size is not evident."""
+    if not isinstance(node, (ast.List, ast.Tuple)) or any(isinstance(x, ast.Starred) for x in node.elts):
+        return None
+    try:
+        return len({ast.dump(x) for x in node.elts})
+    except RecursionError:
+        return None
+
+
+TABLE_LINE_RE = re.compile(r"^\s*(?:async\s+)?for\s|\bparametrize\(")
+
+
+def new_table_spans(entry, module):
+    """(first line, last line, cases, case variables) for literal tables this change introduces."""
+    # Editing an existing table earns no credit: its removed assertions were counted once each.
+    if module is None or any(TABLE_LINE_RE.search(t) for _, t in entry.removed):
+        return []
+    added = {ln for ln, _ in entry.added}
+    spans = []
+    for node in ast.walk(module):
+        tables = []
+        if isinstance(node, (ast.For, ast.AsyncFor)):
+            tables.append((node.lineno, node.iter, {n.id for n in ast.walk(node.target) if isinstance(n, ast.Name)}))
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for dec in node.decorator_list:
+                if (isinstance(dec, ast.Call) and isinstance(dec.func, ast.Attribute)
+                        and dec.func.attr == "parametrize" and len(dec.args) >= 2):
+                    names = {w for n in ast.walk(dec.args[0]) if isinstance(n, ast.Constant)
+                             for w in re.findall(r"\w+", str(n.value))}
+                    tables.append((dec.lineno, dec.args[1], names))
+        for line, cases, names in tables:
+            count = literal_case_count(cases) if line in added else None
+            if count is not None:
+                spans.append((node.body[0].lineno, node.body[-1].end_lineno, count, names))
+    return spans
+
+
+def assertion_weight(line, text, spans):
+    """Cases an added assertion covers: one, unless it uses the variable of a new literal table."""
+    words = set(re.findall(r"\w+", text))
+    counts = [count for first, last, count, names in spans
+              if first <= line <= last and (count == 0 or names & words)]
+    return 0 if 0 in counts else max(counts or [1])
+
+
 def retries_expression(text, pos):
     depth = 0
     for i in range(pos, len(text)):
@@ -2084,6 +2191,11 @@ def analyze(root, base_sha, tree, cfg, scope, exceptions, only, policy_sha=None,
                 if m:
                     docs_like = name.lower().endswith((".md", ".rst", ".txt"))
                     sev = WARN if rule in ("suppress-added", "debug-left") and docs_like else BLOCK
+                    if rule == "skip-added" and platform_skip_runs_here(line):
+                        sev = WARN
+                    elif (rule == "suppress-added" and name == "__init__.py" and INIT_REEXPORT_RE.search(line)
+                            and not SUPPRESS_RE.search(INIT_REEXPORT_RE.sub("", line))):
+                        sev = WARN
                     add(sev, rule, path, ln, "%s: %s" % (label, m.group(0).strip()))
             if retry_scope:
                 hit = retry_match(line, allow_kwargs=is_test and not is_test_config)
@@ -2104,16 +2216,22 @@ def analyze(root, base_sha, tree, cfg, scope, exceptions, only, policy_sha=None,
                 if (label, start) not in seen:
                     seen.add((label, start))
                     add(BLOCK, "secret", path, ln, "%s %s" % (label, mask(line[start:end])))
+        module = parse_python(path, text or "") if is_test else None
+        if is_test and path.endswith(".py"):
+            for ln, message in disabled_python_tests(e, module):
+                add(BLOCK, "skip-added", path, ln, message)
         if is_test and e.status in "MR":
             gone = [(ln, t) for ln, t in e.removed if is_assertion(t)]
-            new = [1 for _, t in e.added if is_assertion(t)]
-            if len(gone) > len(new):
+            new = [(ln, t) for ln, t in e.added if is_assertion(t)]
+            spans = new_table_spans(e, module) if gone and new else []
+            if len(gone) > sum(assertion_weight(ln, t, spans) for ln, t in new):
                 shown = " ; ".join(one_line(redact(t.strip()), 60) for _, t in gone[:3])
                 add(BLOCK, "assert-removed", path, gone[0][0],
                     "%d assertion line(s) removed, %d added: %s" % (len(gone), len(new), shown))
-            elif gone and len(new) == len(gone):
+            elif gone and len(new) <= len(gone):
                 add(WARN, "assertion-changed", path, gone[0][0],
-                    "%d assertion line(s) replaced one-for-one; confirm expectations were not weakened" % len(gone))
+                    "%d assertion line(s) replaced; confirm not weakened: %s -> %s" % (
+                        len(gone), one_line(redact(gone[0][1].strip()), 60), one_line(redact(new[0][1].strip()), 60)))
         if text and MARKER in text and not binary:
             docs_like = name.lower().endswith((".md", ".rst", ".txt"))
             sev = WARN if docs_like else BLOCK
@@ -2571,6 +2689,30 @@ def requires_review(root, base, tree, path):
     return dependency_manifest(name)
 
 
+def cannot_fail(oracle_raw):
+    """True for a command that exits 0 whatever the state of the code."""
+    _, body = split_oracle(oracle_raw)
+    if has_unquoted_shell_special(body):
+        return False
+    try:
+        argv = shlex.split(body)
+    except ValueError:
+        return False
+    if argv in (["true"], [":"]):
+        return True
+    if not argv or os.path.basename(argv[0]) != "git":
+        return False
+    args = argv[1:]
+    while args and args[0].startswith("-"):
+        args = args[2:] if args[0] in ("-C", "-c") else args[1:]
+    if not args:
+        return False
+    if args[0] == "log":
+        return all(a.startswith("-") for a in args[1:])  # a named revision or path can be missing
+    return args[0] == "status" or (
+        args[0] == "diff" and not any(a in ("--exit-code", "--check", "--quiet", "--no-index") for a in args))
+
+
 def evaluate(root, contract, entries, tree, cfg, current_diff=None, base_override=None, paths=None):
     by_id = {e.get("id"): e for e in entries}
     order = {key: i for i, key in enumerate(by_id)}
@@ -2629,7 +2771,8 @@ def evaluate(root, contract, entries, tree, cfg, current_diff=None, base_overrid
                 cite = {"id": eid, "cmd": entry.get("cmd", ""), "exit": entry.get("exit"),
                         "ok": bool(entry.get("ok")), "fresh": fresh, "kind": entry.get("kind", ""),
                         "expect": entry.get("expect", "pass"), "full": entry.get("full"),
-                        "mode": entry.get("mode"), "argv": entry.get("argv")}
+                        "mode": entry.get("mode"), "argv": entry.get("argv"),
+                        "expect_match": bool(entry.get("expect_match"))}
                 cited.append(cite)
                 found = len(problems)
                 if not entry.get("ok"):
@@ -2674,6 +2817,10 @@ def evaluate(root, contract, entries, tree, cfg, current_diff=None, base_overrid
                     problems.append("must row has a placeholder oracle")
                 elif not oracle_cmds and (not manual or contract.mode in ("Standard", "Rigorous", None)):
                     problems.append("must row oracle has no executable command")
+            if (satisfied and row.req == "must" and oracle_cmds and all(cannot_fail(c) for c in oracle_cmds)
+                    and not any(c["expect_match"] for c in sat_cited)):
+                problems.append("oracle `%s` cannot fail, so it proves nothing; use a command that exits non-zero "
+                                "when the criterion is unmet, or record it with --expect-match" % oracle_cmds[0])
             if satisfied:
                 for cmd in oracle_cmds:
                     _, body = split_oracle(cmd)
@@ -2898,6 +3045,8 @@ def cmd_check(args):
         if qfindings:
             lines.append("quality: %d high, %d warn%s (run `apex quality`)" % (
                 qhigh_count, qwarn_count, " [BLOCK]" if quality_blocked else ""))
+            lines += cap_lines(["%-4s %s  %s:%d  %s" % (q["severity"], q["rule"], q["file"], q["line"], q["message"])
+                                for q in qfindings], 10)
         if heal is not None:
             for a in heal["actions"][:3]:
                 lines.append("heal: %s -> %s" % (a["issue"], a["cmd"]))
@@ -4795,7 +4944,8 @@ def _route_plan(root, cfg, contract, base_sha, tree, task_text="", files_arg=Non
     minimum = contract.mode if contract else None
     if contract and contract.initial:
         minimum = max(minimum or MODES[0], contract.initial["mode"], key=MODES.index)
-    if risks or minimum == "Rigorous":
+    # Size and missing test commands call for care, not for the full risk process.
+    if set(risks) - {"weak-tests", "large-diff"} or minimum == "Rigorous":
         mode = "rigorous"
     elif minimum == "Standard":
         mode = "standard"
@@ -4806,7 +4956,10 @@ def _route_plan(root, cfg, contract, base_sha, tree, task_text="", files_arg=Non
     else:
         mode = "light"
 
-    if mode in ("standard", "rigorous"):
+    if mode == "standard" and not contract:
+        commands = ["apex map --budget 8 --query '<sym>'", "<focused tests>", "apex check --diff-only --no-record"]
+        budget = {"max_apex_calls": 2, "max_attempts_per_failure": 3, "search_rounds": 2}
+    elif mode in ("standard", "rigorous"):
         commands = ["apex map --budget 8 --query '<sym>'"]
         if not contract:
             commands.append("apex contract init --mode %s --scope '<dirs>'" % mode.title())

@@ -46,7 +46,7 @@ AI coding agents optimize for **producing plausible diffs**, not **proving corre
 - **Weaker/local models needing structured scaffolding** (paired with explicit timeout caps and fast paths) — **not** as an unguarded replacement for frontier models.
 
 ### 2.2 Do NOT use it here (negative ROI)
-- **Typos, comments, formatting-only tweaks, and pure Q&A:** use `Fast / Spike` mode (or skip Apex). Full ceremony measured **2.5×–7.6×** paired tokens (up to **16.1×** on `medium-order-pricing` for **byte-identical code**).
+- **Typos, comments, formatting-only tweaks, and pure Q&A:** use the `Quick` path (or skip Apex). Full ceremony measured **2.5×–7.6×** paired tokens (up to **16.1×** on `medium-order-pricing` for **byte-identical code**).
 - **Throwaway prototypes & exploratory spikes:** when requirements change every 5 minutes and there is no merge target, contracts and mutation loops are pure drag.
 - **Unverifiable taste / UX / product discovery:** aesthetic polish, layout feel, copy tone, naming debates, or choosing *what* to build cannot be measured by AST mutators or exit codes.
 - **Single-file trivial puzzles solved at 100% by your model under tight latency/cost budgets:** on 4 of 5 models in this repo's ceiling benchmark, Apex gave **0% criteria uplift** while costing **2.48×–7.57× tokens**.
@@ -67,7 +67,7 @@ AI coding agents optimize for **producing plausible diffs**, not **proving corre
 
 | Persona | Primary Job | Apex Surfaces |
 |---|---|---|
-| **Solo builder / vibe-coder** | Ship fast without accidentally leaking secrets, breaking old tests, or burning tokens on typos | `Fast / Spike` fast path, `bootstrap.sh --pointer`, `apex diff`, `apex secrets --all` |
+| **Solo builder / vibe-coder** | Ship fast without accidentally leaking secrets, breaking old tests, or burning tokens on typos | `Quick` path, `bootstrap.sh --pointer`, `apex diff`, `apex secrets --all` |
 | **Tech lead / Staff engineer** | Enforce consistent SDLC rigor across humans & multiple coding agents (Claude, Codex, Cursor, opencode) | `.apex/config.json`, `apex-oracle`, `apex mutate`, `apex review-run`, `.github/actions/apex-check` |
 | **AI harness / eval engineer** | Measure honestly whether a skill, prompt, or model tier improves *real* repo outcomes per dollar | `bench/harness.py` (`with`/`without`/`checklist`), `bench/analyze.py` (paired-only), `evals/score.py` |
 | **Security / platform owner** | Ensure PRs cannot weaken CI/policy gates, hide credentials, or bypass protected files | `config-weakened`, `protected`, `oracle-tampered`, `--policy-from-base`, pinned composite Action |
@@ -77,7 +77,7 @@ AI coding agents optimize for **producing plausible diffs**, not **proving corre
 ## 4. Product Goals & Non-Goals
 
 ### Goals
-1. **Risk-proportional ceremony:** pay almost zero overhead on trivial work (`Fast / Spike`, `Lightweight`); apply deep verification (`oracle`, `mutate`, `review-run`) when risk triggers fire.
+1. **Risk-proportional ceremony:** pay almost zero overhead on trivial work (`Quick`, `Normal`); apply deep verification (`oracle`, `mutate`, `review-run`) when risk triggers fire.
 2. **Zero external runtime dependencies:** single-file stdlib Python 3.8+ + Bash 3.2+ installer; works offline on macOS, Linux, and CI runners.
 3. **Host-neutral portability:** one package works with Claude Code, Codex CLI, Gemini CLI, Cursor, opencode, and Aider.
 4. **Honest auditability:** every claim maps to a command, exit code, and redacted `0600` log; unverified items stay `TODO`/`BLOCKED`.
@@ -92,17 +92,12 @@ AI coding agents optimize for **producing plausible diffs**, not **proving corre
 
 ## 5. Lifecycle & Mode Architecture
 
-<p align="center">
-  <img src="docs/diagram-sdlc-modes.svg" alt="Apex 4-mode risk-based SDLC lifecycle and exit states" width="100%">
-</p>
-
 ```mermaid
 flowchart TD
-    Req["Request / Ticket"] --> Mode{"Risk & Size Gate"}
-    Mode -->|"Typo / comment / spike / <=20L green"| Fast["Fast / Spike (no ceremony)"]
-    Mode -->|"<=30L low risk, effective tests"| Light["Lightweight (criteria + test + diff)"]
-    Mode -->|"Normal feature / bug / refactor"| Std["Standard (map -> contract -> run -> diff -> review)"]
-    Mode -->|"Risk trigger / >300L / weak tests"| Rig["Rigorous (oracle lock + mutate + neg proof + review-run)"]
+    Req["Request / Ticket"] --> Mode{"Risk"}
+    Mode -->|"Small, clear, reversible"| Fast["Quick (focused check)"]
+    Mode -->|"Normal feature / bug / refactor"| Std["Normal (tests + check --diff-only)"]
+    Mode -->|"Behaviour change in a risk area"| Rig["Rigorous (contract + oracle lock + mutate + neg proof + review-run)"]
     Std --> Gate{"apex check"}
     Rig --> Gate
     Gate -->|"PASS + APPROVE"| Done(["DONE"])

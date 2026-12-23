@@ -2,6 +2,18 @@
 
 This file records what was actually executed against the current working tree, what passed, and what was not run. It is the evidence behind the claims in [`README.md`](README.md). Re-run the commands in [Reproduce](#reproduce) after any change.
 
+## Adaptive skill revamp (2026-12-22)
+
+Local run on macOS with Python 3.15; the new checker tests also ran on 3.9. The sections below this one record the earlier 2026-12-19 pass.
+
+| Check | Result |
+|---|---|
+| `tests/test_adaptive.py`, written independently before the checker change | 39 passed; the same file fails on the previous checker (47 failures, counting subtests) |
+| `test_apex`, `test_evals`, `test_bench`, `test_docs`, `test_promises` | 350 + 72 + 16 + 9 + 8 = 455 passed |
+| `tests/install.test.sh`, `tests/bootstrap.test.sh` | 51 passed; 0 failures |
+
+Not run: any model benchmark of the new workflow, on Claude or elsewhere. Its effect on quality and tokens in real tasks is unmeasured.
+
 ## Environment
 
 | Item | Value |

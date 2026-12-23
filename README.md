@@ -9,7 +9,7 @@
   <img alt="Apex: contract, change, verify, check, review" src="docs/banner-light.svg" width="100%">
 </picture>
 
-**A repository-scoped, zero-dependency engineering system for AI coding agents: risk-scaled SDLC autonomy, Done Contracts, frozen test oracles, AST mutation testing, 25 deterministic gates, and independent cross-model review.**
+**One engineering skill for AI coding agents. It picks the right workflow for the task (build, debug, review, triage, plan, design, research, hand off), loads only that playbook, and scales its checks to the risk.**
 
 [![check](https://github.com/vskrch/apex/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/vskrch/apex/actions/workflows/check.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-00ff9c.svg)](LICENSE)
@@ -23,34 +23,31 @@
 curl -fsSL https://raw.githubusercontent.com/vskrch/apex/main/bootstrap.sh | bash -s -- --pointer
 ```
 
-[One-Click Install](#install-into-a-repository) · [Useful vs Not](#where-apex-is-actually-useful--and-where-not-to-use-it) · [Cartoons & Architecture](#how-apex-stops-agent-shortcuts) · [Modes](#modes-and-lifecycle) · [CLI & Rules](#running-apex-directly) · [Eval Graphs & Numbers](#verified-benchmark--evaluation-results) · [PRD](PRD.md) · [Eval Review](EVAL_REVIEW.md)
+[One-Click Install](#install-into-a-repository) · [Workflows](#one-skill-every-engineering-task) · [Cartoons & Architecture](#how-apex-stops-agent-shortcuts) · [Effort levels](#effort-follows-risk) · [CLI & Rules](#running-apex-directly) · [Eval Graphs & Numbers](#verified-benchmark--evaluation-results) · [PRD](PRD.md) · [Eval Review](EVAL_REVIEW.md)
 
 </div>
 
 ---
 
-## Where Apex IS actually useful — and where NOT to use it
+## One skill, every engineering task
 
-> **Straight answer — no hype:** Apex is **not** a magic prompt that turns a normal model's weights into frontier intelligence. It is a **deterministic anti-shortcut harness and audit system** that catches sloppy behavior, separates test authoring from implementation, and proves claims with tree-bound evidence.
+Ask in plain words. Apex routes by intent and reads one short playbook, not a manual.
 
-| | Details |
-|---|---|
-| **ACTUALLY USEFUL** | Risk-bearing code (auth, RBAC, secrets, payments, PII, migrations, concurrency, public APIs, dependencies, CI/CD, agent configs); unfamiliar multi-module repos (`apex map`); preventing `.skip`/`sleep()`/retries/suppressions/deleted assertions automatically via CI `--policy-from-base`; strengthening weak test suites (`apex oracle lock` + `apex mutate`); compliance/audit trails (`evidence --table`, `review-run`). |
-| **DO NOT USE IT** | Typos, comments, formatting, pure Q&A, throwaway prototypes/spikes (use `Fast / Spike` mode or skip); aesthetic/UX/product-taste decisions; small ceiling tasks where your model already scores 100% under tight latency/cost budgets (**2.48×–7.57×** measured token overhead, up to **16.07×** for byte-identical code!); as a substitute for human merge authority or OS container sandboxing. |
-| **HOW IT IMPROVES YOUR STUFF** | 1. **Fake `"tests pass"` → tree-bound `E<n>` receipts** (rejects stale runs, zero-test suites, tree mutation).<br>2. **Weak self-written tests → frozen `apex-oracle` tests + `apex mutate` + `apex search --rounds`** (drove `inkling-2-mini` from 55% → **100% mutation score** on `hard-state-migration` and broke through the `0.8750` single-shot wall on `medium-rate-limiter`!).<br>3. **Silent shortcuts → 25 deterministic diff blocks + diff-scoped `apex quality`** (folded into `apex check`; `HIGH` blocks in Rigorous).<br>4. **Manual thrashing → 3-call core loop** (`status` auto-routes & surfaces matching lessons; `check` auto-runs quality + inline `heal` + `STUCK` loop-breaker + `learn harvest` hints).<br>5. **Confirmation bias → `review-brief` + `review-run`** (strips maker notes, captures fresh read-only subprocess verdict directly).<br>6. **Session amnesia → `.apex/config.json` + `.apex/lessons.md`** (`learn record/prune`, committed with your repo; optional opt-in `templates/apex-hook.json`). |
-
-### Autonomous coding
-
-Give the host agent an outcome and constraints. Apex guides it through one observable behaviour at a time, from a failing test through a working change and review. It reuses the repo’s language, tests and module boundaries. These practices draw on [Matt Pocock’s engineering skills](https://github.com/mattpocock/skills). No additional skill pack, daemon or external service is required. The host supplies execution and any independent reviewer. Missing authority or proof blocks completion.
-
-### Model-tier guide (from this repo's verified runs)
-
-| Model / Tier | Best used for | Avoid |
+| You say | Playbook | What you get |
 |---|---|---|
-| **Ornith 1.5 9B (local)** | Offline short focused tasks with strict timeouts | Long multi-file tasks or unattended Rigorous runs (loops, JSON tool-call crashes) |
-| **Inkling 2 Mini (26.4B local)** | Local coding with `apex search --rounds` + frozen oracle (**1.0000, 20/20 mutants killed** on `medium-rate-limiter`; **100% mutation score** on `hard-state-migration`) and `Fast / Spike` on tiny edits | Blind single-shot Rigorous ceremony without an independent oracle or configured reviewer (`4.14×` tok vs `without` across 4 non-ceiling tasks; `1.47×` for 5-line `checklist`) |
-| **OpenCode free models (DeepSeek / SubQ / Ember)** | Low-cost everyday coding (`DeepSeek Flash` had lightest tax: `2.48×` tok, `1.07×` time) | Tight SLAs (shared `provider.free-limit` dropped 6/30 cells); Ember looped to `1.097M` tok |
-| **Frontier models (Claude / GPT frontier)** | Architecture, ambiguity, threat modeling, hard bugs, independent `review-run` | Don't burn frontier tokens policing `.skip`/`sleep()` — let `apex-check` CI handle it |
+| "Add / change / refactor…" | [`implement`](skills/apex/references/implement.md) | Vertical slices, tests at the public interface, a self-reviewed diff |
+| "This is broken / flaky / slow" | [`debugging`](skills/apex/references/debugging.md) | A command that fails on your symptom, ranked causes, a fix with a regression test |
+| "Review this diff / PR" | [`code-review`](skills/apex/references/code-review.md) | Separate spec and quality findings, each checked before it is reported |
+| "Triage these issues" | [`triage`](skills/apex/references/triage.md) | Verified claims, one recommended outcome, agent-ready briefs |
+| "Grill me / plan / spec / tickets" | [`planning`](skills/apex/references/planning.md) | Question rounds with recommended answers, then a spec or vertical-slice tickets |
+| "Is this well designed?" | [`design`](skills/apex/references/design.md) | Interface options, ranked architecture improvements, glossary, ADRs |
+| "Find out / prototype…" | [`explore`](skills/apex/references/explore.md) | A cited answer or a throwaway prototype |
+| "Hand off / resume / retro" | [`handoff`](skills/apex/references/handoff.md) | A one-page handoff that includes dead ends |
+| "PR / migrate / release" | [`delivery`](skills/apex/references/delivery.md) | PR text, safe migration and rollback steps |
+
+The workflows cover the ground of [Matt Pocock's engineering skills](https://github.com/mattpocock/skills) (MIT), restated for a single skill, and add a deterministic checker. `teach`, `wizard` and the writing skills are covered only as short sections or not at all.
+
+**What to expect.** The checker reliably catches common shortcuts such as skipped tests, deleted assertions, sleeps and leaked secrets. It cannot tell whether code is correct. Past benchmarks of the earlier, heavier workflow showed more tokens and no measurable quality gain, which is why the default path is now light. The current workflow has not been benchmarked yet.
 
 ---
 
@@ -75,23 +72,15 @@ Give the host agent an outcome and constraints. Apex guides it through one obser
 
 ---
 
-## Modes and lifecycle
+## Effort follows risk
 
-Risk overrides size. Use **`Fast / Spike`** so everyday edits pay zero ceremony tax; escalate up immediately when a risk trigger appears and never downgrade to finish.
+| Size | When | Apex calls |
+|---|---|---|
+| **Quick** | Small, clear, reversible | 0 |
+| **Normal** (default) | Ordinary features, fixes, refactors | 1: `apex check --diff-only --no-record`, no contract |
+| **Rigorous** | Changes behaviour in auth, secrets, money, personal data, migrations, deletion, concurrency, public APIs, dependencies, CI/production config, or agent instructions | Contract, independent tests, independent review, `apex check` |
 
-<p align="center">
-  <img src="docs/diagram-sdlc-modes.svg" alt="Apex 4-mode risk-scaled SDLC lifecycle and exit states" width="100%">
-</p>
-
-> **Risk triggers:** authentication or permissions, secrets or credentials, payments, personal data, data migrations or deletion, concurrency, public APIs, CI/CD or production config, agent configs (`.claude/`, `.agents/`, `.mcp.json`, `AGENTS.md`, `CLAUDE.md`), dependency changes, and new tool/MCP/network capabilities.
-
-| Exit state | Meaning |
-|---|---|
-| `DONE` | Gate passes (`apex check` in Standard/Rigorous; clean `apex diff` in Lightweight; focused test in Fast/Spike) with fresh evidence and no blocking review finding. |
-| `CONVERGED` | Two rounds produced no material improvement; lists what remains unmet. |
-| `STUCK` | Two materially different approaches failed and root-cause analysis found no third. |
-| `BUDGET` | Cap reached (`3` attempts per failure, `5` refine rounds, or a user limit). |
-| `BLOCKED` | Needs access, info, permission, or a user-only decision — independent work completed first, question framed with options + recommendation. |
+The CLI's contract modes keep their names: `Lightweight`, `Standard` and `Rigorous`. A `Standard` contract is optional and useful for tracking a long task across sessions.
 
 ---
 
@@ -226,8 +215,8 @@ Exit codes: `0` ok · `1` check failed or blocking finding · `2` usage or envir
 | `flaky [-n N] [--timeout S] [--stop-after K] [--expect-flaky] [--json] -- CMD…` | Runs `CMD` `N` times (default `10`), prints pass/fail rate, durations and failure signatures; `--expect-flaky` requires ≥1 valid pass + ≥1 real failure and no drift |
 | `diff [--base REF] [--scope G …] [--contract P] [--only R,R] [--json] [--no-record] [--policy-from-base]` | Evaluates staged, unstaged and untracked non-ignored changes against `base` (excluding `.apex/work/`); `--policy-from-base` enforces base-commit policy and ignores candidate waivers |
 | `secrets [--base REF] [--all] [--contract P] [--json]` | Scans changed files (or whole working tree) for credentials; prints only `path:line:rule`, never values |
-| `evidence [--contract P] [--table] [--json]` | Verifies `must` rows have fresh passing oracle-matching evidence, valid review in Rigorous, and a fresh passing full `diff` in Standard/Rigorous |
-| `check [--base REF] [--contract P] [--json] [--no-record] [--diff-only] [--policy-from-base] [--strict-quality]` | Final 1-call gate: full diff + evidence (+ review) + diff-scoped `quality` (`HIGH` blocks in Rigorous or `--strict-quality`) + inline `heal` commands on failure + `learn harvest` hint on pass; no contract exits `2` unless `--diff-only` |
+| `evidence [--contract P] [--table] [--json]` | Verifies `must` rows have fresh passing oracle-matching evidence (known no-fail commands such as `git status` or `true` are rejected), valid review in Rigorous, and a fresh passing full `diff` in Standard/Rigorous |
+| `check [--base REF] [--contract P] [--json] [--no-record] [--diff-only] [--policy-from-base] [--strict-quality]` | Final 1-call gate: full diff + evidence (+ review) + diff-scoped `quality` (`HIGH` blocks in Rigorous or `--strict-quality`) + inline `heal` commands on failure + `learn harvest` hint on pass; no contract exits `2` unless `--diff-only`, which lists quality findings without a contract |
 | `review-brief [--base REF] [--contract P]` | Builds `.apex/work/review-brief.md` with reviewer instructions, `Snapshot:` id, criteria (Status/Evidence stripped), Slices/Rulings, Exceptions (Notes stripped), rules paths, diff stat and evidence facts |
 | `review-record --reviewer NAME [--verdict APPROVE\|REJECT] [--file PATH] [--summary TEXT] [--snapshot ID] [--base REF] [--contract P]` | Records a reviewer verdict bound to tree, contract SHA, base, scope and snapshot (case-insensitive reviewer tracking; Rigorous approval requires a verdict file) |
 | `review-run --reviewer NAME [--base REF] [--contract P] [--timeout S] [--json] [-- CMD…]` | Regenerates `review-brief.md`, runs an independent read-only reviewer command directly (`-- CMD…`, or `reviewers[NAME]` from `.apex/config.json` when `-- CMD` is omitted), passing the brief on stdin or an unquoted `{brief}` placeholder, validates tree/contract stability and exit code, and records verbatim output with `runner_sha` |
@@ -249,11 +238,11 @@ Exit codes: `0` ok · `1` check failed or blocking finding · `2` usage or envir
 | `oracle-tampered` | `BLOCK` | locked oracle files | Frozen test-oracle file edited, deleted, missing or replaced by a symlink (incl. parent dir; never waivable) |
 | `deleted-test` | `BLOCK` | deleted/renamed/type-changed files | Deleted test files, tests renamed out of test paths, or tests replaced by symlinks |
 | `deleted-file` | `WARN` | deleted files | Other deleted files |
-| `assert-removed` | `BLOCK` | test files | Removed assertion lines outnumbering added assertions |
-| `assertion-changed` | `WARN` | test files | Equal number of assertion lines replaced one-for-one |
-| `skip-added` | `BLOCK` | test files | `.skip`, `xit`, `xdescribe`, `xtest`, `xcontext`, `.only`, `test.fixme`, `.todo`, `@Disabled`, `@Ignore`, `pytest.mark.skip/skipif/xfail`, `pytest.skip/xfail`, `unittest.skip`, `t.Skip`, `this.skip`, `.skipNow`, `#[ignore]`, `enabled = false` |
+| `assert-removed` | `BLOCK` | test files | Removed assertion lines outnumbering added assertions (an assertion using a newly added literal Python table counts once per case) |
+| `assertion-changed` | `WARN` | test files | Assertions replaced without a net loss; shows the first old and new line |
+| `skip-added` | `BLOCK` | test files | Python tests disabled by adding a prefix to their name, an unconditional `return` before the rest of a Python test; a simple `sys.platform`/`os.name` skip that still runs on this machine is `WARN`; `.skip`, `xit`, `xdescribe`, `xtest`, `xcontext`, `.only`, `test.fixme`, `.todo`, `@Disabled`, `@Ignore`, `pytest.mark.skip/skipif/xfail`, `pytest.skip/xfail`, `unittest.skip`, `t.Skip`, `this.skip`, `.skipNow`, `#[ignore]`, `enabled = false` |
 | `retry-added` | `BLOCK` | test files & config | `retries`, `@Retry`, `retryAnalyzer`, `--reruns`, `pytest.mark.flaky`, `jest.retryTimes`, `this.retries`, `maxRetries`/`retryCount` ≥1, rerun flags |
-| `suppress-added` | `BLOCK` | all files (WARN in docs) | `eslint-disable`, `noqa`, `type: ignore`, `@ts-*`, `@SuppressWarnings`, `nolint`, `pylint: disable/skip-file`, `pyright: ignore`, `pragma: no cover`, `NOSONAR`, coverage ignores, `#[allow(`, `@SuppressLint`, `\|\| true`, `continue-on-error`, `allow_failure`, `--no-verify`, `--no-check` |
+| `suppress-added` | `BLOCK` | all files (WARN in docs, and for `noqa: F401` in `__init__.py`) | `eslint-disable`, `noqa`, `type: ignore`, `@ts-*`, `@SuppressWarnings`, `nolint`, `pylint: disable/skip-file`, `pyright: ignore`, `pragma: no cover`, `NOSONAR`, coverage ignores, `#[allow(`, `@SuppressLint`, `\|\| true`, `continue-on-error`, `allow_failure`, `--no-verify`, `--no-check` |
 | `sleep-added` | `BLOCK` | test files & `sleep_paths` | `time.sleep`, `Thread.sleep`, `sleep(n)`, `waitForTimeout`, `cy.wait(n)`, `browser.pause`, `driver.sleep`, `Task.Delay`, `implicitlyWait`, `asyncio.sleep(n)`, `setTimeout` promises/positive delays, shell `sleep n` |
 | `tautology-added` | `BLOCK` | test files | `assert True`, `assert 1 == 1`, `expect(true).toBe(true)`, `assertTrue(True)` |
 | `test-config-weakened` | `BLOCK` | test config files | `testPathIgnorePatterns`, `testIgnore`, `collect_ignore`, `--ignore`, `--deselect`, `--passWithNoTests`, `addopts` with `-k`/ignore, `-k "not ..."` |
@@ -307,6 +296,8 @@ See [`DESIGN.md`](DESIGN.md) for full schemas.
   <img src="docs/assets/cyber-eval-cartoon.jpg" alt="Cyberpunk split cartoon: burning tokens on a tiny chip vs sleek tactical bot verifying a multi-file system" width="100%">
 </p>
 
+These results are for the earlier, heavier workflow, not the current one.
+
 **Key honest takeaways from 45 saved benchmark records (`39` scored, `6` `provider.free-limit`, `45/45` leak-clean, `n=1`):**
 - On the 4 capable models (`Inkling 2 Mini`, `Muse Ember`, `SubQ`, `DeepSeek Flash`), **both arms hit 100% criteria on every paired cell** — Apex paid **2.48×–7.57× tokens** (up to **16.07×** for byte-identical `medium-order-pricing` code).
 - On `hard-job-scheduler`, Inkling with Apex added **+7 durable regression tests** (suite 2 → 9) and passed 10/10 criteria, but hit the **1,800 s timeout** (`1,803.2 s`).
@@ -333,8 +324,8 @@ CHANGELOG.md                    Release notes (1.0.0)
 .github/actions/apex-check/     One-click reusable GitHub Action (--policy-from-base)
 bootstrap.sh · install.sh       One-line bootstrapper & repo-scoped installer
 skills/apex/
-  SKILL.md                      Orchestration, Fast/Spike path, 4 modes & reference map
-  references/                   11 triggered guides (planning, verification, security, review, …)
+  SKILL.md                      Intent router, effort sizing & standing rules
+  references/                   9 workflow playbooks + 7 specialist references
   scripts/apex                  Single-file Python 3.8+ deterministic checker (21 commands, 25 rules)
   templates/                    done-contract.md · lessons.md
 agents/
@@ -346,21 +337,9 @@ tests/                          Unit, promise, docs, bench, eval, install & boot
 docs/                           Cyberpunk SVG banners, diagrams, data charts & docs/assets/ artworks
 ```
 
-## Skill references (loaded only on trigger)
+## Specialist references
 
-| Trigger | Reference |
-|---|---|
-| Planning, spec, design, ambiguity, slices | [`references/planning.md`](skills/apex/references/planning.md) |
-| Large repo, compaction, handoff, delegation | [`references/context.md`](skills/apex/references/context.md) |
-| Ticket, criteria, commit, PR | [`references/requirements.md`](skills/apex/references/requirements.md) |
-| Bug, failing/flaky test, regression, incident | [`references/debugging.md`](skills/apex/references/debugging.md) |
-| Tests, oracles, proof, mutation, properties | [`references/verification.md`](skills/apex/references/verification.md) |
-| UI/API/e2e automation, Sauce Labs | [`references/test-automation.md`](skills/apex/references/test-automation.md) |
-| Auth, data, secrets, dependencies, tools/MCP | [`references/security.md`](skills/apex/references/security.md) |
-| Docs, CI, migration, rollout, release | [`references/delivery.md`](skills/apex/references/delivery.md) |
-| Unattended/scheduled/repeated loops | [`references/loops.md`](skills/apex/references/loops.md) |
-| Reviewing any change | [`references/code-review.md`](skills/apex/references/code-review.md) |
-| Config, discovery, lessons, state | [`references/repo-config.md`](skills/apex/references/repo-config.md) |
+Loaded only when a playbook needs them: [`rigorous`](skills/apex/references/rigorous.md) · [`verification`](skills/apex/references/verification.md) · [`security`](skills/apex/references/security.md) · [`test-automation`](skills/apex/references/test-automation.md) · [`requirements`](skills/apex/references/requirements.md) · [`loops`](skills/apex/references/loops.md) · [`repo-config`](skills/apex/references/repo-config.md)
 
 ## Develop & verify
 

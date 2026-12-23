@@ -1099,6 +1099,38 @@ class DeletionAndAssertionTests(ApexCase):
         self.repo.write("src/mod.py", "")
         self.assertEqual(self.diff_findings("--only", "assert-removed"), [])
 
+    def test_table_credit_cannot_hide_deleted_assertions(self):
+        others = "def test_b():\n    assert a() == 1\n    assert b() == 2\n    assert c() == 3\n"
+        table = "def test_a():\n    for n in [1, 2, 3, 4]:\n        assert f(n) == n\n"
+        cases = {
+            "existing table reworded": (table + others, table.replace(" == n", "")),
+            "existing table extended": (table + others, table.replace("4]", "4, 5]").replace(" == n", "")),
+            "case variable unused": (others, "def test_b():\n    for n in [1, 2, 3]:\n        assert a() == 1\n"),
+        }
+        for number, (name, (before, after)) in enumerate(cases.items()):
+            with self.subTest(name):
+                path = "tests/test_t%d.py" % number
+                self.repo.write(path, before)
+                self.repo.commit(name)
+                self.repo.write(path, after)
+                self.assertEqual([f["severity"] for f in self.diff_findings("--only", "assert-removed")], ["BLOCK"])
+
+    def test_python_test_analysis_survives_odd_files_and_fixture_renames(self):
+        self.repo.write("tests/test_t.py", "@pytest.fixture\ndef test_app():\n    return 1\n\ndef test_x():\n    assert x == 1\n")
+        self.repo.commit("base")
+        deep = " + ".join(["1"] * 1500)
+        self.repo.write("tests/test_t.py", "@pytest.fixture\ndef create_test_app():\n    return '\\d'\n\ndef test_x():\n"
+                        "    for v in [%s]:\n        assert x == v\n" % deep)
+        proc = self.repo.apex("diff", "--no-record")
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+
+    def test_usefixtures_does_not_exempt_a_disabled_test(self):
+        body = '@pytest.mark.usefixtures("db")\ndef %s():\n    assert f() == 1\n'
+        self.repo.write("tests/test_t.py", body % "test_add")
+        self.repo.commit("base")
+        self.repo.write("tests/test_t.py", body % "_test_add")
+        self.assertEqual([f["severity"] for f in self.diff_findings("--only", "skip-added")], ["BLOCK"])
+
     def test_assert_removed_message_never_leaks_a_removed_secret(self):
         self.repo.write("tests/test_a.py", "assert key == '%s'\nassert 1\n" % AWS_KEY)
         self.repo.commit("tests")
