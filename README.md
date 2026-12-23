@@ -1,37 +1,42 @@
 <div align="center">
 
-<img alt="Apex futuristic cyberpunk hero banner" src="docs/assets/cyber-hero.jpg" width="100%">
+<img alt="Apex" src="docs/assets/cyber-hero.jpg" width="100%">
 
-<br>
+# Apex
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/banner-dark.svg">
-  <img alt="Apex: contract, change, verify, check, review" src="docs/banner-light.svg" width="100%">
-</picture>
-
-**One engineering skill for AI coding agents. It picks the right workflow for the task (build, debug, review, triage, plan, design, research, hand off), loads only that playbook, and scales its checks to the risk.**
+**One engineering skill for AI coding agents.**
+Say what you want in plain words. Apex picks the workflow, reads one short playbook, and checks the work in proportion to its risk.
 
 [![check](https://github.com/vskrch/apex/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/vskrch/apex/actions/workflows/check.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-00ff9c.svg)](LICENSE)
-[![Agent Skills](https://img.shields.io/badge/Agent%20Skills-format-00f0ff)](https://agentskills.io/specification)
-[![Python 3.8+](https://img.shields.io/badge/Python-3.8%2B-ffb800?logo=python&logoColor=white)](skills/apex/scripts/apex)
-[![CLI](https://img.shields.io/badge/CLI-21%20commands-ff2a85)](#running-apex-directly)
-[![Rules](https://img.shields.io/badge/Diff%20Rules-25%20gates-9b5cff)](#what-it-enforces)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Agent Skills](https://img.shields.io/badge/Agent%20Skills-format-blue)](https://agentskills.io/specification)
+[![Python 3.8+](https://img.shields.io/badge/Python-3.8%2B-blue?logo=python&logoColor=white)](skills/apex/scripts/apex)
 
-```sh
-# One-click repo-scoped install (adds AGENTS.md pointer block)
-curl -fsSL https://raw.githubusercontent.com/vskrch/apex/main/bootstrap.sh | bash -s -- --pointer
-```
-
-[One-Click Install](#install-into-a-repository) · [Workflows](#one-skill-every-engineering-task) · [Cartoons & Architecture](#how-apex-stops-agent-shortcuts) · [Effort levels](#effort-follows-risk) · [CLI & Rules](#running-apex-directly) · [Eval Graphs & Numbers](#verified-benchmark--evaluation-results) · [PRD](PRD.md) · [Eval Review](EVAL_REVIEW.md)
+[Install](#install) · [What it does](#what-it-does) · [Effort](#effort-follows-risk) · [Checker](#the-checker) · [Evidence and limits](#evidence-and-limits)
 
 </div>
 
----
+## Install
 
-## One skill, every engineering task
+From the repository you want to use it in:
 
-Ask in plain words. Apex routes by intent and reads one short playbook, not a manual.
+```sh
+curl -fsSL https://raw.githubusercontent.com/vskrch/apex/main/bootstrap.sh | bash -s -- --pointer
+```
+
+This installs the skill and two subagents into that repository and adds a short pointer to `AGENTS.md` (and to `CLAUDE.md` if it exists). Add `--dry-run` to preview. It needs `git`, `bash` and Python 3.8+, and has no other dependencies.
+
+Then just ask your agent:
+
+```text
+Debug why checkout fails for guests
+Review this branch against main
+Triage the open issues
+Grill me on this plan, then turn it into tickets
+Hand this off to a new session
+```
+
+## What it does
 
 | You say | Playbook | What you get |
 |---|---|---|
@@ -45,32 +50,7 @@ Ask in plain words. Apex routes by intent and reads one short playbook, not a ma
 | "Hand off / resume / retro" | [`handoff`](skills/apex/references/handoff.md) | A one-page handoff that includes dead ends |
 | "PR / migrate / release" | [`delivery`](skills/apex/references/delivery.md) | PR text, safe migration and rollback steps |
 
-The workflows cover the ground of [Matt Pocock's engineering skills](https://github.com/mattpocock/skills) (MIT), restated for a single skill, and add a deterministic checker. `teach`, `wizard` and the writing skills are covered only as short sections or not at all.
-
-**What to expect.** The checker reliably catches common shortcuts such as skipped tests, deleted assertions, sleeps and leaked secrets. It cannot tell whether code is correct. Past benchmarks of the earlier, heavier workflow showed more tokens and no measurable quality gain, which is why the default path is now light. The current workflow has not been benchmarked yet.
-
----
-
-## How Apex stops agent shortcuts
-
-<p align="center">
-  <img src="docs/assets/cyber-cartoons-traps.jpg" alt="4-panel cyberpunk cartoon showing Apex blocking sleep(5), self-approve, leaked keys, and enabling verified handoff" width="100%">
-</p>
-
-*Top-left:* `time.sleep(5)` slapped on a flaky test → **BLOCKED**. *Top-right:* maker stamping its own `APPROVE` → bounced by an independent reviewer. *Bottom-left:* spilling API keys → vaporized by the secret scanner. *Bottom-right:* locked oracle vault + fresh independent check → clean ship.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.svg">
-    <img alt="Apex 4-role repository-scoped architecture" src="docs/architecture-light.svg" width="100%">
-  </picture>
-</p>
-
-<p align="center">
-  <img src="docs/assets/cyber-architecture-infographic.jpg" alt="Futuristic isometric cyberpunk infographic of Apex 5-stage engineering pipeline" width="100%">
-</p>
-
----
+The workflows build on ideas from [Matt Pocock's engineering skills](https://github.com/mattpocock/skills) (MIT), written as one skill with a deterministic checker. His teaching, setup-wizard and writing skills are not fully covered.
 
 ## Effort follows risk
 
@@ -80,128 +60,24 @@ The workflows cover the ground of [Matt Pocock's engineering skills](https://git
 | **Normal** (default) | Ordinary features, fixes, refactors | 1: `apex check --diff-only --no-record`, no contract |
 | **Rigorous** | Changes behaviour in auth, secrets, money, personal data, migrations, deletion, concurrency, public APIs, dependencies, CI/production config, or agent instructions | Contract, independent tests, independent review, `apex check` |
 
-The CLI's contract modes keep their names: `Lightweight`, `Standard` and `Rigorous`. A `Standard` contract is optional and useful for tracking a long task across sessions.
+Only the routed playbook is loaded, so a small fix does not pay for the whole system.
 
----
+## The checker
 
-## What it enforces
-
-The CLI checks recorded facts. Agents and reviewers still judge whether tests capture the real requirement and whether release approval exists. Full executed verification lives in [`RESULTS.md`](RESULTS.md) and [`EVAL_REVIEW.md`](EVAL_REVIEW.md).
-
-| Failure mode | How Apex handles it | Checked by |
-|---|---|---|
-| **"Done" without proof** | Every `must` criterion needs a fresh `E<n>` run on the current tree with a matching oracle (accepts `python3 .agents/skills/apex/scripts/apex diff` too) | `apex evidence`, `apex check` |
-| **Stale, zero-test or mutating runs** | Pre-run working-tree ID; rejects zero-test/all-skipped summaries across pytest, unittest, Jest, Mocha, Vitest, RSpec, Go, Cargo, Maven, PHPUnit, Swift, Playwright, Node/TAP; rejects tree mutation | `apex run`, `apex verify`, `apex flaky` |
-| **Weak tests that cannot fail** | Fresh-context `apex-oracle` writes durable failing tests locked via SHA-256 (`oracle-tampered` blocks edits, deletes, and symlink swaps); diff-scoped AST mutation testing in an isolated copy | `apex oracle`, `apex mutate`, `apex diff` |
-| **Test cheating & flakiness** | Blocks deleted tests, net-removed assertions, skips/only/todo, retries, fixed sleeps, tautologies, test-config weakening, and lint/type suppressions; measures flakes with `apex flaky` | `apex diff`, `apex flaky` |
-| **Credentials & state tampering** | Secret/URL/default/filename blocks (placeholder-aware), `0600` redacted logs, `secrets --all`, `O_NOFOLLOW`, isolated temp git object store, `--no-textconv --submodule=short`, `config-weakened` | `apex diff`, `apex secrets`, `apex run` |
-| **Self-review bias & stale approvals** | `review-brief` strips `Status`, `Evidence`, and `## Notes`; `review-run` invokes a read-only subprocess directly with non-blocking stdin streaming, verifying exit code + tree/contract stability | `apex review-brief`, `apex review-run`, `apex review-record` |
-| **Slow blind exploration** | Ranked Python AST (plus JS/TS/Go/Rust/Java regex) symbol, reverse-caller, test-file, and monorepo sub-package map | `apex map` |
-
----
-
-## Install into a repository
-
-Requirements: `git`, `bash` (3.2+ supported), Python `3.8+`. Everything installs **inside your target repository** (plus an optional checkout under `${XDG_DATA_HOME:-~/.local/share}/apex` used by `bootstrap.sh`).
-
-### One-click install
+`apex` is a single Python file with no dependencies. For everyday work you need one command:
 
 ```sh
-cd /path/to/your/repo
-
-# Install Apex + add marked pointer block to AGENTS.md (and CLAUDE.md if present)
-curl -fsSL https://raw.githubusercontent.com/vskrch/apex/main/bootstrap.sh | bash -s -- --pointer
-
-# Preview first without writing anything
-curl -fsSL https://raw.githubusercontent.com/vskrch/apex/main/bootstrap.sh | bash -s -- --pointer --dry-run
-
-# Verify the installed checker from your target repository
-python3 .agents/skills/apex/scripts/apex status
+python3 .agents/skills/apex/scripts/apex check --diff-only --no-record
 ```
 
-For teams and CI, set `REV` to a reviewed full commit SHA. Pin both the bootstrap script and its checkout. Use a separate `APEX_HOME` when switching to an older or unrelated commit.
+It scans your change for skipped or disabled tests, removed assertions, fixed sleeps, added retries, lint suppressions, leaked secrets and leftover debug code. If a finding is justified, add `apex-allow: <rule> <reason>` on that line. Secrets cannot be waived this way.
 
-```bash
-set -o pipefail
-curl -fsSL "https://raw.githubusercontent.com/vskrch/apex/${REV:?set REV to a reviewed 40-character commit SHA}/bootstrap.sh" |
-  APEX_REF="$REV" bash -s -- --pointer
-```
+For risky work it also records proof tied to the exact code, locks independently written tests, runs mutation tests on Python, and binds a reviewer's verdict to what was reviewed. The agent follows [`rigorous.md`](skills/apex/references/rigorous.md) for that, so you do not need to learn the commands.
 
-### One-click CI GitHub Action
-
-Drop this into `.github/workflows/apex.yml` (pin to a full commit SHA in production):
-
-```yaml
-permissions:
-  contents: read
-
-jobs:
-  apex-check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: vskrch/apex/.github/actions/apex-check@main  # pin to full SHA in prod
-        with:
-          base-ref: origin/${{ github.base_ref }}
-          policy-from-base: "true"
-          run-secrets-all: "false"
-```
-
-### Local clone, upgrade & uninstall
-
-```sh
-git clone https://github.com/vskrch/apex.git ~/.local/share/apex
-cd /path/to/your/repo
-~/.local/share/apex/install.sh --pointer          # add --copy for Windows checkouts without symlinks
-git -C ~/.local/share/apex pull --ff-only
-~/.local/share/apex/install.sh --dry-run --force  # inspect conflicts and back up edits first
-~/.local/share/apex/install.sh --force            # replace differing installed files
-~/.local/share/apex/install.sh --uninstall        # remove skill, link, both agents, pointer blocks (add --purge to remove .apex/)
-```
-
-| Host | How it reaches Apex | Independent reviewer / oracle |
-|---|---|---|
-| **Claude Code** | `.claude/skills/apex` (symlink to `../../.agents/skills/apex`) | `.claude/agents/apex-reviewer.md` & `.claude/agents/apex-oracle.md` |
-| **Codex CLI** | `.agents/skills/apex/` | `apex review-run --reviewer codex -- codex exec -s read-only -`, or store that argv under `reviewers.codex` in `.apex/config.json` and run `apex review-run --reviewer codex` |
-| **Gemini CLI, Cursor, opencode** | `.agents/skills/apex/` | Fresh read-only session given `.apex/work/review-brief.md` |
-| **Aider / other CLIs** | `aider --read .agents/skills/apex/SKILL.md` | Same `apex review-run` / fresh-session pattern |
-
----
-
-## Running `apex` directly
-
-```sh
-APEX="python3 .agents/skills/apex/scripts/apex"
-
-$APEX status                                                              # repo facts, version, commands, contract, review, evidence
-$APEX map --query "checkout total"                                        # ranked symbols, callers, matching tests, monorepo packages
-$APEX discover --write                                                    # detect stack commands into .apex/config.json
-$APEX verify test lint                                                    # run & cache verified commands in .apex/work/verified.json
-$APEX contract init --task "Reject expired tokens" --source "AUTH-42" --mode Rigorous --scope "src/auth/**,tests/auth/**"
-$APEX oracle lock --files tests/auth/test_tokens.py                       # freeze independently authored oracle tests (SHA-256)
-$APEX run --expect-fail --expect-match 'AssertionError' -- pytest tests/auth/test_tokens.py -k expired
-$APEX run --label AC1 -- pytest tests/auth/test_tokens.py -k expired      # record fresh tree-bound receipt
-$APEX mutate -- pytest tests/auth/test_tokens.py                          # diff-scoped AST mutation testing in isolated copy
-$APEX search --task "Reject expired tokens" --oracle oracle --oracle-files tests/auth/test_tokens.py -n 3 -- opencode run --auto "{task}"  # best-of-N verified candidates
-$APEX flaky -n 20 -- npx playwright test tests/checkout.spec.ts           # measure flake rate & normalized signatures
-$APEX diff                                                                # enforce 25 deterministic rules
-$APEX secrets --all                                                       # whole-tree secret scan (path:line:rule only)
-$APEX evidence --table                                                    # verify criteria & print PR trace table
-$APEX review-brief                                                        # build .apex/work/review-brief.md (Snapshot line)
-$APEX review-run --reviewer codex -- codex exec -s read-only -            # run fresh reviewer directly & record verbatim verdict
-$APEX review-run --reviewer codex                                         # same, using reviewers.codex from .apex/config.json
-$APEX review-record --file .apex/work/verdict.md --reviewer codex         # or import verdict file bound to Snapshot
-$APEX check                                                               # final gate: fresh diff + evidence + review
-$APEX check --diff-only                                                   # contract-free diff scan
-```
-
-Exit codes: `0` ok · `1` check failed or blocking finding · `2` usage or environment error · `124` timeout · `130` interrupt.
+Exit codes: `0` ok · `1` check failed · `2` usage or environment error · `124` timeout · `130` interrupt.
 
 <details>
-<summary>Full CLI reference, 25 <code>apex diff</code> rules and state files</summary>
+<summary>Full CLI reference: 21 commands, 25 <code>apex diff</code> rules and state files</summary>
 
 #### Commands
 
@@ -272,84 +148,76 @@ See [`DESIGN.md`](DESIGN.md) for full schemas.
 
 </details>
 
----
+## Use it in CI
 
-## Verified benchmark & evaluation results
+Add `.github/workflows/apex.yml`. Pin the action to a full commit SHA for production use.
 
-<p align="center">
-  <img src="docs/infographic-eval-matrix.svg" alt="Apex KPI telemetry dashboard across 45 raw JSON benchmark records" width="100%">
-</p>
+```yaml
+permissions:
+  contents: read
 
-<p align="center">
-  <img src="docs/graph-tokens-ratio.svg" alt="Paired token overhead ratio with versus without Apex" width="100%">
-</p>
-
-<p align="center">
-  <img src="docs/graph-completion-quality.svg" alt="Paired criteria scores and pre-registered decision rule verdict breakdown" width="100%">
-</p>
-
-<p align="center">
-  <img src="docs/graph-reliability-duration.svg" alt="Inkling wall-time latency and key confounders" width="100%">
-</p>
-
-<p align="center">
-  <img src="docs/assets/cyber-eval-cartoon.jpg" alt="Cyberpunk split cartoon: burning tokens on a tiny chip vs sleek tactical bot verifying a multi-file system" width="100%">
-</p>
-
-These results are for the earlier, heavier workflow, not the current one.
-
-**Key honest takeaways from 45 saved benchmark records (`39` scored, `6` `provider.free-limit`, `45/45` leak-clean, `n=1`):**
-- On the 4 capable models (`Inkling 2 Mini`, `Muse Ember`, `SubQ`, `DeepSeek Flash`), **both arms hit 100% criteria on every paired cell** — Apex paid **2.48×–7.57× tokens** (up to **16.07×** for byte-identical `medium-order-pricing` code).
-- On `hard-job-scheduler`, Inkling with Apex added **+7 durable regression tests** (suite 2 → 9) and passed 10/10 criteria, but hit the **1,800 s timeout** (`1,803.2 s`).
-- On `Ornith 1.5 9B` (`think=off`), the headline `simple-parse-size` "win" (`9/9` vs `2/9`) is **contaminated** (`without` crashed with `rc=1` / 2× `llama-server` invalid JSON errors; `with` executed 0 `apex` commands), while `simple-interval-merge` lost (`8/9` vs `9/9`).
-- Under `evals/METHOD.md`'s pre-registered rule across all 17 paired cells: **12 `REG >2×`**, **3 `TIE ≤2×`**, **1 `LOSS`**, **1 contaminated `WIN*`**.
-
-<p align="center">
-  <img src="docs/diagram-eval-pipeline.svg" alt="Apex blind evaluation and anti-cheating pipeline" width="100%">
-</p>
-
-Full breakdown, raw tables, confounders, and all 4-pass adversarial review findings: **[`EVAL_REVIEW.md`](EVAL_REVIEW.md)** · **[`evals/apex-model-card.html`](evals/apex-model-card.html)** · **[`evals/COMPARATIVE_ANALYSIS.md`](evals/COMPARATIVE_ANALYSIS.md)** · **[`RESULTS.md`](RESULTS.md)**.
-
----
-
-## Documentation & repository map
-
-```text
-PRD.md                          Product Requirements Document, fit matrix & 7-pillar roadmap
-EVAL_REVIEW.md                  Complete eval methodology, 45-run paired data & adversarial review
-RESULTS.md                      Executed deterministic verification record & claim-to-test matrix
-DESIGN.md · RATIONALE.md        Interface contract & research rationale
-CHANGELOG.md                    Release notes (1.0.0)
-.claude-plugin/plugin.json      Plugin manifest & unified package version
-.github/actions/apex-check/     One-click reusable GitHub Action (--policy-from-base)
-bootstrap.sh · install.sh       One-line bootstrapper & repo-scoped installer
-skills/apex/
-  SKILL.md                      Intent router, effort sizing & standing rules
-  references/                   9 workflow playbooks + 7 specialist references
-  scripts/apex                  Single-file Python 3.8+ deterministic checker (21 commands, 25 rules)
-  templates/                    done-contract.md · lessons.md
-agents/
-  apex-reviewer.md              Independent read-only reviewer subagent
-  apex-oracle.md                Fresh-context test-oracle author subagent
-evals/                          8 trap-based cases, scorer, METHOD.md & interactive HTML model card
-bench/                          5 blind tasks, grader, with/without/checklist harness & paired analyzer
-tests/                          Unit, promise, docs, bench, eval, install & bootstrap suites
-docs/                           Cyberpunk SVG banners, diagrams, data charts & docs/assets/ artworks
+jobs:
+  apex-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: vskrch/apex/.github/actions/apex-check@main  # pin to full SHA in prod
+        with:
+          base-ref: origin/${{ github.base_ref }}
+          policy-from-base: "true"
+          run-secrets-all: "false"
 ```
 
-## Specialist references
+## Hosts
 
-Loaded only when a playbook needs them: [`rigorous`](skills/apex/references/rigorous.md) · [`verification`](skills/apex/references/verification.md) · [`security`](skills/apex/references/security.md) · [`test-automation`](skills/apex/references/test-automation.md) · [`requirements`](skills/apex/references/requirements.md) · [`loops`](skills/apex/references/loops.md) · [`repo-config`](skills/apex/references/repo-config.md)
+| Host | Finds the skill at | Independent reviewer |
+|---|---|---|
+| Claude Code | `.claude/skills/apex` | `apex-reviewer` and `apex-oracle` subagents |
+| Codex CLI | `.agents/skills/apex` | `apex review-run --reviewer codex -- codex exec -s read-only -` |
+| Gemini CLI, Cursor, opencode | `.agents/skills/apex` | A fresh read-only session given the review brief |
+| Aider and others | `aider --read .agents/skills/apex/SKILL.md` | Same as above |
 
-## Develop & verify
+<details>
+<summary>Clone, pin, upgrade or uninstall</summary>
 
 ```sh
-shellcheck bootstrap.sh install.sh tests/*.sh evals/*/setup.sh
-python3 -m unittest discover -s tests -v
-/bin/bash tests/install.test.sh
-/bin/bash tests/bootstrap.test.sh
+git clone https://github.com/vskrch/apex.git ~/.local/share/apex
+cd /path/to/your/repo
+~/.local/share/apex/install.sh --pointer            # add --copy where symlinks are unavailable
+git -C ~/.local/share/apex pull --ff-only           # upgrade the checkout
+~/.local/share/apex/install.sh --dry-run --force    # preview; back up local edits first
+~/.local/share/apex/install.sh --force              # replace the installed files
+~/.local/share/apex/install.sh --uninstall          # add --purge to remove .apex/ too
 ```
 
-## Licence
+To pin an install, set `REV` to a full commit SHA you have reviewed:
 
-MIT. See [LICENSE](LICENSE).
+```bash
+set -o pipefail
+curl -fsSL "https://raw.githubusercontent.com/vskrch/apex/${REV:?set REV to a full commit SHA}/bootstrap.sh" |
+  APEX_REF="$REV" bash -s -- --pointer
+```
+
+</details>
+
+## Evidence and limits
+
+- **The checker is tested.** Every documented command and diff rule has executable tests. See [`RESULTS.md`](RESULTS.md) for what was run and what was not.
+- **Better results are not proven.** Benchmarks of the earlier, heavier workflow showed several times the tokens and no measurable quality gain ([`EVAL_REVIEW.md`](EVAL_REVIEW.md)). That is why the default is now light. The current workflow has not been benchmarked.
+- **It cannot judge correctness.** It will not notice code that hardcodes the test's answers, for example. That is the job of good tests and review.
+- **Local records are not tamper-proof.** Use the CI action with the base branch's policy as the merge gate, and keep a human responsible for the merge.
+
+## Develop
+
+```sh
+python3 -m unittest discover -s tests
+bash tests/install.test.sh && bash tests/bootstrap.test.sh
+shellcheck bootstrap.sh install.sh tests/*.sh evals/*/setup.sh
+```
+
+[`skills/apex/`](skills/apex) holds the skill and checker, [`agents/`](agents) the subagents, and [`bench/`](bench) and [`evals/`](evals) the measurement tools. Background: [`DESIGN.md`](DESIGN.md) · [`RATIONALE.md`](RATIONALE.md) · [`PRD.md`](PRD.md) · [`CHANGELOG.md`](CHANGELOG.md)
+
+MIT licensed. See [`LICENSE`](LICENSE).
